@@ -1,0 +1,266 @@
+# Testing
+
+How MyMind is tested beyond the automated suite: checks on real hardware, the release walkthrough, and the
+benchmarks behind its default models and settings. Hardware is described by kind. For user-facing changes see the
+[changelog](../CHANGELOG.md).
+
+## Testing on real hardware
+
+The automated tests use a fake microphone, speaker, keyboard and model. These checks need the real thing; run them
+on each client OS after changes to the client:
+
+1. `mymind-client run` shows a tray icon (an outline circle).
+2. The shortcut is caught **and not typed into the app in front** (try it in a text editor).
+3. Press it: open chirp, the icon turns red (macOS shows its orange mic dot). Press again: close chirp, amber while
+   it thinks, blue while it speaks.
+4. The transcript is right, including names already in the notes (they're given to Whisper as hints).
+5. Speed: the client log's `client_stop_to_first_audio_ms`. Target: under 2500 ms.
+6. Press once and wait: a warning chirp at 55 s, and the mic closes at 60 s.
+7. Stop the server, then talk: a "queued" chirp, a grey icon, and a `.wav` in the client's `queue/` folder.
+   Without talking, the icon also turns grey within about 30 s of the server stopping. Start the server again:
+   within a minute the icon is back to normal, the `.wav` is gone, and the card is in the vault with the time you
+   spoke, not the time it was sent. Nothing is read out when it's sent.
+8. Hold mode (tray menu › Hold to talk) works.
+
+If it doesn't hear you: `mymind-client mic-test`, then `mymind-client devices`.
+
+### Pairing from the tray
+
+1. With no `client.toml`, `mymind-client run` opens the pairing page in the default browser.
+2. A wrong name says it can't reach the server; a wrong code says so; the fingerprint matches `mymind pair`'s.
+3. After pairing the tray icon appears and push-to-talk works with no restart.
+4. **Pair with a server…** in the tray menu pairs again (with a new code) and the next capture goes there.
+5. Cancel on the page: the client exits without an error.
+6. With no `client.toml`, the tray icon appears at once (grey) and the setup page opens; a capture made now is
+   queued. **Just this computer** on the server's computer connects at once; on a computer with no server it sets
+   one up (config with `host = "127.0.0.1"`, vault, start at login) and connects within a minute or two. The
+   queued capture is then sent.
+7. On a client-only install, **Just this computer** says to install the server too.
+8. **Look for servers on my network** on another computer at home lists the server (by its computer's name);
+   choosing it shows the same fingerprint as `mymind pair`. `mymind-client discover` lists it too.
+9. Change the server's address (another network port, or a new DHCP lease) while a client runs: within a couple
+   of minutes the client is connected again, at the new address.
+
+### Release walkthrough
+
+Before a release (a merge to `main`), one pass through install, use, update and uninstall, in order, ticking as
+you go. Note what failed, with its output, in the pull request. The numbered sections below have the detail for
+each step.
+
+**Where things live** (to look in, or to move aside for a clean start):
+
+| | Settings and index | Client settings, `client.log` | Starts |
+|---|---|---|---|
+| macOS | `~/.mymind` | `~/Library/Application Support/mymind` | `~/Library/LaunchAgents/net.mymind.*`, `/Library/LaunchDaemons/net.mymind.*` |
+| Windows | `%USERPROFILE%\.mymind` | `%APPDATA%\mymind` | Run key `HKCU\…\CurrentVersion\Run` |
+| Linux | `~/.mymind` | `~/.config/mymind` | `~/.config/systemd/user/mymind-server.service`, `~/.config/autostart/mymind-client.desktop` |
+
+#### A. Moving machines that run from a source folder onto the installed copy
+
+The server (a Mac reached over SSH, starting at boot) and a Windows client, both running from their source
+folders today. Don't uninstall or clean up anything first: this part checks that setup takes over from those
+copies, keeping their settings and pairing. (Part C is the one that starts from nothing.)
+
+Server, over SSH, in the source folder after `git pull`:
+- [ ] `sh setup.sh`: uv is found (or installed), MyMind installs with `stt-mlx`, setup asks how it's used.
+- [ ] Choose **Only as the server**; the password is asked once; "The server is running, and starts when this
+  computer starts."
+- [ ] `cat /Library/LaunchDaemons/net.mymind.server.plist`: `ProgramArguments` starts with the Python under
+  `~/.local/share/uv/tools/mymind`, not the source folder's `.venv`.
+- [ ] The config was kept: same vault, same Ollama port, same paired devices (`mymind devices`).
+- [ ] Restart the Mac, don't log in: the Windows client reaches it again.
+
+Windows client, in the source folder after `git pull`:
+- [ ] Quit the tray first (its menu), so nothing runs from the source folder.
+- [ ] `setup.bat client`: MyMind installs; setup says push-to-talk is paired already, starts it, and the tray icon
+  appears.
+- [ ] MyMind is in the Start menu; opening it while the tray runs changes nothing (one icon).
+- [ ] Push-to-talk: remember something, then ask about it.
+- [ ] Log out and in: the tray starts by itself.
+
+#### B. Updating
+
+- [ ] Server: `mymind update` over SSH: uv reinstalls, the password is asked once, "The server restarted."; the
+  Windows client still answers.
+- [ ] Client: `mymind update`: no "file in use" error, "Push-to-talk restarted.", one tray icon, and `mymind
+  --help` still works afterwards.
+- [ ] Client: `mymind update` a second time: no error about `mymind.exe.old`.
+- [ ] Either: `mymind update --from https://github.com/haxys/MyMind@dev` installs from GitHub (or says why git
+  couldn't reach it).
+- [ ] From a source folder, `uv run mymind update` says to use git, and changes nothing.
+
+#### C. A clean account
+
+A new user account (or a computer that has never had MyMind), to see what someone new would.
+- [ ] Copy the source folder there (a zip or `git clone`), run the script with no uv installed: uv installs
+  first, then MyMind.
+- [ ] One machine (a Mac or Linux desktop): take the defaults; the tray appears paired; the web page answers at
+  `https://localhost:8443`; models are offered if Ollama is there, and setup says where to get it if not.
+- [ ] macOS: the microphone and Accessibility prompts name **MyMind**, or note what they name.
+- [ ] Linux: the tray icon appears (a desktop with a tray), and the mic works (PortAudio is there).
+- [ ] `mymind` and `mymind-client` work in a new terminal.
+
+#### D. Uninstalling (on the clean account)
+
+- [ ] `mymind uninstall`, yes, then no to settings: nothing of MyMind runs, the launcher is gone, `mymind` isn't
+  found in a new terminal (Windows: after a few seconds); the notes and settings are still there.
+- [ ] Restart: nothing of MyMind starts.
+- [ ] The script again: setup finds the settings, and push-to-talk is still paired.
+- [ ] `mymind uninstall` again, yes to both: the settings folders and the keychain entry are gone; the notes are
+  not.
+
+### Installing
+
+On a clean user account of each OS (no uv, no MyMind):
+
+1. `sh setup.sh` (or `setup.bat`): uv installs, then MyMind, then `mymind setup` asks its questions. In a new
+   terminal, `mymind --help` and `mymind-client --help` work.
+2. Apple Silicon: the config's `[stt] backend` is `mlx`; Windows and Linux: `faster-whisper`.
+3. Over a copy run from the source folder (`uv run mymind setup` earlier): the server and tray now run from the
+   installed copy (the file or Run key that `mymind service status` names starts its Python), and moving the source folder doesn't stop them.
+4. Run the script again with the tray and server running (Windows especially): it installs, and both are running
+   afterwards.
+5. `setup.bat client` / `sh setup.sh client`: setup goes straight to pairing with a server elsewhere.
+
+### Updating
+
+On each OS, with MyMind installed by the setup script and running (server and tray):
+
+1. Change something visible in the source folder (or `git pull`), then `mymind update`: uv installs, "The server
+   restarted.", "Push-to-talk restarted.", and the change shows. One tray icon.
+2. Windows: no "file in use" error from uv; afterwards `mymind --help` still works (the old programs were set
+   aside as `mymind.exe.old`, removed by the next update).
+3. A Mac server that starts at boot: the update asks for the administrator's password once, to restart it.
+4. `mymind update --from https://github.com/haxys/MyMind@dev`: installs from GitHub (git must be able to reach
+   the repository), keeping the same speech package.
+5. From the source folder (`uv run mymind update`): it says to use git instead, and changes nothing.
+6. `mymind-client quit`: the tray quits.
+
+### Uninstalling
+
+On each OS, with MyMind installed by the setup script and running:
+
+1. `mymind uninstall`, answering yes, then no to settings: the tray icon goes, the server stops (macOS at boot: the
+   password is asked once), the launcher is gone from the apps, and `mymind` isn't found in a new terminal
+   (Windows: after a few seconds). The settings folders and the notes are still there.
+2. Log out and in (or restart): nothing of MyMind starts.
+3. Set up again with the script: the settings are found, and push-to-talk is still paired.
+4. Uninstall again, yes to settings: `~/.mymind` and the client's folder are gone, the notes are not, and the
+   keychain (Keychain Access / Credential Manager) has no "mymind" entry.
+
+### Setting up
+
+On each OS, as a user that has never run MyMind (or after moving `~/.mymind` and the client's folder aside):
+
+1. `mymind setup`, taking the defaults: the server and the tray start; the tray is paired without a code; the web
+   page answers at `https://localhost:8443`. With Ollama running, the missing models are offered and download.
+2. Run it again: nothing is asked but how it's used, the settings are kept, and there's still one tray icon.
+3. Again, choosing **This computer, and other devices**: another computer's **Look for servers on my network** now
+   lists it.
+4. Without Ollama: setup finishes and says where to get it; asking and remembering still work, by rules.
+5. Over SSH on a Mac with no one logged in: setup suggests **Only as the server**, asks for the password, and the
+   server answers. Restart the Mac and don't log in: it answers again. Choosing **Just this computer** later removes
+   the LaunchDaemon (`/Library/LaunchDaemons/net.mymind.server.plist`).
+6. On that Mac with Ollama not starting at boot: setup sets it to, the models are found, and after a restart with no
+   one logged in, `curl -s http://localhost:11434/v1/models` lists them. Run setup again: "Ollama starts when this
+   computer starts, too", with nothing changed.
+
+### The launcher
+
+On each OS, after `mymind setup` with push-to-talk (or `mymind-client launcher install`):
+
+1. MyMind is with the other apps, with its icon: Launchpad / Spotlight / Finder's Applications in your home folder
+   on macOS, the Start menu on Windows, the app grid or menu on Linux.
+2. Quit the tray from its menu, open MyMind from there: the tray comes back, with no terminal or Dock icon.
+3. Open it again while the tray runs: still one tray icon.
+4. macOS: the microphone and Accessibility prompts name **MyMind**. (If they name Python, note it here.)
+5. `mymind-client launcher uninstall`: it's gone from the apps.
+
+### Starting at login
+
+On each OS, after `mymind service install` (server machine) and `mymind-client service install`:
+
+1. Both are running without a terminal: the tray icon is there, and `mymind-client status` reaches the server.
+2. Log out and in (or restart): both start again by themselves. The shortcut still works (macOS: after granting
+   the `runs:` program Accessibility).
+3. Kill the server process (`kill -9`, or Task Manager on Windows): on macOS and Linux it is back within about
+   10 s. On Windows it isn't (expected).
+4. Quit the client from its menu: it stays quit until the next login.
+5. The logs fill in: `server.log` in the state folder, `client.log` beside `client.toml`.
+6. `service uninstall` for each: they stop (macOS, Linux server) and don't come back at the next login.
+
+## Choosing a language model
+
+`mymind bench-parser` runs 35 realistic utterances through the same parser the server uses, and scores intent,
+card type, date and names, plus time per utterance (median and 95th percentile). The first row is the no-model
+baseline. Pull the candidates, then compare:
+
+```bash
+ollama pull qwen2.5:7b-instruct
+```
+
+```bash
+ollama pull llama3.1:8b
+```
+
+```bash
+ollama pull qwen2.5:3b-instruct
+```
+
+```bash
+ollama pull llama3.2:3b
+```
+
+```bash
+uv run mymind bench-parser --model qwen2.5:7b-instruct --model llama3.1:8b --model qwen2.5:3b-instruct --model llama3.2:3b -v
+```
+
+Target: about 1 s per utterance (the design's budget for parsing). The 3B models are there in case 7–8B models are
+too slow on a 16 GB machine.
+
+## Search evaluation
+
+```bash
+uv run mymind seed-test-vault ~/mymind-test-vault
+```
+
+```bash
+uv run mymind eval --vault ~/mymind-test-vault -v
+```
+
+The first line says how it searched: with the embedding model (`keywords + meaning`), or keyword-only if the model
+isn't pulled or Ollama isn't running. `--keywords-only` measures the tier-0 baseline. Tags: `semantic` questions
+need the embedding model; `nothing` questions have no answer in the vault and count as right only if nothing is
+found.
+
+**Answers:** `mymind eval --vault ~/mymind-test-vault --answers -v` asks every question with a known answer
+(`says:` in the query set) or none, the language model answering, and scores whether the answer contains the right
+words, and whether questions with no answer get "Your notes don't say" or "I couldn't find anything" rather than an
+answer. `-v` lists each wrong answer as said.
+
+**Calibrating `[embedding] min_similarity`:** if `nothing` questions find cards, raise it; if `semantic` questions
+find nothing, lower it. `mymind eval --sweep` shows both rates for a range of values in one run; `mymind ask "…"`
+shows each card's similarity.
+
+## Web UI smoke test
+
+The API is covered by the automated tests; this checks the page itself in a real browser. With a seeded vault and
+dummy speech and model backends, Playwright (Chromium) drives: pairing with a code, remembering and asking in the
+say box, searching notes, reading a note, following its person link and coming back through the backlinks,
+editing and saving a note (with a link to a note that doesn't exist yet, shown greyed out), restoring the previous version, showing a pairing code,
+changing the similarity cutoff, trying a language model that isn't running (refused, with the reason shown), and
+signing out. Expected: every step works, and the only console errors are the 401 from the status check before signing in and
+the 400 from the refused model.
+
+## Voice commands check
+
+With a client paired, say each and check the spoken reply and the note in the web UI:
+
+1. "Remember that Annabel lent me her ladder." Then "That was Andy, not Annabel.": "Fixed: Andy, not
+   Annabel.", followed by an offer of a page if Andy is new. The card's transcript, summary and people say
+   Andy.
+2. "No, call it The ladder." renames it. "Undo" twice restores the original.
+3. In the web UI, edit the card's summary, then its `## Raw capture`: the note shows the stale banner, and "Rewrite
+   summary from the transcript" replaces your summary (the history keeps it).
+4. "Open Annabel", "follow Lisbon", "back", "that reminds me of …" (answer yes) and "undo" each do what the
+   README says.

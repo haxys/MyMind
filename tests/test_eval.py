@@ -1,0 +1,78 @@
+from conftest import FakeEmbedder
+from mymind.eval import load_queries, run_eval
+
+
+def test_eval_runs_and_keyword_questions_stay_solid(vault):
+    report = run_eval(vault, load_queries())
+    assert len(report.results) == len(load_queries()["queries"])
+    tags = report.by_tag()
+    assert report.rate(tags["keyword"], "top3") >= 0.95  # regression guards for search without a model
+    assert report.rate(tags["name"], "top1") >= 0.9  # Andy is never Annabel
+    assert report.rate(tags["nothing"], "top1") == 1.0  # no guesses
+    assert report.search == "keywords only"
+
+
+def test_eval_says_how_it_searched(vault):
+    assert run_eval(vault, load_queries(), embedder=FakeEmbedder()).search == "keywords + meaning (fake-embed)"
+    unreachable = run_eval(vault, load_queries(), embedder=FakeEmbedder(error=True))
+    assert unreachable.search.startswith("keywords only: fake-embed not reachable")
+
+
+def test_a_sweep_shows_what_each_threshold_finds_and_lets_through(vault):
+    from mymind.eval import run_sweep, sweep_table
+
+    embedder = FakeEmbedder()
+    reports = run_sweep(vault, load_queries(), [0.0, 0.99], embedder=embedder)
+    loose, strict = (r.rate(r.by_tag()["nothing"], "top1") for r in reports)
+    assert loose <= strict  # a higher threshold never lets more guesses through
+    assert [line.split()[0] for line in sweep_table(reports).splitlines()[1:]] == ["0.00", "0.99"]
+
+
+def test_misses_show_how_close_each_card_was_by_meaning(vault):
+    report = run_eval(vault, load_queries(), embedder=FakeEmbedder(), min_similarity=0.0)
+    assert any(r.similarities and r.similarities[0] is not None for r in report.results)
+    assert "(0." in report.table(verbose=True)  # e.g. "Watched Past Lives (0.41)"
+
+
+def test_answer_bench_scores_answers_and_refusals(vault):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    refuses = run_answers(vault, load_queries(), FakeLlm(reply={"found": False, "answer": "", "sources": []}))
+    assert refuses.rate("nothing") == 1.0  # never answering is right only for questions with no answer
+    assert refuses.rate("answerable") == 0.0
+    always = run_answers(
+        vault, load_queries(), FakeLlm(reply={"found": True, "answer": "It was Arrival.", "sources": [1]})
+    )
+    assert 0 < always.rate("answerable") < 0.2  # right only where the answer is Arrival
+    assert any(r.reply == "It was Arrival." for r in always.results)  # what the model said is what is scored
+    assert "answerable" in always.table(verbose=True)
+
+
+def test_answer_bench_counts_model_answers_that_were_not_answers(vault):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    numbers = run_answers(vault, load_queries(), FakeLlm(reply={"found": True, "answer": "[1].", "sources": [1]}))
+    table = numbers.table(verbose=True)
+    from mymind.answering import NOTHING_FOUND
+
+    caught = sum(r.reply != NOTHING_FOUND for r in numbers.results)  # every question that found cards asked the model
+    assert f"model answers that weren't answers (your own words read instead): {caught}" in table
+    assert "'[1].'" in table  # what the model said, to see why
+    words = run_answers(
+        vault, load_queries(), FakeLlm(reply={"found": True, "answer": "It was Arrival.", "sources": [1]})
+    )
+    assert "weren't answers (your own words read instead): 0" in words.table()
+
+
+def test_answer_bench_says_which_questions_the_model_didnt_reply_to(vault):
+    from conftest import FakeLlm
+    from mymind.answering import NOTHING_FOUND
+    from mymind.eval import run_answers
+
+    silent = run_answers(vault, load_queries(), FakeLlm(error=True))  # every call times out
+    asked = [r.q for r in silent.results if r.reply != NOTHING_FOUND]
+    table = silent.table(verbose=True)
+    assert f"model didn't reply (your own words read instead): {len(asked)}" in table
+    assert all(q in table for q in asked)  # which ones, to see whether it was the same question each time

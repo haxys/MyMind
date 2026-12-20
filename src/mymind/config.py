@@ -1,0 +1,249 @@
+"""Server configuration: <state dir>/config.toml, loaded into typed sections."""
+
+from __future__ import annotations
+
+import importlib.util
+import logging
+import os
+import platform
+import tomllib
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any, Self
+
+from .net import ALL_INTERFACES, DEFAULT_PORT
+
+log = logging.getLogger(__name__)
+
+
+def default_state() -> Path:
+    """The server's state folder: $MYMIND_STATE, else ~/.mymind."""
+    return Path(os.environ.get("MYMIND_STATE", "~/.mymind")).expanduser()
+
+
+DEFAULT_STATE = default_state()
+# Not ~/MyMind: on macOS's case-insensitive disk that is the same folder as a ~/mymind code checkout.
+DEFAULT_VAULT = "~/MyMindVault"
+
+
+class ConfigError(ValueError):
+    pass
+
+
+class _Section:
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], section: str) -> Self:
+        known = {f.name for f in fields(cls)}  # type: ignore[arg-type]  # cls is always a dataclass here
+        unknown = set(data) - known
+        if unknown:
+            raise ConfigError(f"unknown setting(s) in [{section}]: {', '.join(sorted(unknown))}")
+        return cls(**data)
+
+
+def importable(module: str) -> bool:
+    return importlib.util.find_spec(module) is not None
+
+
+def installed_stt(installed: Callable[[str], bool] = importable) -> str | None:
+    """The speech-to-text backend installed here (the first, in order of preference), if any."""
+    from .speech.extras import STT_PACKAGES
+
+    return next((name for name, (module, _) in STT_PACKAGES.items() if installed(module)), None)
+
+
+@dataclass
+class SttConfig(_Section):
+    backend: str = field(
+        default_factory=lambda: installed_stt() or ("whispercpp" if platform.system() == "Darwin" else "faster-whisper")
+    )
+    model: str = "small.en"
+    language: str = "en"
+    device: str = "auto"  # faster-whisper only
+    compute_type: str = "default"  # faster-whisper only
+    text: str = ""  # dummy backend only: fixed transcript for tests
+
+
+@dataclass
+class TtsConfig(_Section):
+    backend: str = field(default_factory=lambda: "say" if platform.system() == "Darwin" else "piper")
+    voice: str = ""
+
+
+@dataclass
+class LlmConfig(_Section):
+    backend: str = "openai"  # openai (any OpenAI-compatible server: Ollama, LM Studio, llama.cpp) | none
+    base_url: str = "http://localhost:11434/v1"  # Ollama's default
+    model: str = "llama3.1:8b"  # answers in its own words where 3B echoed the note; ~2 s to parse (see docs/testing.md)
+    timeout_s: float = 10.0
+
+
+@dataclass
+class EmbedConfig(_Section):
+    backend: str = "openai"  # openai (Ollama or any OpenAI-compatible server) | none (keyword search only)
+    base_url: str = "http://localhost:11434/v1"
+    model: str = "nomic-embed-text"  # changing it re-embeds every card
+    # nomic-embed-text is trained with these prefixes; set both to "" for models that don't use them
+    query_prefix: str = "search_query: "
+    document_prefix: str = "search_document: "
+    # a card found only by meaning must be at least this close; model-specific: `mymind eval --sweep` (docs/testing.md)
+    min_similarity: float = 0.6
+    timeout_s: float = 10.0
+
+
+@dataclass
+class AudioConfig(_Section):
+    keep: bool = False  # hidden debugging opt-in: keep recordings as Opus in <vault>/audio
+
+
+@dataclass
+class HistoryConfig(_Section):
+    enabled: bool = True
+    commit_quiet_s: float = 30.0
+
+
+@dataclass
+class BackupConfig(_Section):
+    dir: str = ""  # a folder on another drive or a NAS; MyMind mirrors the vault's history there daily
+    warn_after_days: float = 7.0
+
+
+@dataclass
+class DiscoveryConfig(_Section):
+    announce: bool = True  # say where this server is on the home network (not when host is 127.0.0.1)
+
+
+@dataclass
+class WatchConfig(_Section):
+    quiet_s: float = 2.0
+
+
+def tls_files(state_dir: Path) -> tuple[Path, Path]:
+    """Where a server keeps its certificate and private key."""
+    tls = Path(state_dir) / "tls"
+    return tls / "cert.pem", tls / "key.pem"
+
+
+DEFAULT_TOML = """\
+# MyMind server configuration
+vault  = "{vault}"
+host   = "{host}"      # listen on the home network; use "127.0.0.1" for this machine only
+port   = {port}
+
+[stt]
+backend = "{stt}"       # whispercpp | mlx | faster-whisper | dummy
+model   = "small.en"    # whisper model size or path
+language = "en"
+
+[tts]
+backend = "{tts}"       # say (macOS built-in, no download) | piper | dummy
+voice   = ""            # say: e.g. "Samantha"; piper: path to a .onnx voice
+
+[llm]
+backend  = "openai"     # any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | none (rules only)
+base_url = "http://localhost:11434/v1"
+model    = "llama3.1:8b"   # compare candidates with `mymind bench-parser` and `mymind eval --answers`
+
+[embedding]                # finds cards by meaning, not just by their words
+backend  = "openai"     # any OpenAI-compatible server (Ollama) | none (keyword search only)
+base_url = "http://localhost:11434/v1"
+model    = "nomic-embed-text"   # changing it re-embeds every card
+min_similarity = 0.6    # set per model with `mymind eval --sweep`
+
+[history]
+enabled = true
+commit_quiet_s = 30     # batch outside edits into one commit after this much quiet
+
+[watch]
+quiet_s = 2             # wait for this much quiet before reindexing an edited file
+
+[discovery]
+announce = true         # let clients find this server on the home network (never when host is 127.0.0.1)
+
+[backup]
+dir = ""                # a folder on another drive or a NAS (it must exist); the vault is mirrored there daily
+warn_after_days = 7     # say so when the last backup (MyMind's or Time Machine's) is older than this
+"""
+
+
+@dataclass
+class Config:
+    state_dir: Path
+    vault: Path
+    host: str = ALL_INTERFACES
+    port: int = DEFAULT_PORT
+    stt: SttConfig = field(default_factory=SttConfig)
+    tts: TtsConfig = field(default_factory=TtsConfig)
+    llm: LlmConfig = field(default_factory=LlmConfig)
+    embedding: EmbedConfig = field(default_factory=EmbedConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
+    history: HistoryConfig = field(default_factory=HistoryConfig)
+    watch: WatchConfig = field(default_factory=WatchConfig)
+    backup: BackupConfig = field(default_factory=BackupConfig)
+    discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
+
+    @property
+    def config_path(self) -> Path:
+        return self.state_dir / "config.toml"
+
+    @property
+    def cert_path(self) -> Path:
+        return tls_files(self.state_dir)[0]
+
+    @classmethod
+    def load(cls, state_dir: Path | None = None) -> Config:
+        state_dir = Path(state_dir or DEFAULT_STATE).expanduser()
+        path = state_dir / "config.toml"
+        data: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        sections: dict[str, type[_Section]] = {
+            "stt": SttConfig,
+            "tts": TtsConfig,
+            "llm": LlmConfig,
+            "embedding": EmbedConfig,
+            "audio": AudioConfig,
+            "history": HistoryConfig,
+            "watch": WatchConfig,
+            "backup": BackupConfig,
+            "discovery": DiscoveryConfig,
+        }
+        unknown = set(data) - {"vault", "host", "port", *sections}
+        if unknown:
+            raise ConfigError(f"unknown setting(s) in {path}: {', '.join(sorted(unknown))}")
+        return cls(
+            state_dir=state_dir,
+            vault=Path(data.get("vault", DEFAULT_VAULT)).expanduser(),
+            host=data.get("host", ALL_INTERFACES),
+            port=int(data.get("port", DEFAULT_PORT)),
+            **{name: kind.from_dict(data.get(name, {}), name) for name, kind in sections.items()},  # type: ignore[arg-type]  # mypy cannot match **kwargs to fields
+        )
+
+    def save(self, changes: dict[str, Any]) -> None:
+        """Write changed settings into config.toml, keeping the rest and its comments: {section: {name: value}}, or
+        {name: value} for one at the top (vault, host, port)."""
+        import tomlkit  # only the settings page needs it
+
+        self.write_default()
+        doc = tomlkit.parse(self.config_path.read_text(encoding="utf-8"))
+        for section, values in changes.items():
+            if not isinstance(values, dict):
+                doc[section] = values
+                continue
+            table = doc.setdefault(section, tomlkit.table())
+            for name, value in values.items():
+                table[name] = value
+        tmp = self.config_path.with_suffix(".tmp")
+        tmp.write_text(tomlkit.dumps(doc), encoding="utf-8")
+        tmp.replace(self.config_path)
+
+    def write_default(self) -> Path:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        if not self.config_path.exists():
+            text = DEFAULT_TOML.format(
+                port=DEFAULT_PORT,
+                vault=self.vault.as_posix(),
+                host=self.host,
+                stt=self.stt.backend,
+                tts=self.tts.backend,
+            )
+            self.config_path.write_text(text, encoding="utf-8")
+        return self.config_path

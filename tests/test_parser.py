@@ -1,0 +1,203 @@
+"""Parsing an utterance: rules first, the model when rules can't tell, and graceful fallback without a model."""
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import ClassVar
+
+import pytest
+
+from conftest import FakeLlm
+from mymind.nlu.intents import Confirm, Open, Recall, Remember, Unknown, Unsupported
+from mymind.nlu.llm import LlmError, OpenAICompatClient
+from mymind.nlu.parser import Parser
+from mymind.testdata.seed import FRIEND
+
+MOVIE = {
+    "intent": "remember",
+    "title": f"Watched Arrival with {FRIEND}",
+    "type": "event",
+    "when": "the other day",
+    "people": [FRIEND],
+    "places": [],
+    "tags": ["movie"],
+}
+
+
+def test_the_model_reads_an_utterance_the_rules_cannot():
+    p = Parser(FakeLlm(MOVIE))
+    intent = p.parse(f"The other day I watched Arrival with {FRIEND}.")
+    assert intent == Remember(
+        text=f"The other day I watched Arrival with {FRIEND}.",
+        title=f"Watched Arrival with {FRIEND}",
+        type="event",
+        when="the other day",
+        people=(FRIEND,),
+        tags=("movie",),
+    )
+
+
+def test_a_rule_match_is_still_enriched_by_the_model():
+    llm = FakeLlm({**MOVIE, "title": "Sam recommended Piranesi", "type": "recommendation", "people": ["Sam"]})
+    intent = Parser(llm).parse("Remember that Sam recommended the book Piranesi.")
+    assert isinstance(intent, Remember)
+    assert intent.text == "Sam recommended the book Piranesi."  # the rule's text, not the model's
+    assert intent.title == "Sam recommended Piranesi"
+    assert intent.people == ("Sam",)
+
+
+def test_yes_and_no_never_wait_for_the_model():
+    llm = FakeLlm(MOVIE)
+    assert Parser(llm).parse("yes") == Confirm(yes=True)
+    assert llm.asked == []
+
+
+def test_the_model_can_tell_that_something_should_be_opened():
+    assert Parser(FakeLlm({"intent": "open"})).parse(f"Lisbon, the trip with {FRIEND}") == Open(
+        f"Lisbon, the trip with {FRIEND}"
+    )
+
+
+@pytest.mark.parametrize("intent", ["link", "undo"])
+def test_the_model_alone_never_links_or_undoes(intent):
+    assert Parser(FakeLlm({"intent": intent})).parse(f"Lisbon, the trip with {FRIEND}") == Unsupported(intent)
+
+
+def test_the_model_keeps_that_reminds_me_linked():
+    llm = FakeLlm({"intent": "remember", "title": "Lost in Alfama", "type": "event", "people": [], "places": []})
+    intent = Parser(llm).parse("That reminds me of getting lost in Alfama")
+    assert intent.title == "Lost in Alfama"
+    assert intent.link_to_focus
+
+
+def test_a_question_the_rules_miss_is_recall_from_the_model():
+    said = f"Lisbon, the trip with {FRIEND}"
+    assert Parser(FakeLlm({"intent": "recall"})).parse(said) == Recall(question=said)
+
+
+def test_questions_never_wait_for_the_model_and_keep_their_time_phrase():
+    llm = FakeLlm(MOVIE)
+    said = f"What movie did I watch with {FRIEND} the other day?"
+    assert Parser(llm).parse(said) == Recall(question=said, when="the other day")
+    assert llm.asked == []
+
+
+def test_chit_chat_is_unknown():
+    assert Parser(FakeLlm({"intent": "other"})).parse("hmm, let me think") == Unknown("hmm, let me think")
+
+
+def test_without_a_model_rules_still_work_and_the_rest_is_unknown():
+    p = Parser(None)
+    assert p.parse("Remember that the spare key is under the pot.") == Remember(text="the spare key is under the pot.")
+    assert p.parse("The other day I watched Arrival.") == Unknown("The other day I watched Arrival.")
+
+
+def test_a_model_failure_falls_back_instead_of_failing():
+    p = Parser(FakeLlm(error=True))
+    assert p.parse("Remember that the spare key is under the pot.") == Remember(text="the spare key is under the pot.")
+    assert p.parse("The other day I watched Arrival.") == Unknown("The other day I watched Arrival.")
+
+
+def test_sloppy_model_output_is_cleaned_up():
+    messy = {
+        "intent": "remember",
+        "title": "  Watched Arrival.  ",
+        "type": "movie night",  # not a card type
+        "when": "",
+        "people": [FRIEND, "", 7, FRIEND.lower()],
+        "tags": "movie",  # not a list
+    }
+    intent = Parser(FakeLlm(messy)).parse(f"I watched Arrival with {FRIEND}")
+    assert intent == Remember(text=f"I watched Arrival with {FRIEND}", title="Watched Arrival", people=(FRIEND,))
+
+
+# ---------------------------------------------------------------- the HTTP client, against a stand-in server
+
+
+class _Handler(BaseHTTPRequestHandler):
+    reply: ClassVar[dict | str] = {}
+    status = 200
+    received: ClassVar[list[dict]] = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        _Handler.received.append({"path": self.path, "body": body})
+        content = self.reply if isinstance(self.reply, str) else json.dumps(self.reply)
+        payload = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+        self.send_response(self.status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def llm_server():
+    _Handler.received = []
+    _Handler.status = 200
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/v1"
+    server.shutdown()
+
+
+def test_client_asks_for_schema_constrained_json(llm_server):
+    _Handler.reply = MOVIE
+    client = OpenAICompatClient(llm_server, "qwen2.5:7b-instruct")
+    schema = {"type": "object"}
+    assert client.complete_json("system prompt", "utterance", schema) == MOVIE
+    sent = _Handler.received[0]
+    assert sent["path"] == "/v1/chat/completions"
+    assert sent["body"]["model"] == "qwen2.5:7b-instruct"
+    assert sent["body"]["response_format"]["json_schema"]["schema"] == schema
+    assert sent["body"]["temperature"] == 0
+
+
+@pytest.mark.parametrize(("status", "reply"), [(500, {}), (200, "not json")])
+def test_client_reports_failures_as_one_error_type(llm_server, status, reply):
+    _Handler.status, _Handler.reply = status, reply
+    with pytest.raises(LlmError):
+        OpenAICompatClient(llm_server, "m").complete_json("s", "u", {})
+
+
+def test_client_reports_an_unreachable_server():
+    with pytest.raises(LlmError):
+        OpenAICompatClient("http://127.0.0.1:9/v1", "m", timeout_s=1).complete_json("s", "u", {})
+
+
+def test_what_a_rule_knows_for_sure_is_kept_over_the_model():
+    llm = FakeLlm({**MOVIE, "title": "Voice note app", "type": "thought", "people": []})
+    intent = Parser(llm).parse("Idea: a voice note app that links memories together.")
+    assert isinstance(intent, Remember)
+    assert intent.type == "idea"
+    assert intent.title == "Voice note app"
+
+
+def test_a_time_phrase_that_was_never_said_is_dropped():
+    llm = FakeLlm({**MOVIE, "title": "Sam recommended Piranesi", "when": "the other day", "people": ["Sam"]})
+    intent = Parser(llm).parse("Remember that Sam recommended the book Piranesi.")
+    assert isinstance(intent, Remember)
+    assert intent.when is None
+
+
+def test_a_reworded_time_phrase_falls_back_to_the_words_actually_said():
+    llm = FakeLlm({**MOVIE, "when": "this Friday", "people": ["Jon"], "places": []})
+    intent = Parser(llm).parse("Jon's band plays at the Blue Door on Friday.")
+    assert isinstance(intent, Remember)
+    assert intent.when == "on Friday"
+
+
+def test_names_that_were_never_said_are_dropped():
+    llm = FakeLlm({**MOVIE, "people": [FRIEND, "Denis Villeneuve"], "places": ["the cinema"]})
+    intent = Parser(llm).parse(f"The other day I watched Arrival with {FRIEND}.")
+    assert isinstance(intent, Remember)
+    assert intent.people == (FRIEND,)
+    assert intent.places == ()
+
+
+def test_without_a_model_the_time_phrase_still_comes_from_the_words():
+    intent = Parser(None).parse("Remember that yesterday I had coffee with Theo.")
+    assert isinstance(intent, Remember)
+    assert intent.when == "yesterday"

@@ -1,0 +1,297 @@
+"""The conversation: what to do with each thing you say, and what to answer.
+
+"Remember": the card is saved at once (saving is low-risk, and "undo" will cover mistakes), then uncertain or new
+names are checked one question at a time (design §4, Confirmations). Each device has its own session, so a question
+asked on the laptop is answered on the laptop.
+
+A question is answered by the model from the top cards retrieval found, using only what they say; if none of them
+answers, it says so. Without a model, the answer is the best card in your own words. Either way the reply carries the
+ranked cards, so you can judge the matches.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import replace
+from datetime import date, datetime
+
+from .answering import Answers, Reply
+from .core.card import CardDraft, EntityKind
+from .core.card import Link as CardLink
+from .core.index import NoteRow
+from .core.service import MemoryService, UndoError
+from .dialogue import AddLink, GuessName, NewName, Question, Session
+from .navigate import Navigator, is_page
+from .nlu.intents import (
+    Back,
+    Confirm,
+    Fix,
+    Follow,
+    Intent,
+    Link,
+    Open,
+    Recall,
+    Remember,
+    Rename,
+    Undo,
+    Unknown,
+    Unsupported,
+)
+from .nlu.llm import LlmClient
+from .nlu.names import Match, NameMatch, NameResolver, names_in
+from .nlu.parser import Parser
+from .nlu.when import resolve_when
+from .phrasing import as_sentence, as_title, placeholder_title, sentence_end, spoken_answer, spoken_date
+from .recall import Searcher
+
+log = logging.getLogger(__name__)
+
+HOW_TO = {
+    "link": 'To link notes, open one and say "link this to" and the other one\'s name.',
+    "undo": 'To undo, say "undo".',
+}
+NOT_FOUND = "I couldn't find {target}."
+OPEN_FIRST = "Open or ask about a card first."
+NO_LINK = "{title} has no link to {target}."
+NOTHING_BEFORE = "There's nothing to go back to."
+REMINDED = "reminded me"
+HOW_TO_SAVE = 'I\'m not sure what you meant. To save something, start with "remember".'
+
+
+class _NoFocusError(Exception):
+    """Nothing has been talked about yet, so "this" means nothing."""
+
+
+class Assistant:
+    def __init__(self, memory: MemoryService, parser: Parser, min_similarity: float = 0.6):
+        self.memory = memory
+        self.parser = parser
+        self.searcher = Searcher(memory, min_similarity)
+        self.answers = Answers(self.searcher, parser.llm)
+        self.navigator = Navigator(memory, self.searcher)
+        self.names = NameResolver(memory.index)
+        self._sessions: dict[str, Session] = {}
+        self._lock = threading.Lock()
+
+    @property
+    def llm(self) -> LlmClient | None:
+        return self.parser.llm
+
+    def use_llm(self, llm: LlmClient | None) -> None:
+        """Switch language model (or to none) for understanding and answering alike."""
+        self.parser.llm = llm
+        self.answers.use_llm(llm)
+
+    def use_min_similarity(self, value: float) -> None:
+        """How close in meaning a card must be to count as found."""
+        self.searcher.min_similarity = value
+
+    def answer(self, question: str, spoken_at: datetime, when: str | None = None) -> Reply:
+        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise)."""
+        return self.answers.answer(question, spoken_at, when)
+
+    def handle(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
+        when = spoken_at or datetime.now().astimezone()
+        intent = self.parser.parse(text)
+        with self._lock:
+            session = self._sessions.setdefault(device, Session())
+            if not isinstance(intent, Confirm) and session.questions:
+                log.info("dropping %d open question(s) on %s", len(session.questions), device)
+                session.questions.clear()
+            try:
+                return self._act(intent, text, device, when, session)
+            except _NoFocusError:
+                return Reply(OPEN_FIRST)
+
+    def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911 - one return per intent
+        match intent:
+            case Remember():
+                return self._remember(intent, text, device, when, session)
+            case Recall():
+                return self._recall(intent, when, session)
+            case Confirm(yes=yes):
+                return self._answer(yes, device, session)
+            case Open(target=target):
+                return self._open(target, when, session)
+            case Follow(target=target):
+                return self._follow(target, when, session)
+            case Back():
+                return self._back(when, session)
+            case Link(target=target, reason=reason):
+                return self._link(target, reason, when, session)
+            case Undo():
+                return self._undo(device, session)
+            case Rename(title=title):
+                return self._rename(title, device, session)
+            case Fix(wrong=wrong, right=right):
+                return self._fix(wrong, right, device, session)
+            case Unsupported(kind=kind):
+                return Reply(HOW_TO.get(kind, HOW_TO_SAVE))
+            case Unknown():
+                return Reply(HOW_TO_SAVE)
+
+    # ------------------------------------------------------------ remember
+    def _remember(self, intent: Remember, said: str, device: str, when: datetime, session: Session) -> Reply:
+        people, places = intent.people, intent.places
+        if not (people or places) and self.parser.llm is None:
+            people, places = names_in(intent.text, self.memory.index.entities())
+        matches = [self.names.resolve(n, EntityKind.PERSON) for n in people]
+        matches += [self.names.resolve(n, EntityKind.PLACE) for n in places]
+
+        named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: []}
+        for m in matches:
+            named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
+        occurred = resolve_when(intent.when, when, future=intent.type == "task") or when.date()
+        title = intent.title or placeholder_title(intent.text)
+        draft = CardDraft(
+            title=title,
+            summary=as_sentence(intent.text),
+            raw=said.strip(),
+            type=intent.type or "thought",
+            occurred=occurred.isoformat(),
+            people=list(dict.fromkeys(named[EntityKind.PERSON])),
+            places=list(dict.fromkeys(named[EntityKind.PLACE])),
+            tags=list(intent.tags),
+            source="voice",
+            device=device,
+        )
+        _, rel = self.memory.remember(draft, created=when)
+        linked_to = session.focus if intent.link_to_focus else None
+        session.go(rel)
+        if linked_to and (other := self._note(linked_to)):
+            reason = intent.link_reason or REMINDED
+            session.questions.append(AddLink(rel, title, other.title, reason, new=True))
+        session.questions.extend(self._questions(rel, matches))
+        return self._with_next(f"Saved: {sentence_end(title)}", session, rel)
+
+    @staticmethod
+    def _questions(rel: str, matches: list[NameMatch]) -> list[Question]:
+        guesses: list[Question] = [GuessName(rel, m.heard, m.name, m.kind) for m in matches if m.status == Match.MAYBE]
+        new: list[Question] = [NewName(rel, m.name, m.kind) for m in matches if m.status == Match.NEW]
+        return guesses + new
+
+    # ------------------------------------------------------------ recall
+    def _recall(self, intent: Recall, when: datetime, session: Session) -> Reply:
+        reply = self.answer(intent.question, when, intent.when)
+        if reply.card:
+            session.go(reply.card)
+        return reply
+
+    # ------------------------------------------------------------ open, follow, back, link, undo
+    def _focus(self, session: Session) -> NoteRow:
+        """The card just talked about, for "this" and "that"."""
+        focus = self._note(session.focus) if session.focus else None
+        if focus is None:
+            raise _NoFocusError
+        return focus
+
+    def _note(self, rel: str) -> NoteRow | None:
+        note_id = self.memory.index.id_for_path(rel)
+        return self.memory.index.get(note_id) if note_id else None
+
+    def _show(self, note: NoteRow, today: date) -> str:
+        """A card read out (title and what you said), or a page summed up (how many cards, and the latest)."""
+        if not is_page(note):
+            return f"{sentence_end(note.title)} {spoken_answer(note, today)}"
+        cards = self.navigator.cards_about(note)
+        if not cards:
+            return f"{note.title}: no cards yet."
+        latest = cards[0]
+        on = f", on {spoken_date(date.fromisoformat(latest.day), today)}" if latest.day else ""
+        count = f"{len(cards)} card{'s' if len(cards) != 1 else ''}"
+        return f"{note.title}: {count}. Most recent, {latest.title}{on}."
+
+    def _open(self, target: str, when: datetime, session: Session) -> Reply:
+        note = self.navigator.find(target, when)
+        if note is None:
+            return Reply(NOT_FOUND.format(target=target))
+        session.go(note.path)
+        return Reply(self._show(note, when.date()), note.path)
+
+    def _follow(self, target: str, when: datetime, session: Session) -> Reply:
+        focus = self._focus(session)
+        link = self.navigator.follow(focus.path, target)
+        if link is None or link.path is None or (note := self._note(link.path)) is None:
+            return Reply(NO_LINK.format(title=focus.title, target=target))
+        session.go(note.path)
+        return Reply(self._show(note, when.date()), note.path)
+
+    def _back(self, when: datetime, session: Session) -> Reply:
+        while session.before:
+            if note := self._note(session.before.pop()):  # skip cards undone or deleted since
+                session.focus = note.path
+                return Reply(self._show(note, when.date()), note.path)
+        return Reply(NOTHING_BEFORE)
+
+    def _link(self, target: str, reason: str | None, when: datetime, session: Session) -> Reply:
+        focus = self._focus(session)
+        other = self.navigator.find(target, when)
+        if other is None or other.path == focus.path:
+            return Reply(NOT_FOUND.format(target=target))
+        session.questions.append(AddLink(focus.path, focus.title, other.title, reason, new=False))
+        return Reply(session.questions[0].ask(), focus.path, asks=True)
+
+    def _undo(self, device: str, session: Session) -> Reply:
+        try:
+            what = self.memory.undo(device)
+        except UndoError as e:
+            return Reply(str(e))
+        if session.focus and not self.memory.vault.abs(session.focus).exists():
+            session.focus = session.before.pop() if session.before else None
+        return Reply(f"Undone: {what}.", session.focus)
+
+    # ------------------------------------------------------------ correct
+    def _rename(self, title: str, device: str, session: Session) -> Reply:
+        focus = self._focus(session)
+        title = as_title(title)
+        self.memory.edit_card(
+            focus.path, lambda card: replace(card, title=title), f"correct title: {focus.title} -> {title} [{device}]"
+        )
+        return Reply(f"Renamed: {title}.", focus.path)
+
+    def _fix(self, wrong: str, right: str, device: str, session: Session) -> Reply:
+        focus = self._focus(session)
+        new = {
+            kind for kind in EntityKind if self.names.resolve(right, kind).status == Match.NEW
+        }  # before it's on the card
+        try:
+            kinds = self.memory.correct(focus.path, wrong, right, f"correct: {wrong} -> {right} [{device}]")
+        except ValueError:
+            return Reply(f"{focus.title} doesn't say {wrong}.", focus.path)
+        session.questions.extend(NewName(focus.path, right, kind) for kind in dict.fromkeys(kinds) if kind in new)
+        return self._with_next(f"Fixed: {right}, not {wrong}.", session, focus.path)
+
+    # ------------------------------------------------------------ answers
+    def _answer(self, yes: bool, device: str, session: Session) -> Reply:
+        if not session.questions:
+            return Reply("There's nothing to confirm.")
+        q = session.questions.popleft()
+        match q:
+            case GuessName() if yes:
+                self.memory.edit_card(
+                    q.card,
+                    lambda card: card.rename_entity(q.heard, q.guess, (q.kind,)),
+                    f"correct name: {q.heard} -> {q.guess} [{device}]",
+                )
+                said = f"Fixed: {q.guess}."
+            case GuessName():
+                session.questions.appendleft(NewName(q.card, q.heard, q.kind))
+                return self._with_next("", session, q.card)
+            case NewName() if yes:
+                self.memory.add_entity(q.kind, q.name, device)
+                said = f"Created a page for {q.name}."
+            case NewName():
+                said = "OK, no page."
+            case AddLink() if yes:
+                self.memory.add_link(q.card, CardLink(q.target, q.reason), f"link: {q.title} -> {q.target} [{device}]")
+                said = f"Linked to {q.target}."
+            case AddLink():
+                said = "OK, not linked."
+        return self._with_next(said, session, q.card)
+
+    @staticmethod
+    def _with_next(said: str, session: Session, card: str | None) -> Reply:
+        if session.questions:
+            said = f"{said} {session.questions[0].ask()}".strip()
+        return Reply(said, card, asks=bool(session.questions))

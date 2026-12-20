@@ -1,0 +1,730 @@
+# MyMind: MVP Design (draft)
+
+*Working title. A voice-first, local-only personal memory system: a wiki for your brain that you reach with push-to-talk.*
+
+---
+
+## 1. Purpose
+
+Expand personal recall with a system you can **talk to** to store and retrieve your own experiences and thoughts. Each answer points back to the cards you actually wrote, so you can open them, follow links, and add to them.
+
+It combines:
+- **Notecard System / Zettelkasten**: small atomic cards in your own words, linked with a stated reason.
+- **Wiki**: people, places and projects get their own pages, with backlinks.
+- **RAG**: a hybrid of structured, keyword and semantic search over the cards.
+- **Voice**: push-to-talk in, short speech out, full detail on screen.
+
+## 2. Principles
+
+1. **Local-only, no internet needed.** Everything runs on your own machines. With the internet down, it all still works across your home network. Cloud models are a later opt-in, never required.
+2. **Push-to-talk only. Nothing is ever "always listening."** The microphone is open only while push-to-talk is active (tapped on, closing automatically after a timeout; or held, if you choose hold mode), like a communicator badge. The menu-bar icon always shows when it is listening.
+3. **One server, many clients.** One always-on computer, the server, holds the data and runs the models. Every device, the server included, reaches it through a client. The parts are kept modular so storage or models could move later without a rewrite.
+4. **Plain files are the source of truth.** Markdown with YAML frontmatter and `[[wikilinks]]`. You can open the vault in Obsidian, but you don't need Obsidian.
+5. **The index can be thrown away.** SQLite holds derived data only. Delete it, rebuild it, and lose nothing.
+6. **Cite, don't make things up.** Every answer comes from specific cards and names them. The model never writes "memories."
+7. **You can edit everything; the system never edits your words behind your back.** Transcripts, summaries and entity pages are all yours to change, in the app or in any editor. The system writes only what you asked for or approved, and it never overwrites text you have edited.
+8. **Everything stays consistent.** A change anywhere (spoken correction, app edit, Obsidian edit) propagates: affected summaries and entities are refreshed or flagged as stale, and full-text search, vectors, links and backlinks are updated automatically (§7.1).
+9. **Confirm before writing a link.** Small models suggest links. You approve them.
+10. **Models are swappable.** Every model is set in config and reached through a standard interface. Only the embedding model is pinned.
+11. **Nothing is lost.** The vault has automatic version history (§6.1), so any edit, by you or by the system, can be undone.
+
+## 3. MVP scope
+
+### In scope
+- **Server** on an always-on home computer (reference hardware: a 16 GB Apple Silicon Mac): vault, index, models, version history, HTTP/WebSocket API, web UI
+- **Client** (menu-bar / tray app) for macOS and Windows, with Linux supported where the desktop has a tray: push-to-talk shortcut, mic, speaker, status icon
+- Push-to-talk on a configurable two-key shortcut: tap to start, tap to stop (default), or hold-to-talk as an option, with audio chirps on open and close
+- Local speech-to-text on the server, with your vault's names given to the recognizer as hints
+- Local LLM intent parsing, with output constrained to a JSON schema
+- Intents: **remember, recall, link, open, follow, back, confirm/cancel, correct, undo**
+- Card creation: transcript plus a suggested atomic summary, title and entities (editable)
+- People/place/project pages, created automatically and confirmed by you
+- Hybrid retrieval: metadata filter, full-text search (FTS5), vectors, then rank fusion
+- Spoken reply (short) plus a web UI served by the server (full cards, links, backlinks, basic editing, history)
+- A text input box in the web UI, used as a debug path through the same pipeline
+- Folder watcher, so edits made outside the app are reindexed
+- Automatic version history of the vault (git), with "undo" built on it
+- Recordings are **not** kept: each one becomes a transcript, which you can revise, and the audio is discarded
+- Device pairing and encrypted connections between clients and server
+- Offline capture queue: if the server can't be reached, the client holds the clip until it has been uploaded and transcribed, then deletes it
+- Seeded test vault and query test set from day one (§15)
+
+### Out of scope (but the design leaves room for them)
+- Phone client: a web app (PWA) with an on-screen push-to-talk button (§16, it needs HTTPS)
+- Access away from home (Tailscale)
+- Offloading models to another machine (e.g. the server using a GPU laptop's Ollama when it's on)
+- Syncing copies of the vault between machines
+- Cloud model tier
+- Spaced resurfacing ("a year ago you wrote…")
+- Synthesis answers that summarize across many cards. Added once retrieval accuracy is measured (§9)
+- Automatic imports (calendar, photos, etc.)
+- Wake word: **never**, per principle 2
+- **Stretch goal: opt-in speech-to-text on the client.** A client transcribes locally and sends text instead of
+  streaming audio (through the existing text endpoint), so captures away from home become text at once instead of
+  queued clips. Windows: Whisper locally (faster-whisper, fast on an NVIDIA GPU). macOS/iOS: Apple's on-device recognition,
+  once the client is a packaged app (Apple requires a bundle that declares the speech-recognition permission). Trade-off:
+  different recognizers make different mistakes, so the server stays the default. Natural home: milestone 7
+
+## 4. Interaction model
+
+**Badge loop:**
+1. Tap the push-to-talk shortcut. A chirp plays, the menu-bar icon turns to *listening*, and recording starts.
+2. Speak.
+3. Tap it again. A second chirp plays, the icon turns to *thinking*, and the audio goes to the server for speech-to-text, parsing and action.
+4. The icon turns to *speaking*. The spoken reply is short: a title plus one line. The web UI (if open) shows the cards.
+
+### Push-to-talk shortcut
+- **Defaults:** `⌘ Shift Space` on macOS, `Ctrl Shift Space` on Windows and Linux. **Configurable** in the tray menu or config file.
+- **Tap mode (default):** tap once to open the mic, tap again to close it. No sustained pressing, which matters for anyone with joint or hand issues, and it's easier for longer dictation. The mic **closes automatically after 60 s** (configurable), with a warning chirp 5 s before, so a forgotten tap can't leave it open.
+- **Hold mode (option):** the mic is open while the whole shortcut is held, and releasing any key in it closes the mic. Some people prefer it for quick questions.
+- **Stop on silence (option, off by default):** the mic closes by itself after about 2 s of silence, so a capture takes a single tap. Off by default because it can cut you off while you pause to think.
+- Any shortcut works, including a single key or a mouse button, for anyone who finds two-key combinations difficult.
+- **The shortcut is consumed**, not passed on to the app in front. Otherwise `Ctrl Shift Space` would also type a non-breaking space in Word, for example.
+- **Conflict check:** if the OS refuses to register the shortcut (already taken), the tray icon shows a warning and asks for a different one. Conflicts with shortcuts inside individual apps can't be detected reliably, so you can change it anytime.
+
+### Menu-bar / tray icon
+The client's main interface. It's always visible and needs no window.
+
+| State | Icon |
+|---|---|
+| Idle | outline |
+| Listening | solid red |
+| Thinking | amber |
+| Speaking | blue |
+| Needs confirmation | blue with "?"; the next push-to-talk is the answer |
+| Server unreachable | grey with a slash; captures are queued (§12) |
+| Error / no model | grey with "!"; Tier 0 mode (§12) |
+
+**Menu:** current status and the last answer · Open MyMind (web UI) · Push-to-talk: tap / hold · Pause push-to-talk · Queued captures (n) · Settings · Quit.
+
+macOS also shows its own orange mic indicator whenever the mic is open, a check that's independent of MyMind.
+
+### Focus
+The **focus** is the card most recently shown to you on that device. Pronouns and phrases like "that," "this," "link it" and "go deeper" refer to the focus. Navigation keeps a stack, so "back" works. Each device has its own session (focus stack and pending confirmations), and a device's tray client and its web UI share it.
+
+### Example exchanges
+
+```
+You:    "The other day I watched a movie with Annabel. What was it?"
+MyMind: "Wednesday the 17th: Arrival, with Annabel."
+        [UI: card "Watched Arrival with Annabel" + 2 related cards]
+
+You:    "That reminds me of the Lisbon trip, when we got lost in Alfama."
+MyMind: "New card: 'Lost in Alfama.' Link it to the Lisbon 2023 trip,
+         and to Arrival as 'reminded me'?"
+You:    "Yes."
+MyMind: "Done."
+
+You:    "Remember that Sam recommended the book Piranesi."
+MyMind: "Saved: 'Sam recommended Piranesi.' Sam's page updated."
+
+You:    "Open Annabel."
+MyMind: "Annabel: 14 cards. Most recent, Arrival, on the 17th."
+```
+
+### Confirmations
+Asked for new links, new people/place pages, and unclear references (*"The 2023 or the 2025 Lisbon trip?"*). The answer can be spoken ("yes", "no", "the second one") or clicked in the UI. Low-risk actions (saving a new card with no links) need no confirmation. You can always say "undo."
+
+## 5. Architecture
+
+```
+ CLIENTS (any device, including the server itself)
+┌──────────────────────────────┐   ┌──────────────────────────┐
+│ mymind-client (tray app)     │   │ Web UI (browser)         │
+│  push-to-talk shortcut       │   │  cards, links, history,  │
+│  mic capture → Opus          │   │  editing, debug text box │
+│  playback (reply audio)      │   │  (phone: later, §16)     │
+│  tray icon + menu            │   └────────────┬─────────────┘
+│  offline capture queue       │                │
+└──────────────┬───────────────┘                │
+               │  HTTPS + WebSocket, paired-device token
+               ▼                                ▼
+┌────────────── mymind-server ────────────────────────────────────┐
+│  API (FastAPI): /capture  /query  /session  /cards  /events (WS)│
+│        │                                                         │
+│        ▼                                                         │
+│  STT backend (whisper.cpp | mlx-whisper | faster-whisper)        │
+│        ▼                                                         │
+│  Intent parser (rules first, then LLM with JSON schema)          │
+│        ▼                                                         │
+│  Sessions (per device: focus stack, pending confirmations)       │
+│        ▼                                                         │
+│  Core: vault I/O · indexer · retrieval · linker · provenance     │
+│        ▼                                                         │
+│  Response builder ─► TTS (Piper) ─► audio stream back to client  │
+│                   └► UI events over WebSocket                    │
+│                                                                  │
+│  Watcher (watchdog) ─► reindex on edits                          │
+│  History (dulwich)  ─► auto-commit vault changes                 │
+│                                                                  │
+│  Model backends: Ollama (LLM and embeddings)                     │
+└──────────────────────────────────────────────────────────────────┘
+        │                         │
+   vault/ (markdown + .git)   .mymind/index.sqlite (derived)
+```
+
+**Thin clients.** Clients run no models. They record, send the audio, and play back the reply. That keeps client setup trivial and makes the server the only place where models need managing. Audio is streamed as raw 16 kHz PCM (about 32 KB/s); on a home network that adds only milliseconds.
+
+**Modularity hooks** (interfaces in the MVP, single implementation each):
+- `Storage`: vault path and file I/O. Today it's a local folder; a synced folder later needs no change to the core.
+- `LLMBackend` / `STTBackend` / `TTSBackend` / `Embedder`: each chosen in config, each reachable by URL where possible, so a model can live on another machine.
+- `Transport`: clients only know the server URL and their token. Swapping LAN for Tailscale later is a config change.
+
+**Editing in Obsidian from another machine:** share the vault folder from the server (e.g. macOS File Sharing or SMB) and open it as a vault. The watcher on the server sees those edits like any other. Obsidian is optional; the web UI covers basic editing.
+
+## 6. Data model
+
+### Vault layout (on the server)
+```
+vault/
+  cards/      2026-12-19-1430-watched-arrival-with-annabel.md
+  people/     Annabel.md
+  places/     Lisbon.md
+  projects/   ...
+  inbox/      raw captures waiting to be processed (queued uploads, future imports)
+  audio/      only if the hidden `audio.keep = true` opt-in is set; empty by default
+  .git/       automatic version history (§6.1)
+  .gitignore  ignores audio/
+.mymind/      (server state, outside the vault)
+  index.sqlite
+  config.toml
+  devices.json  paired clients (token hashes, names, last seen)
+  tls/          server certificate
+```
+
+### Card
+```markdown
+---
+id: 01JFQ3K8Z2W7 # ULID: stable across renames
+type: event # event | thought | fact | quote | recommendation | ...
+created: 2026-12-19T14:30:00-05:00
+occurred: 2026-12-17 # when it happened (may differ from created)
+people: ["[[Annabel]]"]
+places: []
+tags: [movie]
+source: voice # voice | text | import
+device: laptop # which client captured it
+---
+# Watched *Arrival* with Annabel
+
+Atomic summary, in my own words: one idea per card.
+
+## Links
+- [[Lost in Alfama]]: reminded me; same sense of time folding back on itself.
+- [[Annabel]]
+
+## Raw capture
+> The other day I watched Arrival with Annabel, and the way it plays with time…
+```
+
+Rules:
+- **`## Raw capture` is the transcript, and you can edit it** to fix mishearings ("Andy," not "Annabel"). The system never changes it on its own. A correction then flows through to the summary, entities, links and vectors (§7.1).
+- **Links store a reason** as `- [[Target]]: why`. A bare link is allowed but discouraged.
+- **`occurred` and `created` are separate fields.** "The other day" questions search `occurred`. For queued captures, `created` is when you spoke, not when the server received it.
+- Filenames are `date-time-slug.md`, using only characters every OS allows (so the vault stays portable). Links resolve by title, then aliases, then `id`.
+- Line endings are always LF, written via `pathlib`.
+
+### 6.1 Version history
+
+The vault is a git repository on the server, managed by MyMind with `dulwich` (pure Python, so **no git install is needed**). It stays an ordinary repository, so `git log` and Obsidian Git plugins work with it too.
+
+- **When it saves a version:** after each system action (one commit per remember, link or correct, with a readable message such as `remember: Watched Arrival with Annabel [laptop]`), and after outside edits once the watcher sees 30 s of quiet (one commit per batch, e.g. `external edit: cards/…arrival….md`).
+- **"Undo"** reverts the most recent system commit *from your device*. If other edits came after it, you're shown the diff and asked first. The web UI shows each card's history, and any version can be restored.
+- **Only markdown is versioned.** `.mymind/` lives outside the vault. Version history is what makes transcript corrections safe: any earlier wording can be restored.
+- **No remote.** Nothing is pushed anywhere. History is not a backup (see §16).
+- Commits never block the voice loop: they run in the background after the reply.
+
+### Entity page (person, place, project)
+```markdown
+---
+id: 01JFQ2...
+type: person
+aliases: [Belle, Annabel M.]
+---
+# Annabel
+
+Free-form notes about Annabel.
+```
+Backlinks are computed by the index and shown in the UI. They are **not** written into the file, to keep files clean and avoid unnecessary changes.
+
+## 7. Index (SQLite, derived)
+
+```sql
+notes(id PK, path, title, type, created, occurred, body, raw, mtime, hash)
+derived(note_id, field, source_hash, output_hash) -- provenance of generated fields (§7.1)
+own_writes(path, hash, written_at)                -- lets the watcher ignore our own saves
+entities(id PK, note_id FK, kind, name)           -- people/places/projects
+aliases(entity_id FK, alias)
+note_entities(note_id, entity_id)
+links(src_id, dst_id, reason, kind)               -- kind: explicit | mention
+notes_fts USING fts5(title, body, raw, content='notes')
+note_vec(note_id, vec BLOB)                       -- float32, unit length (as built: no sqlite-vec)
+meta(key, value)                                  -- embed_model, schema_version
+```
+
+- `meta.embed_model` is checked at startup. If it doesn't match the configured model, everything is re-embedded.
+- The index is rebuilt from the vault with `mymind reindex`. Incremental updates are keyed on `mtime` and `hash`.
+- **Embedding unit:** title, summary and the first part of the raw capture, as one vector per card. Long raw captures get extra chunk vectors (post-MVP if not needed).
+
+### 7.1 Change propagation
+
+Everything is arranged in two layers that depend on the file:
+
+```
+file (transcript, summary, title, frontmatter, links)   ← you edit here, anywhere
+  │
+  ├─ Layer A: generated content (LLM)  — title, summary, extracted entities
+  │     refreshed only when safe (see rules below)
+  │
+  └─ Layer B: index (deterministic)    — FTS rows, vectors, links, backlinks,
+        entity/alias tables. Always rebuilt automatically, no questions asked.
+```
+
+**Triggers:** any change to a vault file, whether through the web UI, a voice correction, Obsidian (local or over the file share) or another editor. The watcher (`watchdog`) sees it, waits for 2 s of quiet (Obsidian saves continuously while you type), compares the content hash, and processes the file only if it really changed. Writes the system made itself are recorded in `own_writes` and skipped, so a save can't set off another save in a loop. On startup, a full scan catches anything edited while the server wasn't running.
+
+**Layer B (always automatic):** re-parse the frontmatter and links, update the FTS rows, re-embed the card, and recompute backlinks. This is cheap (a re-embed takes milliseconds), so it happens on every real change.
+
+**Layer A (generated content), protected by provenance:** each time the system generates a field, it records a hash of its input (`source_hash`) and of what it wrote (`output_hash`).
+- **Input changed, output untouched by you:** regenerate automatically. *Example:* you fix "Annabel" to "Andy" in the transcript; the summary you never edited is rewritten to match.
+- **Input changed, but you have edited the output:** never overwrite. The card is marked **stale** and the UI offers "regenerate summary from the corrected transcript?" with a diff.
+- **Entity changes need confirmation.** Re-extraction proposes "remove Annabel, add Andy?" because changing who is on a card changes links and backlinks.
+
+**Corrections also improve recognition.** When you correct a name, the system offers to add it to the speech recognizer's hint list, or as an alias ("Andy" is a different person from "Annabel", or another spelling of the same person). Voice works too: *"No, that was Andy, not Annabel"* becomes a `correct` intent on the focus card's transcript.
+
+**Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Renaming an entity page offers to rewrite `[[links]]` that point to it (Obsidian does this itself only for renames done in Obsidian).
+
+**Deletions:** the card is removed from the index. Links pointing to it are shown as broken in the UI, not silently removed.
+
+## 8. Intents (the parser's output contract)
+
+The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars). Rule-based patterns ("remember…", "open…", "back", "yes/no", "undo") run **first** and skip the LLM when they match.
+
+```jsonc
+// remember
+{ "intent": "remember", "text": "...", "type": "event",
+  "occurred": "the other day", "people": ["Annabel"], "places": [],
+  "link_to_focus": false, "link_reason": null }
+
+// recall
+{ "intent": "recall", "question": "what movie did I watch with Annabel",
+  "filters": { "type": "event", "people": ["Annabel"], "tags": ["movie"],
+               "when": "the other day" },
+  "semantic_query": "watched a movie with Annabel" }
+
+// link (two existing things, or the focus and a reference)
+{ "intent": "link", "a": "@focus", "b": "Lisbon trip", "reason": "..." }
+
+// "that reminds me of…"  =  remember + link_to_focus
+{ "intent": "remember", "text": "...", "link_to_focus": true,
+  "link_reason": "reminded me" }
+
+// navigation and control
+{ "intent": "open",    "target": "Annabel" }
+{ "intent": "follow",  "target": "Lisbon" }  // a link on the focus card
+{ "intent": "back" }
+{ "intent": "confirm", "choice": "yes" | "no" | 2 }
+{ "intent": "correct", "field": "title", "value": "..." }  // "no, call it…"
+{ "intent": "correct", "field": "raw", "find": "Annabel", "replace": "Andy" }
+                                                          // "that was Andy, not Annabel"
+{ "intent": "undo" }
+```
+
+**Time expressions are resolved in code, not by the LLM.** The model copies the phrase ("the other day", "last spring", "around Thanksgiving"). A resolver (`dateparser` plus a small table of fuzzy phrases) turns it into a window, measured from when you spoke: "the other day" means 1–10 days ago, "recently" means up to 30 days. Small models get date arithmetic wrong.
+
+**Entity names are resolved in code.** Fuzzy matching against names and aliases, using rapidfuzz plus phonetic matching (Double Metaphone), so "Anabel" finds Annabel. Unclear matches trigger a confirmation question.
+
+**As built in milestone 3:**
+- The model returns only short fields (title, type, time phrase, names, tags), never the card's text, so its reply
+  stays a few dozen tokens: that is most of the latency. The summary is your own words with "remember that…" removed;
+  a model-written summary would cost seconds for a one-sentence memory.
+- A rule's certainty beats the model's guess (an "Idea: …" stays an idea). Rules also catch questions, "open…",
+  "that reminds me…", "link this…", "undo" and yes/no, so those never wait for the model.
+- Names match by title, alias or a name used on an earlier card (known), then by spelling and a light sound-alike
+  normalisation, so "Anabel" is offered as Annabel (a guess, to confirm). Anything else is new and offered a page.
+- The card is saved before any question: saving is low-risk, and questions come one at a time, per device. Saying
+  something other than yes/no drops the open questions. No time phrase means it happened when you said it.
+- Card types: event, thought, fact, quote, recommendation, idea, task. Projects aren't extracted from speech yet.
+- The model's time phrase and names are kept only if they were actually said: small models invent both
+  ("the other day" for a timeless fact). A plan's bare weekday ("call the dentist on Monday") means the coming one.
+- **Undo is never triggered by the model alone**, only by a rule or a confirmation: in the benchmark a 7B model read
+  "Hmm, hang on a second" as undo.
+- Default model: `llama3.1:8b` (revised in milestone 6). The 7–8B candidates parsed as accurately as `llama3.2:3b`
+  but took 2–3 s instead of ~1.3 s; the 3B model, though, answered questions by repeating the note instead of
+  answering, and the owner prefers the better answer to the second saved.
+
+## 9. Retrieval
+
+1. **Filter** on structured fields: type, people, places, tags, and the `occurred` time window. A filter is a soft boost if it would return 0 results.
+2. **Score** with FTS5 (BM25) on the question, and vector similarity on `semantic_query`.
+3. **Combine** the two rankings with reciprocal rank fusion. Boost cards connected to the current focus.
+4. **Answer:**
+   - One clear top result: speak a template (date, title, people). No LLM call.
+   - Several results: speak "I found 3; the most likely is…" and list them in the UI.
+   - Synthesis questions ("what did I think about X over the years?"): **not in the MVP.** The answer is "I found 7 cards about X," with the cards listed in the UI. Post-MVP, the LLM writes a summary **using only the retrieved cards**, citing card ids. That waits until §15 shows retrieval finds the right cards, because a summary of the wrong cards just sounds convincing.
+5. Nothing found: say so. Don't guess.
+
+**As built in milestone 4:**
+- **No model on the recall path.** Questions are recognised by rules (or classified by the model when rules can't
+  tell); the time phrase is found and resolved to a window of days in code, and names are matched exactly against
+  the vault's titles and aliases. Fuzzy matching would turn a question about Andy into one about Annabel.
+  This also keeps the model's ~1.3 s out of every answer.
+- **Narrowing relaxes, but only the time:** names and time window first, then without the window (misheard or
+  misremembered). Names are never dropped: they matched the vault exactly, so anyone else's card would be a wrong
+  answer. Within a name's cards, meaning is compared on the question without the name, which would otherwise
+  dominate the embedding (every card about Andy looks like an answer to any question about her). A window matches when a card happened *or* when it was written down ("what did I note on the 15th?").
+- **Don't guess:** a card found only by meaning needs `min_similarity`; one found by keywords must contain more than
+  half of the question's words (everyday verbs count a quarter), or just one, not an everyday verb, if a name already
+  narrows the search.
+  A question that is only a name or a date ("what did I do yesterday?") lists the cards that fit.
+- **Spoken answer (revised after trying it):** the model reads the top 3 cards (each with its date already in
+  words, and what was said) and answers the question in a sentence or two, using only those cards, or says
+  `found: false`, spoken as "Your notes don't say." Date and title alone weren't answers: "who is my wife?" got the
+  title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
+  doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). Without a model, the top
+  card's summary is read back in the second person ("Your wife is Ana."), never its title, which names the topic
+  and may carry the model's additions; the date leads for events and tasks or a "when" question.
+- **Earlier spoken answer:** the top card, by template: date and title. "I found 3…" is left out: the fused list
+  nearly always holds several, so it would be said on every answer. Instead every answer carries the ranked cards
+  (up to 5), each with its cosine similarity to the question, computed for keyword hits too, so one scale ranks them
+  all. Clients show the list; retrieval is imperfect, and the scores let you judge the matches.
+- Pages for people and places are not answers (they're for "open", milestone 6). Focus boosting waits for focus.
+- **Embeddings** come from the same OpenAI-compatible server as the language model (Ollama, `nomic-embed-text`), not
+  an in-process library: one model manager, no extra runtime, no first-run download from a second source. The cost:
+  while Ollama is down, search is keyword-only. Vectors are stored in SQLite and compared with numpy (a personal
+  vault is small enough to scan in milliseconds), so no SQLite extension is needed. New and edited cards are embedded
+  in the background, so saving never waits for the model.
+
+## 10. Voice pipeline
+
+| Stage | Where | Choice | Notes |
+|---|---|---|---|
+| Push-to-talk | client | OS hotkey registration (consumes the shortcut); release detection only needed for hold mode | macOS: Accessibility / Input Monitoring + Microphone permissions |
+| Capture | client | `sounddevice`, 16 kHz mono → Opus | The mic stream is opened only while push-to-talk is active, and closed otherwise. Not just ignored: closed, so the OS mic indicator is accurate |
+| Upload | client → server | streamed while you speak | The server can start work before the closing tap |
+| Speech-to-text | server | `whisper.cpp` (Metal) or `mlx-whisper` | Vault names passed as hints via initial prompt |
+| Text-to-speech | server → client | macOS `say` (default on a macOS server: built in, no download), Piper (option), Kokoro (later) | Streamed back per sentence, so playback starts at the first one |
+| Chirps | client | Two short WAVs | Open and close; also an error tone. Played locally, so they're instant |
+
+**Latency target:** under 2.5 s from the closing tap to the first spoken word, for single-result recall, on any client on the home network.
+- Speech-to-text, about 5 s of audio: ≤ 0.8 s (partly overlapped with speaking, thanks to streaming upload)
+- Parsing (rules first; LLM ≤ 1.0 s when needed)
+- Retrieval: ≤ 0.1 s
+- Text-to-speech, first audio: ≤ 0.4 s
+- Network on the home LAN: ≤ 0.05 s
+
+Models stay loaded in memory (Ollama `keep_alive`, speech-to-text model loaded once).
+
+**Recordings are not kept.** Audio exists only in memory while it's being transcribed; the transcript (which you can revise, with git history behind it) is the record. A client that can't reach the server holds its clip only until it has been uploaded and transcribed, then deletes it. For debugging speech recognition there is an undocumented opt-in, `[audio] keep = true` in the server config, which saves clips as Opus in `vault/audio/` (never versioned).
+
+## 11. Models and config
+
+All models run on the **server** in the MVP. LLM calls go through an **OpenAI-compatible client**: Ollama by default, or LM Studio, llama.cpp server or mlx-lm server. Since every backend is reached by URL, a model can later be moved to another machine (e.g. a laptop with a GPU) by changing one line.
+
+| Component | Reference server (16 GB) | Approx. memory |
+|---|---|---|
+| Parser LLM | 7–8B, Q4 | ~5 GB |
+| Speech-to-text | whisper `small` (`medium` if accuracy needs it) | ~0.5–1.5 GB |
+| Embeddings (pinned) | `nomic-embed-text` via Ollama | ~0.3 GB |
+| Text-to-speech | macOS `say` (or a Piper voice) | ~0.1 GB |
+| Server process | Python, SQLite, web | ~0.5 GB |
+| **Total** | | **~6.5–7.5 GB**, leaving room for the OS and normal use of the server |
+
+Candidate parser models (to benchmark in milestone 3, not decided): Qwen 2.5/3 7B Instruct, Llama 3.1 8B Instruct.
+
+```toml
+# server: .mymind/config.toml
+vault  = "~/MyMindVault"   # not ~/MyMind: on macOS that is the same folder as a ~/mymind code checkout
+listen = "0.0.0.0:8443"        # or a specific LAN interface
+
+[llm]
+base_url = "http://localhost:11434/v1"
+model    = "llama3.1:8b"
+
+[stt]
+backend = "whispercpp"         # whispercpp | mlx | faster-whisper
+model   = "small.en"
+
+[tts]
+backend = "say"               # say | piper
+voice   = ""                  # say: a system voice name; piper: path to a .onnx voice
+
+[embedding]                    # pinned; changing it triggers a full re-embed
+base_url = "http://localhost:11434/v1"
+model    = "nomic-embed-text"
+min_similarity = 0.6           # a card found only by meaning must be at least this close (per model)
+```
+
+```toml
+# client: ~/.config/mymind/client.toml (per device)
+server   = "https://server.local:8443"
+device   = "laptop"
+# token and pinned server certificate are stored in the OS keychain after pairing
+
+[ptt]
+shortcut         = "cmd+shift+space"   # Windows/Linux default: "ctrl+shift+space"
+mode             = "tap"               # tap | hold
+tap_timeout_s    = 60                  # auto-close in tap mode
+stop_on_silence  = false
+```
+
+## 12. Degradation tiers
+
+- **Tier 0, no LLM running:** rule-based intents ("remember…", "open X", "find X") plus full-text search still work (vector search too if only the language model is down; with Ollama down entirely, keyword search only). Cards save the transcript with a placeholder title, and summaries are filled in later when a model is available.
+- **Tier 1, local LLM:** full intent parsing, summaries and entity extraction. *This is the MVP target.*
+- **Tier 2, cloud LLM:** post-MVP, opt-in, with a clear indicator in the UI whenever it is in use.
+- **Server unreachable** (laptop away from home, or the server is off): push-to-talk still records. The client saves the clip locally, the icon shows "queued (n)", and a chirp confirms it was saved. When the server is reachable again, the queue is uploaded in order and processed as `remember` captures with their original timestamps. Recall isn't available while disconnected, and the client says so out loud instead of failing silently.
+
+## 13. Tech stack
+
+**Shared:** Python 3.12, managed with **uv**. A single repo with a `server` package and a `client` package.
+
+**Server:**
+- `fastapi` + `uvicorn` (HTTPS, WebSocket); web UI is plain HTML/JS (htmx-level complexity)
+- FTS5, embeddings stored in SQLite and compared with `numpy` (as built: no `sqlite-vec` or `fastembed`, see §9)
+- `pywhispercpp` | `mlx-whisper` (Mac), `faster-whisper` (CUDA, for later offload)
+- macOS `say` for speech output; `piper-tts` optional
+- `httpx` (OpenAI-compatible calls), `pydantic` (intent schema)
+- `python-frontmatter`, `watchdog`, `dateparser`, `rapidfuzz`, `python-ulid`
+- `dulwich` (git history without a git install)
+
+**Client:**
+- `pystray` (menu bar / system tray on macOS, Windows and Linux)
+- Hotkeys: `pynput` with OS-specific interception so the shortcut is consumed (macOS event tap, Windows low-level keyboard hook); *verify per OS in milestone 2*
+- `sounddevice`, `soundfile`/libsndfile (Opus), `numpy`
+- `httpx` + `websockets`, `keyring` (token storage)
+- Installed with uv (`uv tool install`), which brings its own Python, so no computer needs a Python setup (§14, milestone 8)
+
+**As built in milestone 5 (first part):**
+- **Plain HTML, CSS and JavaScript** served by the server from the package, nothing loaded from elsewhere (it works
+  offline, and the Content-Security-Policy allows only the server itself). Notes are shown as text, never as HTML.
+- **A browser is a paired device.** It signs in with a pairing code like any client; its token lives in an HttpOnly,
+  Secure, SameSite=Strict cookie that scripts can't read. Changes from a browser must also carry an `X-MyMind`
+  header, which a page on another site can't add. Signing out unpairs it. Apps keep using the bearer token.
+- **Edits are checked against the version they started from**: if the file changed meanwhile (Obsidian, another
+  browser), the save is refused rather than overwriting it. Every save and restore is one history entry naming the
+  device. Paths outside the vault's notes (`..`, `.git`, non-markdown files) are refused.
+- **Live settings** cover the swappable parts: speech recognition, voice, language model, embeddings and the
+  similarity cutoff. A change is tried before it's applied (the model loads, or answers a probe); if any part of
+  it fails, nothing changes and the old part keeps working. Then it's written into `config.toml` (with `tomlkit`, so
+  comments stay). Vault, host and port need a restart and are only shown.
+- **Card view:** a small markdown renderer in the page that builds only text nodes (headings, lists, quotes, code,
+  bold, italics, `[[wikilinks]]`), so a note can't inject HTML or scripts. Links resolve by title, alias or filename
+  like everywhere else; a link to a note that doesn't exist yet is shown greyed out. Backlinks include cards that
+  list the note in `people`/`places`/`projects`, newest first. Editing is the raw markdown.
+- **Still to do in milestone 5:** pairing from the tray client's own window (moved to milestone 7, with the client
+  GUI). Confirmations work by typing yes or no in the say box; buttons for them, and focus, come with milestone 6.
+
+**As built in milestone 6 (first part):**
+- **Rules only.** Open, follow, back, link and undo are recognised by rules. The model may say "open" (the words are
+  then searched for), but never links or undoes on its own.
+- **Finding what you name:** the exact title, alias or file name first, then the card a question with those words
+  would find. "Follow" matches the open card's links (people, places and `[[links]]`) exactly, then loosely
+  ("Lisbon" for "Lisbon 2023 trip").
+- **Focus per device**, with a back stack. Opening, answering and saving all move the focus.
+- **Links are asked first**, then written to the card's `## Links` with their reason, as one history entry.
+- **Undo is per device and step by step.** Every system change's history entry ends with the device name; undo
+  reverts that device's latest entry not yet undone (an undo entry records what it undid). If any file in it was
+  changed since, nothing is undone, rather than losing that change.
+- **Pages count.** Every note is embedded, pages included. A search narrowed to a name includes that person's or
+  place's own page; a page with no text of its own is never an answer. Cards rank before pages within each search,
+  so a page that only shares a word ("book club") doesn't beat the card that holds the answer; the model still reads
+  the top 3, pages included.
+
+**As built in milestone 6 (second part, correct):**
+- **"No, call it …"** renames the focus card; **"that was X, not Y"** replaces Y with X (whole words, any case) in
+  its transcript, summary and title, and in its people, places and projects. A new name is offered a page, as when
+  remembering. Both are rules only, one history entry each, and undoable.
+- **Provenance lives on the card**, not in the index, so it survives a rebuild: `generated: {from, summary}` holds
+  short hashes of the transcript the summary was made from and of the summary as made. On every index of a card:
+  transcript unchanged, nothing to do; transcript changed and summary untouched, the summary is remade (by the same
+  rule-based summarizer that made it); summary edited by you, the card is **stale** and kept as is. Cards without
+  the field (written before, or by hand) are never touched.
+- **Stale in the web UI** is a banner with "Rewrite summary from the transcript" (asks first; your summary stays in
+  the history). No diff yet: the history shows both versions.
+- A voice fix also corrects the summary; it is claimed as generated again only if it was generated before.
+- Other `##` sections on a card (your own) are kept verbatim when the system rewrites it.
+
+**As built in milestone 7 (first part, start at login):**
+- **Login, not boot,** on every OS, with no admin rights: the server needs the user's models (Ollama runs per
+  user) and vault, and a boot-time service would run as another user. A home server that must survive a power cut
+  uses automatic login; on Linux, lingering starts the user's services at boot.
+- One Strategy per mechanism, each writing a file or registry value and asking the system to start it now:
+  LaunchAgent (`KeepAlive` on crash only), systemd user unit (`Restart=on-failure`), XDG autostart for the Linux
+  tray client (it needs the desktop session), and the per-user Run key on Windows (no restart on crash; Task
+  Scheduler's 261-character command limit ruled it out for paths inside a virtual environment).
+- The job runs this install's own Python (`pythonw` on Windows, so no console window) with `-m mymind…`, so
+  nothing depends on `PATH`. Non-default settings folders (`MYMIND_STATE`, `MYMIND_CLIENT_DIR`) go with it.
+- Output goes to a log file (`--log`); a log over 5 MB is set aside at start, so two are kept at most.
+
+**As built in milestone 7 (second part, pairing from the client):**
+- **A page in the browser, not a window.** Not every Python has a GUI toolkit (Tk is missing from many Linux and
+  Homebrew builds), and every system has a browser. The client serves the page on 127.0.0.1 at a URL with a
+  one-time secret; requests must carry it in a JSON body (a cross-site form can't) and the page's own `Host` (DNS
+  rebinding can't). It closes after pairing, cancel, or 15 minutes.
+- Two steps, as in the terminal: reach the server and show its certificate's fingerprint, then pair with the code.
+  The fingerprint is shown beside every new code, on the server's terminal and in the web UI, to compare against.
+- An unpaired `mymind-client run` opens the page and then starts the tray; the tray menu pairs again and the app
+  switches servers in place. No discovery yet: you type the server's name (mDNS would remove that step).
+
+**As built in milestone 7 (third part, reconnect):**
+- The client checks `/api/status` every 30 s while idle (not during a capture), and retries at 2 s doubling to 60 s
+  while it gets no answer, so the icon is honest before you talk. A refusal (unpaired) stops the fast retries and
+  shows "pair again" in the menu.
+- When the server answers, saved clips go up one at a time, oldest first, through the normal capture protocol with
+  their spoken time and `"speak": false` (no text-to-speech, nothing read out). A clip is deleted once its reply
+  comes back. A clip the server rejects is kept and retried later; a network failure stops the round.
+- A saved clip is handled like any capture, not forced to "remember": a question asked offline gets its answer
+  in the menu's last reply. Offline, the client says it saved the capture with a chirp, not speech (there's no
+  speech without the server).
+
+**As built in milestone 7 (fourth part, backups):**
+- **MyMind backs up, rather than only checking.** Only macOS has a backup whose state an app can read (Time
+  Machine, via `tmutil`); on Windows and Linux a pure check could only say "unknown". So the server mirrors the
+  vault's git repository (every branch, full history, via dulwich: no git install) into `vault.git` in a folder you
+  choose, with `config.toml` and a README on restoring. Device tokens and the index aren't copied: pair again,
+  and the index rebuilds.
+- Daily while the server runs, checked hourly, so a drive plugged in now and then is caught. The folder must exist:
+  never creating it keeps an unplugged drive's mount point from filling up the system disk.
+- The latest of MyMind's backup and Time Machine's (when the vault isn't excluded) is "the last backup". Over
+  `warn_after_days` (7), or none, it's in `/api/status`, shown as a banner in the web UI and a line in the tray
+  menu (the server may have no screen). No sound, no pop-up.
+
+**As built in milestone 7 (fifth part, one computer and the first start):**
+- **The first start never waits.** An unpaired client starts the tray at once, disconnected; captures queue as when
+  the server is away. A setup page opens with three choices: just this computer, look on the network, or an address.
+- **Just this computer:** a client on the server's computer, run by the same user, reads the server's state folder
+  (`MYMIND_STATE` or `~/.mymind`): its port and certificate. The server answering on 127.0.0.1 (or its configured
+  address) is trusted only if it presents that exact certificate, which replaces comparing fingerprints. The
+  client makes a one-time code there and pairs through the server, as any client does, so only the server writes
+  `devices.json`. Anyone who can read that folder could already pair, so nothing new is exposed.
+- With no server here, the page sets one up (a config listening on 127.0.0.1 only, vault, certificate) and starts
+  it with start-at-login, then pairs as soon as it answers (up to two minutes; a failure points at its log). A
+  client-only install says to install the server instead.
+- The client also tries the server on this computer in the background (with the reconnect backoff), so it pairs
+  by itself whenever one appears; the page notices and says so. This is the start of milestone 8's one-machine
+  default.
+
+**As built in milestone 7 (sixth part, discovery):**
+- The server announces `_mymind._tcp` over mDNS/DNS-SD (python-zeroconf, no internet) with its port, version and
+  certificate fingerprint, as "MyMind on <computer>". Not when it listens on 127.0.0.1, nor with
+  `[discovery] announce = false`. A server that can't announce (multicast blocked) carries on.
+- An announcement proves nothing: the page lists what answered, then the usual flow fetches the real certificate
+  and asks you to compare its fingerprint with the server's own display before the code.
+- A paired client that has failed to reach its server for a while (once the retries reach a minute) looks for the
+  server announcing the certificate it pins, and moves to that address, keeping its token. A changed IP address
+  no longer means pairing again.
+
+**Milestone 7 wrap-up:** the full test set run keyword-only in development (91% top-1, as before; the misses need
+the embedding model) and the parser's rules-only baseline unchanged at 69% of intents. The model-backed runs, and
+the hardware checks in [testing](testing.md), are for the server.
+
+**As built in milestone 8 (setup, install scripts, launcher, update, uninstall):**
+- `mymind setup` asks how the computer will be used (just this computer; shared with other devices at home; server
+  only; client only, which is all a client-only copy offers) and, for a new server, where the notes go. Anything
+  else has a default, and `--yes` takes them all.
+- A new config uses the speech package that is installed (MLX, then whisper.cpp, then faster-whisper); on a later
+  run, a configured package that has gone is replaced by one that is there. Models are checked on the model server
+  (`/v1/models`); with Ollama's command present, missing ones are downloaded on request.
+- The server and push-to-talk start now and at login; on one computer, push-to-talk is paired with no code. Run
+  again, it keeps the config, changes the host only between this-computer-only and everyone-at-home (an address of
+  your own choosing is kept), restarts the server only if it changed a setting (the host, the speech package or the model address: the server
+  reads its settings when it starts), and never starts a second tray.
+- Installing a systemd unit again restarts it, as launchd already did, so a changed setting takes effect.
+- Over SSH the suggested use is a server only (there's no screen for a tray); choosing it removes push-to-talk
+  from that computer. Setup waits for the server to answer (up to two minutes) before pairing, and points to its
+  log if it doesn't. The speech models load in the background, so a first-time download doesn't hold the server up.
+- A server only, or one set up over SSH, starts at boot with no one logged in: on macOS a LaunchDaemon (root-owned
+  plist in /Library/LaunchDaemons, `UserName` you, installed with sudo); on Linux the systemd user unit with
+  lingering on (`loginctl enable-linger`, with sudo if need be). Windows has no such mode yet: a server there runs
+  once you log in. Setup removes the other kind of start, so two servers never compete for the port. A start the
+  system refuses is reported with its reason (launchctl's 125 is "no one is logged in at this Mac's screen").
+- Its models must be there at boot too. When the model server is Ollama on this computer, setup checks first: a
+  LaunchDaemon already running `ollama` is left alone; otherwise one is installed that runs `ollama serve` as you
+  (your `~/.ollama`, so the models you have), started now unless an Ollama is running, which it replaces at the
+  next restart. One already starting at boot on another port (its `OLLAMA_HOST`) is offered, and if you agree,
+  MyMind's model addresses move to it: two Ollamas would each hold their own models in memory. One set up but not
+  answering is named, with its file. A login-time start by another tool (`brew services`) is pointed out, not
+  changed. On Linux, only
+  Ollama's own system service is checked for. This happens before the models are checked, so they're checked on it.
+- `setup.sh` (macOS, Linux) and `setup.bat` (Windows, running `setup.ps1`) install uv if need be, then MyMind
+  from their own folder (or `MYMIND_FROM`, a folder or git URL) with `uv tool install`, Python 3.13 and the
+  speech extras for the hardware (MLX on Apple Silicon, whisper.cpp on an Intel Mac, faster-whisper and Piper
+  elsewhere; `client` for push-to-talk only), then run `mymind setup`. On Windows they first stop the copy installed
+  last time, whose files are in use otherwise.
+- Each start at login or boot reports whether it starts this very job (`Status.current`: the same program,
+  arguments and settings). Setup sets up again one that doesn't, so a newly installed copy takes over from the
+  last; it also starts a server or tray that isn't running.
+- `mymind update` runs `uv tool upgrade mymind --reinstall-package mymind` (the copy's source and extras are in
+  the receipt uv keeps in its environment), or, with `--from`, `uv tool install` from there with the same extras;
+  then `mymind restart`, in a new process so it's the new code, starts again whatever is set to start here: the
+  server the way it's set up (at login first, as on Linux both ways are one systemd unit), and the tray after
+  asking a running one to quit over its control socket. On Windows, what runs from the copy is stopped first, and
+  the `mymind` programs (the running one included) renamed aside, since Windows lets a running program be renamed
+  but not replaced; any uv didn't write again (an upgrade leaves those on the PATH) are put back, and a failed
+  update restarts what was stopped. With `--from`, uv makes the whole environment again, its Python included, so
+  on Windows that runs in a new PowerShell window once `mymind` has exited, and restarts MyMind there. Scripts for
+  PowerShell are built in one place (`powershell.py`): values as literals, the script sent encoded.
+- `mymind uninstall` asks first, then removes every start of the server (both ways) and the tray, quits a running
+  tray, removes the launcher, and on Windows stops what still runs from the copy (a Run key isn't a service, so
+  removing it stops nothing). Settings (the state folder and the client's) go only if you say so, never when the
+  notes are inside them; notes are never deleted. Last, `uv tool uninstall mymind`; on Windows from a detached
+  PowerShell a few seconds later, as a running program can't be deleted. A copy run from its source folder says
+  to delete the folder. Ollama, and a boot-time start setup gave it, are left and pointed out.
+- Push-to-talk on a computer is one thing to set up, restart or remove (`client/here.py`): its start at login, its
+  launcher, and the tray running. Setup, `restart`, `uninstall` and choosing a server only all go through it, so
+  removing push-to-talk also quits a tray that's running.
+- A missing package's hint fits how MyMind was installed: the setup script again for a copy uv installed, `uv sync`
+  in a source folder.
+- With push-to-talk, setup also makes a launcher that runs the same command as the login start: on macOS
+  `~/Applications/MyMind.app` (a shell script as its executable, `LSUIElement` so there's no Dock icon, its own
+  icon and microphone text, so permission prompts can name MyMind); on Windows a Start-menu shortcut made through
+  PowerShell; on Linux a `.desktop` entry. A tray started while one runs sees it on the control socket and exits.
+
+## 14. Milestones
+
+1. **Server skeleton:** vault read/write, card format, index build (FTS + metadata), folder watcher with incremental reindex (§7.1 layer B), git history (§6.1), CLI `mymind reindex` / `mymind find`. **Seeded test vault and query test set written now** (§15), so every later milestone is measured against them.
+2. **Voice round-trip, client to server:** server speech-to-text and text-to-speech endpoints; tray client with the push-to-talk shortcut (tap by default, hold optional, consumed, configurable), icon states, capture, streaming upload, playback; device pairing and TLS. The transcript is spoken back. **Test from the server itself and from macOS and Windows clients over the LAN; measure latency and name accuracy.** *If the speed or accuracy isn't good enough, we find out here, before building anything else.*
+3. **Remember:** rule-based plus LLM parsing, cards created from speech, entities extracted with confirmation. Benchmark candidate parser models.
+4. **Recall:** vector index, time and name resolvers, rank fusion, spoken template answers.
+5. **Web UI:** card view, links and backlinks, focus, confirmations, basic editing, history and restore, debug text box. Also: each answer's ranked cards with their similarity; **live configuration** (models, voice, thresholds) without editing TOML; **pairing from the GUI** (show the code on the server, enter it in the client).
+6. **Link, navigate and correct:** "that reminds me…", open/follow/back, correct/undo, provenance tracking and stale-field prompts (§7.1 layer A).
+7. **Hardening:** offline capture queue, reconnect behaviour, full test-set run, backup setup check (§16). Also: **run as a background service** and **start at login/boot**, for the server (launchd on macOS, a startup task or service on Windows, systemd on Linux) and the client (no terminal needed).
+8. **Easy install:** one command to copy and paste per system (`setup.sh`, `setup.bat`) installs uv if need be,
+   then MyMind with the speech package that suits the hardware (`uv tool install`), and runs `mymind setup`: how
+   the computer will be used, models, start at login or at boot, pairing on one machine. `setup` also makes a
+   launcher (a small `.app` on macOS, a Start-menu shortcut on Windows, a `.desktop` entry on Linux); `mymind
+   update` and `uninstall` complete it. **One machine is the default.** Double-click installers that wrap the same
+   commands, and signing them, can follow later; they need the owner's developer accounts.
+9. **"Ask me a question":** an interview mode for getting your life into MyMind. Asked ("ask me something",
+   "interview me"), it picks a gap in what you've remembered (a person you mention often but not how you met; a
+   place with no story) and asks about it; questions asked are kept, so none is repeated. Your next push-to-talk
+   is taken as the answer only if the question is still open (it lapses after a couple of minutes) **and** the
+   model judges that what you said answers it; otherwise it's handled as usual. The answer becomes a note with the
+   question attached, and the reply says how it was filed ("saved as your answer about meeting Annabel"); "that
+   wasn't an answer" files it as an ordinary note, and "skip" or "not now" ends the interview.
+
+Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
+
+## 15. Evaluation
+
+- **Built in milestone 1, run at every milestone after.**
+- **Seeded test vault:** about 150 realistic fictional cards (events, thoughts, recommendations), about 20 people with some similar-sounding names (Annabel, Andy, Amy), recurring places, and spread-out dates, so time and name resolution are actually tested.
+- **Query test set:** about 50 questions, each with its expected card(s), stored as typed text *and* as recordings. Track top-1 and top-3 accuracy.
+- `mymind eval` runs the set and prints a table, so regressions show up when models or ranking change.
+- **Name accuracy:** recordings that include the vault's names, scored on whether the right entity was matched. Recorded on each client's mic, since laptop mics differ.
+- **Latency:** per-stage timings (client and server) logged for every interaction, shown in a debug panel.
+
+## 16. Risks and open questions
+
+- **The server is a single point of failure, and git history is not a backup.** If the server's drive dies, every memory goes with it. *Recommendation:* automatic backups to an external drive (e.g. Time Machine on macOS; works offline), plus an occasional encrypted copy kept somewhere else. MyMind warns in the tray if the vault hasn't been backed up in N days (it can read Time Machine's status on macOS). *As built:* MyMind also backs up itself, to a folder you choose (milestone 7).
+- **Consuming the shortcut** differs by OS. Tap mode only needs key presses, which every OS's standard hotkey API reports, so the default is the easy case. Hold mode also needs releases: macOS needs an event tap (Accessibility / Input Monitoring permission), and Windows a low-level keyboard hook, because its standard hotkey API doesn't report releases. Linux under Wayland restricts global hotkeys heavily; X11 works. *Verify in milestone 2; Linux may need a desktop-environment shortcut that calls `mymind-client ptt`.*
+- **Other ways to trigger push-to-talk:** the running client accepts `mymind-client toggle` (and `start`/`stop`) over a local socket protected by a per-user secret, for Linux desktop shortcuts, macOS Shortcuts or a Stream Deck.
+- **Linux tray support varies.** GNOME needs the AppIndicator extension; KDE and most others work.
+- **The phone web app needs HTTPS for mic access.** Browsers allow the microphone only on secure origins. Options: install a local certificate authority on the phone (`mkcert`), or Tailscale's HTTPS certificates (needs internet once, to issue them). The tray clients avoid this because they aren't browsers.
+- **LAN security.** Voice and memories travel over the home network, so the server only accepts paired devices (a one-time code shown on the server), and all traffic is encrypted with TLS. Clients pin the server's certificate at pairing time.
+- **Small-model parsing reliability.** Mitigation: rules first, schema-constrained output, confirmations.
+- **SQLite extension loading** on the server's Python (see §13).
+- **Whisper making up text from silence or very short clips.** Mitigation: skip clips under about 0.3 s, use voice activity detection to trim, and drop known filler outputs.
+- **Away from home and offline, recall isn't available** (capture still works, §12). Accepted for the MVP; a read-only local copy of the vault on a laptop is a possible later feature.
+- **Queued clips on clients** are the only recordings that touch disk by default, and only until they're uploaded and transcribed. They live in the client's own settings folder.
+- **Card granularity:** one capture may hold several ideas. MVP: one capture becomes one card, and splitting is a later feature.

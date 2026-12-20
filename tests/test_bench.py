@@ -1,0 +1,108 @@
+"""The parser benchmark scores what a model gets right, and how fast."""
+
+from conftest import FakeLlm
+from mymind.nlu.bench import load_cases, run_bench
+from mymind.nlu.parser import Parser
+from mymind.testdata.seed import FRIEND
+
+CASES = [
+    {
+        "said": f"The other day I watched Arrival with {FRIEND}.",
+        "intent": "remember",
+        "type": "event",
+        "when": "the other day",
+        "people": [FRIEND],
+        "places": [],
+    },
+    {"said": "Connect Lisbon with Alfama", "intent": "link"},
+    {"said": "yes", "intent": "confirm"},
+]
+
+
+class ScriptedLlm(FakeLlm):
+    """Answers each utterance from a script, like a model that is right (or wrong) about each one."""
+
+    def __init__(self, script):
+        super().__init__()
+        self.script = script
+
+    def complete_json(self, system, user, schema):
+        return self.script.get(user, {"intent": "other"})
+
+
+RIGHT = {
+    f"The other day I watched Arrival with {FRIEND}.": {
+        "intent": "remember",
+        "title": "Watched Arrival",
+        "type": "event",
+        "when": "The other day",  # same phrase, different case: same date
+        "people": [FRIEND.lower()],
+        "places": [],
+        "tags": [],
+    },
+    "Connect Lisbon with Alfama": {"intent": "link"},
+}
+
+
+def test_a_model_that_gets_everything_right_scores_full_marks():
+    report = run_bench(Parser(ScriptedLlm(RIGHT)), CASES, "perfect")
+    assert report.intent_accuracy == 1.0
+    assert report.type_accuracy == 1.0
+    assert report.when_accuracy == 1.0
+    assert report.name_f1 == 1.0
+    assert report.failures == []
+
+
+def test_mistakes_lower_the_scores_and_are_listed():
+    wrong = {
+        **RIGHT,
+        f"The other day I watched Arrival with {FRIEND}.": {
+            **RIGHT[f"The other day I watched Arrival with {FRIEND}."],
+            "type": "thought",
+            "when": None,
+            "people": [FRIEND, "Arrival"],  # a film is not a person
+        },
+        "Connect Lisbon with Alfama": {"intent": "remember"},
+    }
+    report = run_bench(Parser(ScriptedLlm(wrong)), CASES, "sloppy")
+    assert report.intent_accuracy == 2 / 3
+    assert report.type_accuracy == 0.0
+    assert report.when_accuracy == 1.0  # the date it left out is recovered from the words actually said
+    assert 0 < report.name_f1 < 1
+    assert len(report.failures) == 2
+    assert "sloppy" in report.row()
+
+
+def test_the_built_in_cases_are_well_formed():
+    cases = load_cases()
+    assert len(cases) >= 30
+    intents = {c["intent"] for c in cases}
+    assert {"remember", "recall", "link", "confirm", "other"} <= intents
+    for c in cases:
+        if c["intent"] == "remember":
+            assert {"type", "when", "people", "places"} <= set(c), c["said"]
+
+
+def test_equivalent_answers_are_not_counted_as_mistakes():
+    cases = [
+        {
+            "said": "Remember to call the dentist on Monday at the office.",
+            "intent": "remember",
+            "type": ["task", "event"],  # either is a fair reading
+            "when": "on Monday",
+            "people": [],
+            "places": ["the office"],
+        }
+    ]
+    answer = {
+        "intent": "remember",
+        "title": "Call the dentist",
+        "type": "event",
+        "when": "on Monday",
+        "people": [],
+        "places": ["office"],  # same place, without "the"
+        "tags": [],
+    }
+    llm = ScriptedLlm({"call the dentist on Monday at the office.": answer})
+    report = run_bench(Parser(llm), cases, "fair")
+    assert report.failures == []

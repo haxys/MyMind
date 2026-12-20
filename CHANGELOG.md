@@ -1,0 +1,112 @@
+# Changelog
+
+Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+- **`mymind uninstall`** stops MyMind, removes its starts at login or boot and its launcher, and uninstalls it;
+  settings go only if you say so, and notes never.
+- **`mymind update`** installs MyMind again from where it came from (or `--from` a folder or git URL) and restarts
+  the server and push-to-talk on this computer; `mymind restart` only restarts them. `mymind-client quit` quits
+  the tray.
+- **Install scripts:** `sh setup.sh` (macOS, Linux) or `setup.bat` (Windows) installs uv if need be, then MyMind
+  with the speech package that suits the computer, and runs `mymind setup`; `client` installs push-to-talk only.
+  Run again, setup moves the login and boot starts to the newly installed copy, and starts a server that had
+  stopped.
+- **MyMind is with your other apps:** setup adds it, with its icon, to Applications on macOS (`~/Applications`), the
+  Start menu on Windows and the app menu on Linux, so a quit tray can be started again without a terminal
+  (`mymind-client launcher install|uninstall`). Opening it while the tray runs doesn't start a second one.
+- **`mymind setup`:** one command sets MyMind up on a computer, asking how it will be used (just this computer,
+  shared with other devices, server only, or client only) and where your notes go. It uses the speech package
+  installed, offers to download the models, starts everything at login and pairs push-to-talk on this computer.
+  Safe to run again. Over SSH it suggests a server only, as there's no screen there for push-to-talk.
+- A server can start when the computer starts, with no one logged in (`mymind setup` does this for a server only or
+  over SSH; `mymind service install --at-boot`). It asks for an administrator's password once.
+- Setup also makes sure a server that starts at boot has its models then: if Ollama only starts at login, or not at
+  all, it's set to start at boot too (on macOS; Linux's Ollama installer already does), and Ollama started by
+  another tool at login is pointed out. An Ollama that already starts at boot on another port is offered, so
+  MyMind uses it rather than a second one. For other devices, setup shows the server's `.local` address and its IP.
+- A speech backend that isn't installed says, in the server log and status, the command that installs it.
+- **The tray shows when MyMind is waiting for your yes or no:** the icon is blue with a "?" until you answer with
+  your next push-to-talk.
+- **Server discovery:** servers announce themselves on the home network (mDNS; never when listening on this
+  computer only; `[discovery] announce`). The setup page's **Look for servers on my network** lists them, and
+  `mymind-client discover` does in a terminal. A paired client whose server changed address finds it again by its
+  certificate.
+- **Smooth first start:** an unpaired client starts at once (captures are kept until it's connected) and opens a
+  setup page: **Just this computer** pairs with the server here with no code, or sets one up (this computer only,
+  started at login); **Enter a server's address** pairs with another computer. A
+  client on the server's computer also pairs by itself in the background. `mymind-client pair` with no arguments
+  pairs with this computer.
+- **Backups:** set `[backup] dir` (or Settings in the web UI) to a folder on another drive and the server mirrors
+  the vault's history there daily, with its settings; `git clone` restores it. `mymind backup` backs up now. The
+  web UI and the tray warn when the last backup (MyMind's, or Time Machine's on macOS) is over a week old.
+- **Reconnects by itself:** the client checks the server every 30 s, shows when it's unreachable without waiting
+  for you to talk, and retries (2 s, doubling to a minute). Captures saved meanwhile are sent when it's back, oldest
+  first with the time you spoke them, without a spoken reply, and each clip is deleted once the server has it. A
+  device unpaired on the server says so in the tray instead of retrying.
+- **Pairing in the browser:** the setup page is served by the client on this computer only: type the server's
+  name, compare fingerprints, enter the code. The tray menu's **Pair with a server…**
+  switches servers without a restart. The web UI shows the server's fingerprint beside each new code, and
+  `mymind-client pair` accepts a bare server name. An unpaired client can be set to start at login.
+- **Start at login:** `mymind service install` and `mymind-client service install` start the server and the
+  client when you log in, in the background, logging to a file (`status` and `uninstall` too). macOS LaunchAgent,
+  Linux systemd user service or desktop autostart, Windows Run key; no admin rights. `serve` and `run` take
+  `--log FILE`.
+- Default language model: `llama3.1:8b`. It answers questions in its own words where `llama3.2:3b` repeated the
+  note back; understanding what you say takes about 2 s instead of 1.3 s.
+- Answers may work out what plainly follows from a note (a middle name from a full name).
+- Answers draw on different notes: a near-copy of a note already read adds its date ("the same again: …") instead
+  of crowding out other notes.
+- **Get around by voice:** "open …" (a card, or a person's or place's page summed up), "follow …" (a link on the
+  card just talked about) and "back".
+- **Link by voice:** "that reminds me of…" saves a card and offers to link it to the one just talked about; "link
+  this to … because …" links the open card. Both ask first.
+- **Correct by voice:** "no, call it …" renames the card just talked about; "that was Andy, not Annabel" fixes
+  a misheard word in its transcript, summary, title and people or places, and offers a page for a new name.
+- A card's summary follows its transcript: correct the transcript anywhere (web UI, Obsidian) and a summary you
+  haven't touched is remade. One you have edited is kept, and the web UI offers to rewrite it.
+- **Undo** takes back your device's latest change, one step at a time, unless the note was edited since.
+- Text on person and place pages is searched and embedded like any note. Cards still come first when a page only
+  shares a word with the question.
+- **Web UI** at `https://<server>:8443/`: ask or remember by typing, with each answer's notes and their similarity;
+  browse, search and read notes, with clickable `[[links]]`, people and places, and the notes that link to each one
+  (newest first); edit notes (an edit never overwrites a change made meanwhile, in Obsidian for instance);
+  each note's history, with any version viewable and restorable; pair a new device from the browser, unpair
+  devices; change speech, voice, language and embedding models and the similarity cutoff without a restart (each
+  change is tried first and kept in `config.toml`, comments included). A browser pairs with a one-time code like any
+  client, and signing out unpairs it.
+- **Recall**: ask a question by voice or text. The language model answers from the notes found, using only what
+  they say, and says "Your notes don't say" when they don't hold the answer; without a model, the best note is read
+  back in your own words ("Your wife is…"), never by its title. Keyword and
+  meaning search (embeddings, `nomic-embed-text` by default) are combined; names, nicknames and time phrases
+  ("the other day", "last month") narrow the search. It says when nothing matches instead of guessing.
+  Answers come with the ranked list of notes found and each one's similarity to the question (shown, not spoken).
+  `mymind ask` does the same on the server and says how the answer was made; `mymind eval --answers` scores the
+  model's answers and counts replies that weren't answers; `mymind eval --sweep` helps set
+  how close a match by meaning must be (`[embedding] min_similarity`, 0.6 for `nomic-embed-text`).
+- **Remember** by voice or typed text (`mymind-client say`). Rules recognise common phrasings instantly; a local
+  language model (any OpenAI-compatible server, such as Ollama) handles the rest and fills in title, type, date
+  and names. Without a model, rules still work.
+- Spoken dates ("the other day", "last Tuesday") are resolved from when you spoke.
+- Names are matched to your notes by alias and sound-alike spelling; new or uncertain names are confirmed one
+  question at a time, and pages for people and places are created when you say yes.
+- `mymind bench-parser`: compares language models on accuracy and speed.
+- Dates and names the model didn't hear in your words are ignored.
+- Push-to-talk client for macOS and Windows (Linux where a tray is available): menu-bar icon, configurable
+  shortcut (tap or hold), chirps, spoken replies, offline queue, and `toggle`, `start` and `stop` for other triggers.
+- `mymind-client mic-test` and `devices`, and a warning when the microphone sends silence.
+- Server with device pairing (one-time code) and TLS with certificate pinning; streaming speech-to-text (Whisper)
+  and text-to-speech (macOS voices or Piper). Recordings are not kept.
+- Markdown notes with full-text search, a folder watcher that re-indexes outside edits, and automatic version
+  history (git, no git install needed).
+- A seeded test vault and query set (`mymind seed-test-vault`, `mymind eval`).
+
+### Changed
+- The client's log no longer has a line for every request it makes to the server.
+
+### Fixed
+- The server answers as soon as it starts; the speech model (a download, the first time) loads in the background.
+- Ctrl-C stops a `mymind` or `mymind-client` command with a word instead of a traceback.
+- Starting at login that the system refuses (as on a Mac with no one at its screen) now says so, and why.

@@ -1,0 +1,170 @@
+"""Domain model: a card (one memory or note), its links, and the entities it mentions.
+
+Pure data; no file formats or storage here. Serialization lives in `markdown.py`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Collection
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import Any, Literal
+
+from .naming import norm_key
+
+
+class LinkKind(StrEnum):
+    EXPLICIT = "explicit"  # listed under "## Links", usually with a reason
+    MENTION = "mention"  # a [[wikilink]] anywhere else in the text
+
+
+class EntityKind(StrEnum):
+    PERSON = "person"
+    PLACE = "place"
+    PROJECT = "project"
+
+
+# What a card can be. "task" covers "remember to…"
+CARD_TYPES = ("event", "thought", "fact", "quote", "recommendation", "idea", "task")
+
+# Frontmatter field and vault folder for each entity kind
+ENTITY_FIELDS: dict[str, EntityKind] = {
+    "people": EntityKind.PERSON,
+    "places": EntityKind.PLACE,
+    "projects": EntityKind.PROJECT,
+}
+ENTITY_FOLDERS = ENTITY_FIELDS  # the folders are named like the fields
+
+
+@dataclass(frozen=True)
+class Link:
+    target: str
+    reason: str | None = None
+    kind: LinkKind = LinkKind.EXPLICIT
+
+
+@dataclass(frozen=True)
+class EntityRef:
+    kind: EntityKind
+    name: str
+
+
+GENERATED = "generated"  # frontmatter: fingerprints of the transcript and the summary made from it
+SummaryState = Literal["untracked", "current", "rewrite", "stale"]
+
+
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:12]
+
+
+def _as_list(value: Any) -> list[str]:
+    if value is None or value == "":
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value]
+    return [str(value)]
+
+
+def strip_wikilink(text: str) -> str:
+    """ "[[Annabel]]" -> "Annabel"; anything else is returned trimmed."""
+    s = text.strip()
+    if s.startswith("[[") and s.endswith("]]"):
+        s = s[2:-2].split("|", 1)[0].split("#", 1)[0]
+    return s.strip()
+
+
+@dataclass
+class Card:
+    meta: dict[str, Any]
+    title: str
+    summary: str = ""
+    raw: str = ""
+    links: list[Link] = field(default_factory=list)
+    extra: str = ""  # any other "## " sections, kept as written
+
+    @property
+    def id(self) -> str | None:
+        value = self.meta.get("id")
+        return str(value) if value else None
+
+    @property
+    def type(self) -> str:
+        return str(self.meta.get("type") or "note")
+
+    @property
+    def aliases(self) -> list[str]:
+        return _as_list(self.meta.get("aliases"))
+
+    @property
+    def tags(self) -> list[str]:
+        return _as_list(self.meta.get("tags"))
+
+    def stamped(self) -> Card:
+        """This card, noting that its summary was made from its transcript as they are now."""
+        meta = {**self.meta, GENERATED: {"from": fingerprint(self.raw), "summary": fingerprint(self.summary)}}
+        return replace(self, meta=meta)
+
+    def summary_is_generated(self) -> bool:
+        """The summary is still the one made from the transcript (you haven't edited it)."""
+        made = self.meta.get(GENERATED)
+        return isinstance(made, dict) and fingerprint(self.summary) == made.get("summary")
+
+    def summary_state(self) -> SummaryState:
+        """current: the transcript is as the summary was made from. rewrite: the transcript changed and the summary is
+        untouched, so it can be made again. stale: both changed: your summary stays, but may now be out of date."""
+        made = self.meta.get(GENERATED)
+        if not isinstance(made, dict):
+            return "untracked"  # written by hand, or before summaries were tracked
+        if fingerprint(self.raw) == made.get("from"):
+            return "current"
+        return "rewrite" if self.summary_is_generated() else "stale"
+
+    def rename_entity(self, old: str, new: str, kinds: Collection[EntityKind] = tuple(EntityKind)) -> Card:
+        """This card with `old` as a person, place or project (of these kinds) changed to `new`."""
+        meta, key = dict(self.meta), norm_key(old)
+        for fld, kind in ENTITY_FIELDS.items():
+            if kind in kinds and fld in meta:
+                values = [f"[[{new}]]" if norm_key(strip_wikilink(v)) == key else v for v in _as_list(meta[fld])]
+                meta[fld] = list(dict.fromkeys(values))
+        return replace(self, meta=meta)
+
+    def entity_refs(self) -> list[EntityRef]:
+        """People, places and projects listed in the frontmatter."""
+        refs = []
+        for fld, kind in ENTITY_FIELDS.items():
+            for value in _as_list(self.meta.get(fld)):
+                if name := strip_wikilink(value):
+                    refs.append(EntityRef(kind, name))
+        return refs
+
+
+@dataclass
+class CardDraft:
+    """What a new card is made from (a parameter object for `MemoryService.remember`)."""
+
+    title: str
+    summary: str = ""
+    raw: str = ""
+    type: str = "thought"
+    occurred: str | None = None
+    people: list[str] = field(default_factory=list)
+    places: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    links: list[Link] = field(default_factory=list)
+    source: str = "voice"
+    device: str | None = None
+
+    def to_card(self, card_id: str, created: str) -> Card:
+        meta: dict[str, Any] = {
+            "id": card_id,
+            "type": self.type,
+            "created": created,
+            "occurred": self.occurred,
+            "people": [f"[[{p}]]" for p in self.people] or None,
+            "places": [f"[[{p}]]" for p in self.places] or None,
+            "tags": self.tags or None,
+            "source": self.source,
+            "device": self.device,
+        }
+        return Card(meta=meta, title=self.title, summary=self.summary, raw=self.raw, links=list(self.links))

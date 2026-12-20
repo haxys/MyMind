@@ -1,0 +1,202 @@
+"""Finding the cards a question is about (design §9).
+
+Two searches run side by side: keywords (BM25) and meaning (embeddings). Their rankings are combined with reciprocal
+rank fusion, so a card that both find comes first. Names and time phrases in the question narrow the search. If that
+leaves nothing, the time is dropped (dates are misremembered), but never the names.
+Nothing found is better than a guess. A card found only by meaning must be close enough to the question. One found
+by keywords must contain more than half of the question's words (everyday verbs count for less), so sharing "number"
+with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
+cards are already the evidence, and one shared word is enough, unless it is only an everyday verb.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+import numpy as np
+
+from .core.embedding import EmbedError
+from .core.index import ENTITY_TYPES, Index, NoteRow, SearchFilters
+from .core.service import MemoryService
+from .nlu.names import names_in
+from .nlu.when import Window, when_window
+
+log = logging.getLogger(__name__)
+
+RRF_K = 60  # the usual constant: dampens the difference between rank 1 and rank 2
+POOL = 20  # candidates taken from each search
+COVERAGE = 0.5  # a keyword hit must contain more than this share of the question's word weight
+# Everyday verbs say little about which card is meant, and their past tense rarely matches ("buy" vs "bought").
+LIGHT_WORDS = frozenset(
+    [
+        "buy",
+        "bought",
+        "get",
+        "got",
+        "go",
+        "went",
+        "make",
+        "made",
+        "see",
+        "saw",
+        "seen",
+        "say",
+        "said",
+        "tell",
+        "told",
+        "give",
+        "gave",
+        "take",
+        "took",
+        "put",
+        "find",
+        "found",
+        "use",
+        "used",
+        "try",
+        "tried",
+        "start",
+        "started",
+        "fix",
+        "fixed",
+        "like",
+        "want",
+        "need",
+        "think",
+        "thought",
+        "show",
+        "showed",
+        "meet",
+        "met",
+        "come",
+        "came",
+    ]
+)
+LIGHT_WEIGHT = 0.25
+
+
+@dataclass(frozen=True)
+class Hit:
+    note: NoteRow
+    score: float
+    keyword_rank: int | None  # 1-based rank in each search, None if that search didn't find it
+    meaning_rank: int | None
+    similarity: float | None
+
+
+class Searcher:
+    def __init__(self, memory: MemoryService, min_similarity: float = 0.6):
+        self.memory = memory
+        self.min_similarity = min_similarity
+
+    def ask(self, question: str, when: str | None, spoken_at: datetime, limit: int = 5) -> list[Hit]:
+        """The cards that best answer `question`, best first. `when` is its time phrase, as spoken."""
+        entities = self.memory.index.entities()
+        people, places = names_in(question, entities)
+        window = when_window(when, spoken_at)
+        named = {e.name for e in entities if e.name in (*people, *places)}
+        # Every way of saying a name the search is narrowed to: the cards left all have it, so it tells nothing,
+        # and in an embedding it would outweigh the rest ("Andy" makes all her cards look alike).
+        words = _without(question, when, *(k for e in entities if e.name in named for k in e.keys))
+        meaning = self._embed(words)
+        for filters in _narrowest_first(people, places, window):
+            if hits := self._search(words, meaning, filters, limit):
+                return hits
+        return []
+
+    def _embed(self, question: str) -> np.ndarray | None:
+        embedder = self.memory.embedder
+        if embedder is None:
+            return None
+        try:
+            return np.asarray(embedder.embed([question], query=True)[0], dtype=np.float32)
+        except EmbedError as e:
+            log.warning("searching by keyword only: %s", e)
+            return None
+
+    def _search(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
+        # a memory beats a page that merely shares a word ("Sam: book club" for "what book did Sam recommend?")
+        by_words = _cards_first(self._by_words(words, filters))
+        similarity = self._similarities(meaning, filters)  # every candidate's, so keyword hits get one too
+        by_meaning = _cards_first(self._closest(similarity))
+        rows = {n.id: n for n in by_words} | {n.id: n for n in by_meaning}
+        word_rank = {n.id: i for i, n in enumerate(by_words, 1)}
+        meaning_rank = {n.id: i for i, n in enumerate(by_meaning, 1)}
+        hits = [
+            Hit(
+                note=rows[i],
+                score=sum(1 / (RRF_K + r) for r in (word_rank.get(i), meaning_rank.get(i)) if r),
+                keyword_rank=word_rank.get(i),
+                meaning_rank=meaning_rank.get(i),
+                similarity=similarity.get(i),
+            )
+            for i in rows
+        ]
+        hits.sort(key=lambda h: (h.note.type in ENTITY_TYPES, -h.score, h.note.occurred or ""))
+        return hits[:limit]
+
+    def _by_words(self, words: str, filters: SearchFilters) -> list[NoteRow]:
+        index = self.memory.index
+        found = [r.note for r in index.find(words, filters, POOL) if can_answer(r.note)]
+        weights = _weights(index, words)
+        if not weights:  # "what did I do yesterday?", "what happened in Lisbon?": the name or date is the question
+            return [r.note for r in index.find("", filters, POOL) if can_answer(r.note)]
+        # narrowed to a name, one shared word will do, but an everyday verb alone ("say") is no evidence
+        needed = LIGHT_WEIGHT if filters.people or filters.places else COVERAGE * sum(weights.values())
+        contains = {t: index.notes_with(t) for t in weights}
+        return [n for n in found if sum(w for t, w in weights.items() if n.id in contains[t]) > needed]
+
+    def _similarities(self, meaning: np.ndarray | None, filters: SearchFilters) -> dict[str, float]:
+        """How close each embedded card that passes `filters` is to the question (cosine, -1 to 1)."""
+        if meaning is None:
+            return {}
+        stored = self.memory.index.vectors(filters)
+        if not stored:
+            return {}
+        matrix = np.stack([np.frombuffer(blob, dtype=np.float32) for _, blob in stored])
+        if matrix.shape[1] != meaning.shape[0]:
+            log.warning("stored vectors don't match the model's; re-embedding is needed")
+            return {}
+        sims = matrix @ (meaning / (np.linalg.norm(meaning) or 1.0))
+        return {note_id: float(sim) for (note_id, _), sim in zip(stored, sims, strict=True)}
+
+    def _closest(self, similarity: dict[str, float]) -> list[NoteRow]:
+        """The cards close enough to the question by meaning alone, closest first."""
+        close = sorted((i for i, sim in similarity.items() if sim >= self.min_similarity), key=lambda i: -similarity[i])
+        notes = (self.memory.index.get(i) for i in close)
+        return [n for n in notes if n is not None and can_answer(n)][:POOL]
+
+
+def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:
+    return sorted(notes, key=lambda n: n.type in ENTITY_TYPES)  # stable: each keeps its order
+
+
+def can_answer(note: NoteRow) -> bool:
+    """A card, or a page with something written on it: a page that is only a name holds no answer."""
+    return note.type not in ENTITY_TYPES or bool(note.summary.strip() or note.raw.strip())
+
+
+def _weights(index: Index, words: str) -> dict[str, float]:
+    """How much each word of the question tells: everyday verbs less than the rest."""
+    return {t: LIGHT_WEIGHT if t in LIGHT_WORDS else 1.0 for t in index.terms(words)}
+
+
+def _without(question: str, *phrases: str | None) -> str:
+    """The question without phrases that aren't what a card is about: its time phrase, names it is narrowed to."""
+    for phrase in sorted(filter(None, phrases), key=len, reverse=True):
+        question = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", question, flags=re.IGNORECASE)
+    return question
+
+
+def _narrowest_first(people: tuple[str, ...], places: tuple[str, ...], window: Window | None) -> list[SearchFilters]:
+    since, until = (window[0].isoformat(), window[1].isoformat()) if window else (None, None)
+    # Names are never dropped: they matched the vault exactly, so the question is about them, and anyone else's
+    # card would be a wrong answer.
+    tries = [
+        SearchFilters(people=people, places=places, since=since, until=until),
+        SearchFilters(people=people, places=places),  # the time was misheard or misremembered
+    ]
+    return list(dict.fromkeys(tries))

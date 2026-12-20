@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyMind</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>MyMind</h1>
+  <nav id="tabs" hidden>
+    <button data-tab="ask" class="on">Ask</button>
+    <button data-tab="notes">Notes</button>
+    <button data-tab="devices">Devices</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  <span id="who"></span>
+</header>
+<p id="error" role="alert" hidden></p>
+
+<main>
+  <p id="backup-warning" class="warn" hidden></p>
+  <section id="login" hidden>
+    <h2>Pair this browser</h2>
+    <p>On the server run <code>mymind pair</code>, or open <em>Devices</em> on a browser that's already paired, and enter the 6-digit code.</p>
+    <form id="login-form">
+      <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <label>Name this browser <input name="device" value="Browser" maxlength="40" required></label>
+      <button>Pair</button>
+    </form>
+  </section>
+
+  <section id="ask" hidden>
+    <form id="ask-form">
+      <input name="text" placeholder="Remember that… / When did I…?" autocomplete="off" required>
+      <button>Send</button>
+    </form>
+    <p id="reply"></p>
+    <ol id="matches" class="list"></ol>
+    <p id="status" class="quiet"></p>
+  </section>
+
+  <section id="notes" hidden>
+    <form id="search-form">
+      <input name="q" type="search" placeholder="Search notes" autocomplete="off">
+      <select name="type">
+        <option value="">All</option>
+        <option>event</option><option>fact</option><option>idea</option><option>task</option>
+        <option>person</option><option>place</option><option>project</option>
+      </select>
+      <button>Search</button>
+      <button type="button" id="new-note">New note</button>
+    </form>
+    <ol id="note-list" class="list"></ol>
+  </section>
+
+  <section id="note" hidden>
+    <p class="bar"><button id="back">← Notes</button> <span id="note-path" class="quiet"></span>
+      <button id="edit">Edit</button></p>
+    <p id="viewing-old" class="warn" hidden></p>
+    <p id="stale" class="warn" hidden>The transcript changed after you edited the summary, so the summary may be out of
+      date. <button id="resummarize" class="small">Rewrite summary from the transcript</button></p>
+    <article id="note-view">
+      <p id="note-meta" class="quiet"></p>
+      <p id="note-entities"></p>
+      <div id="note-body" class="body"></div>
+      <h3>Linked from</h3>
+      <ul id="backlinks" class="list"></ul>
+    </article>
+    <div id="note-edit" hidden>
+      <textarea id="note-text" spellcheck="true"></textarea>
+      <p><button id="save">Save</button> <button id="cancel">Cancel</button></p>
+    </div>
+    <p id="saved" class="quiet"></p>
+    <h3>History</h3>
+    <ol id="versions" class="list"></ol>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <p class="quiet">Changes apply at once. A new model is tried first: if it doesn't load or answer, nothing changes.</p>
+    <form id="settings-form" class="settings"></form>
+    <p><button id="save-settings">Save</button> <span id="settings-saved" class="quiet"></span></p>
+    <h3>Needs a restart</h3>
+    <p class="quiet">Change these in config.toml on the server, then restart it.</p>
+    <dl id="restart-only"></dl>
+  </section>
+
+  <section id="devices" hidden>
+    <h2>Paired devices</h2>
+    <ol id="device-list" class="list"></ol>
+    <p><button id="pair-new">Pair a new device</button> <strong id="new-code"></strong></p>
+    <p id="new-fingerprint" class="quiet"></p>
+    <p><button id="logout">Sign this browser out</button></p>
+  </section>
+</main>
+</body>
+</html>

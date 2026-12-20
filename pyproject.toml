@@ -1,0 +1,123 @@
+[project]
+name = "mymind"
+version = "0.1.0"
+description = "Voice-first, local-only personal memory: a wiki for your brain, reached with push-to-talk."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6.0",
+    "python-ulid>=2.7",
+    "watchdog>=4.0",
+    "dulwich>=0.22",
+    "numpy>=1.26",
+    "soundfile>=0.12",
+]
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.115",
+    "httpx>=0.27",            # talks to the local LLM server (Ollama or any OpenAI-compatible one)
+    "dateparser>=1.2",        # "last Tuesday", "December 3rd" -> dates
+    "rapidfuzz>=3.9",         # fuzzy name matching (a misheard "Anabel" -> Annabel)
+    "uvicorn[standard]>=0.30",
+    "cryptography>=42",
+    "tomlkit>=0.13",          # edits config.toml from the web UI, keeping its comments
+    "zeroconf>=0.136",        # announces the server on the home network (mDNS), so clients can find it
+]
+client = [
+    "httpx>=0.27",
+    "websockets>=13",
+    "sounddevice>=0.5",
+    "pystray>=0.19",
+    "pillow>=10",
+    "pynput>=1.7",
+    "keyring>=25",
+    "zeroconf>=0.136",        # finds servers on the home network (mDNS)
+    "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+]
+# Speech-to-text backends (install the one that fits the server's hardware)
+stt-whispercpp = ["pywhispercpp>=1.2"]
+stt-mlx = ["mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+stt-faster = ["faster-whisper>=1.0"]
+# Optional higher-quality text-to-speech (macOS `say` works with no extra install)
+tts-piper = ["piper-tts>=1.2"]
+
+[project.scripts]
+mymind = "mymind.cli:main"
+mymind-client = "mymind.client.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "websockets>=13",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "pytest-cov>=7.1.0",
+    "types-pyyaml>=6.0.12.20261217",
+    "types-dateparser>=1.4.3.20261122",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # import order
+    "N",             # naming
+    "UP",            # modern syntax
+    "B",             # likely bugs
+    "SIM",           # simplifications
+    "C4",            # comprehensions
+    "RET",           # return hygiene
+    "PT",            # pytest style
+    "RUF",           # ruff-specific
+    "BLE",           # blind except
+    "S",             # security (bandit)
+    "PL",            # pylint subset
+]
+ignore = [
+    "PLR2004",       # magic numbers: too noisy for audio constants and test assertions
+    "RUF001", "RUF002", "RUF003",  # typographic characters in user-facing text are intentional
+    "PLC0415",       # lazy imports are deliberate: optional extras, platform-only modules and fast CLI startup
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "PLR0913", "S311"]
+"src/mymind/testdata/**" = ["E501", "S311"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["pystray.*", "pynput.*", "sounddevice.*", "Quartz.*", "soundfile.*", "dulwich.*",
+          "pywhispercpp.*", "mlx_whisper.*", "faster_whisper.*", "piper.*", "keyring.*", "uvicorn.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["mymind"]
+branch = true
+omit = [
+    # Need real audio hardware, a display or a platform keyboard hook; exercised by the hardware checklist
+    "src/mymind/client/tray.py",
+    "src/mymind/client/audio_io.py",
+    # Real model backends need downloaded models; the dummy backends are covered
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85

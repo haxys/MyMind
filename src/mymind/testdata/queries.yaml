@@ -1,0 +1,86 @@
+# Query test set for the seeded test vault (see seed.py). "Today" is 2026-12-19.
+#
+# expect: anchor keys; a hit means one of them is in the top 1 / top 3 results.
+# tags say what the question exercises:
+#   keyword   distinctive words appear in the card
+#   name      depends on telling confusable names apart (Annabel/Andy/Amy, Sam/Samantha, ...)
+#   alias     uses a nickname (Belle, Annie, Rafa, ...)
+#   temporal  depends on a time expression ("the other day", "last month")
+#   semantic  the card uses different words than the question (needs vectors, milestone 4)
+#   entity    asks about a person/place as a whole
+#   nothing   nothing in the vault answers it; right only if nothing is found
+#
+# says: for `mymind eval --answers`, words a right spoken answer contains (any one, case ignored)
+#
+# Recordings: each question will also be recorded on each client's mic (milestone 2 hardware test)
+# as recordings/<nn>.wav; `mymind eval --audio` uses them when present.
+
+now: 2026-12-19
+queries:
+  - {q: "The other day I watched a movie with Annabel. What was it?", expect: [a01], tags: [temporal, name], says: ["Arrival"]}
+  - {q: "What movie did I see with Andy?", expect: [a06], tags: [name], says: ["Dune"]}
+  - {q: "What book did Sam recommend?", expect: [a03], tags: [name], says: ["Piranesi"]}
+  - {q: "What book did Samantha lend me?", expect: [a28], tags: [name], says: ["Overstory"]}
+  - {q: "When is Amy's birthday?", expect: [a05], tags: [name, keyword], says: ["March"]}
+  - {q: "Where did Andy start working?", expect: [a04], tags: [name], says: ["bike", "Spoke"]}
+  - {q: "What's the secret to Grandma's lemon cake?", expect: [a07], tags: [keyword], says: ["zest", "yogurt"]}
+  - {q: "Where did we see a bear?", expect: [a08], tags: [keyword], says: ["Tahoe", "campsite"]}
+  - {q: "How do you get into the moss temple in Kyoto?", expect: [a09], tags: [keyword], says: ["postcard", "lottery", "reservation"]}
+  - {q: "When did I send my first V5?", expect: [a10], tags: [keyword]}
+  - {q: "What did Elena say about negotiating my salary?", expect: [a11], tags: [keyword], says: ["number", "current salary"]}
+  - {q: "What's the name of Ellen's dog?", expect: [a12], tags: [name, semantic], says: ["Biscuit"]}
+  # the answer isn't written down as such; it follows from what is (the middle part of a full name)
+  - {q: "What is my cousin's middle name?", expect: [person-ellen], tags: [inference, semantic], says: ["Marie"]}
+  - {q: "Which of my cousins has Dubois in her name?", expect: [person-ellen], tags: [inference], says: ["Ellen"]}
+  - {q: "What did Dad give me for Christmas?", expect: [a13], tags: [keyword], says: ["Seiko", "watch"]}
+  - {q: "What tile did we pick for the kitchen?", expect: [a14], tags: [keyword], says: ["zellige"]}
+  - {q: "Why did my tomatoes split?", expect: [a15], tags: [keyword], says: ["rain", "dry"]}
+  - {q: "Did I have any thoughts on reminding myself of past entries?", expect: [a16], tags: [semantic]}
+  - {q: "What's that quote about thinking and writing?", expect: [a17], tags: [keyword]}
+  - {q: "When does Jon's band play?", expect: [a18], tags: [name], says: ["first Friday"]}
+  - {q: "Who showed me how to prepare a fish I caught?", expect: [a19], tags: [semantic], says: ["Uncle John"]}
+  - {q: "Aunt Joan's letters from Africa", expect: [a20], tags: [semantic, name]}
+  - {q: "What podcast did Mara recommend?", expect: [a21], tags: [keyword], says: ["Hardcore History"]}
+  - {q: "What did I do at Maya's wedding?", expect: [a22], tags: [name], says: ["toast"]}
+  - {q: "What is Mia allergic to?", expect: [a23], tags: [name, keyword], says: ["nut"]}
+  - {q: "Who made paella?", expect: [a24], tags: [keyword], says: ["Rafa"]}
+  - {q: "What was Priya's marathon time?", expect: [a25], tags: [keyword], says: ["3:41"]}
+  - {q: "How long is Mom's recovery?", expect: [a26], tags: [keyword], says: ["six weeks", "6 weeks"]}
+  - {q: "Who did I meet during the fire drill?", expect: [a27], tags: [keyword], says: ["Samantha"]}
+  - {q: "Where is Annabel moving?", expect: [a31], tags: [name], says: ["Denver"]}
+  - {q: "What happened to Theo's finger?", expect: [a32], tags: [keyword], says: ["pulley", "strain"]}
+  - {q: "Where do I brainstorm best?", expect: [a33], tags: [semantic], says: ["walk"]}
+  - {q: "How did I fix my insomnia?", expect: [a34], tags: [semantic], says: ["screen", "phone", "laptop", "10 p.m."]}
+  - {q: "Who did I have dinner with at Blue Door?", expect: [a35], tags: [keyword], says: ["Andy"]}
+  - {q: "Who beat me at chess?", expect: [a36], tags: [keyword], says: ["Ravi"]}
+  - {q: "What happened to the walnut tree?", expect: [a37], tags: [keyword], says: ["cut down", "storm"]}
+  - {q: "What movie did I rewatch by myself last month?", expect: [a38], tags: [temporal, semantic], says: ["Interstellar"]}
+  - {q: "The day trip where the deer bowed", expect: [a39], tags: [keyword]}
+  - {q: "When are Elena and Ravi getting married?", expect: [a40], tags: [semantic], says: ["September"]}
+  - {q: "Why did I name the project MyMind?", expect: [a41], tags: [keyword]}
+  - {q: "What tires did I buy?", expect: [a42], tags: [keyword], says: ["Michelin", "CrossClimate"]}
+  - {q: "What did the dentist tell me?", expect: [a43], tags: [keyword], says: ["floss"]}
+  - {q: "Where did I park at the airport?", expect: [a44], tags: [keyword], says: ["row G", "level 3", "level three"]}
+  - {q: "Jazz night with Amy", expect: [a45], tags: [name]}
+  - {q: "That time we got lost in Lisbon", expect: [a02], tags: [keyword]}
+  - {q: "Pickpockets on the tram", expect: [a29], tags: [keyword]}
+  - {q: "Where did we get those amazing egg pastries in Portugal?", expect: [a30], tags: [semantic], says: ["Manteigaria"]}
+  - {q: "What did Belle tell me about Denver?", expect: [a31], tags: [alias], says: ["moving", "job"]}
+  - {q: "What happened in Lisbon?", expect: [a02, a29, a30], tags: [entity]}
+  - {q: "What's new with Andy lately?", expect: [a04, a35], tags: [entity, temporal, name]}
+  - {q: "What did Annie and I watch?", expect: [a01], tags: [alias], says: ["Arrival"]}
+  - {q: "Anything about Biscuit?", expect: [a12], tags: [keyword]}
+  - {q: "What did I write down on December 15th?", expect: [a44], tags: [temporal]}
+  - {q: "What did Rafa cook?", expect: [a24], tags: [alias], says: ["paella"]}
+  # nothing in the vault answers these: the right answer is "I couldn't find anything" (expect nothing)
+  - {q: "What's my passport number?", expect: [], tags: [nothing]}
+  - {q: "When did I go skydiving?", expect: [], tags: [nothing]}
+  - {q: "What did the plumber charge?", expect: [], tags: [nothing]}
+  - {q: "What's the wifi password at Grandma's house?", expect: [], tags: [nothing]}
+  # harder: they mention people, places and topics the vault does have
+  - {q: "What did Andy cook for Thanksgiving?", expect: [], tags: [nothing]}
+  - {q: "When did Theo go surfing?", expect: [], tags: [nothing]}
+  - {q: "What car does Uncle John drive?", expect: [], tags: [nothing]}
+  - {q: "Which museum did we visit in Kyoto?", expect: [], tags: [nothing]}
+  - {q: "What did Mom say about my haircut?", expect: [], tags: [nothing]}
+  - {q: "What's the name of Priya's cat?", expect: [], tags: [nothing]}

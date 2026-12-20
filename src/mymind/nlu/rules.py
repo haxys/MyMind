@@ -1,0 +1,84 @@
+"""Rule-based parsing: the common phrasings, recognised instantly and without a model (design §8, tier 0)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+
+from .intents import Back, Confirm, Fix, Follow, Intent, Link, Open, Recall, Remember, Rename, Undo
+
+_REMEMBER = re.compile(
+    r"^(?:please\s+)?(?:remember|make a note|note|jot down|write down)"
+    r"(?:\s+(?:that|this|to))?\s*[:,]?\s+(?P<text>\S.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_YES = {"yes", "yeah", "yep", "yup", "sure", "correct", "ok", "okay", "go ahead", "do it", "please do", "yes please"}
+_NO = {"no", "nope", "nah", "no thanks", "cancel", "never mind", "nevermind", "skip it", "skip", "don't", "do not"}
+_QUESTION = re.compile(
+    r"^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b", re.IGNORECASE
+)
+_REMINDS = re.compile(r"^(?:that|this|it) reminds me\b", re.IGNORECASE)
+_LINK = re.compile(
+    r"^link (?:this|that|it)(?:\s+(?:to|with))?\s+(?P<target>\S.*?)"
+    r"(?:\s*,?\s+(?:because|as|since)\s+(?P<reason>\S.*?))?[.!?]*$",
+    re.IGNORECASE,
+)
+_IDEA = re.compile(r"^idea\s*[:,]\s*(?P<text>\S.*)$", re.IGNORECASE | re.DOTALL)
+_OPEN = re.compile(r"^(?:open|show me|show)\s+(?P<target>\S.*?)[.!?]*$", re.IGNORECASE)
+_FOLLOW = re.compile(r"^follow(?:\s+the\s+link\s+to)?\s+(?P<target>\S.*?)[.!?]*$", re.IGNORECASE)
+_RENAME = re.compile(
+    r"^(?:no,?\s+)?(?:call it|rename it(?:\s+to)?|change the title to|title it)\s+(?P<title>\S.*?)[.!]*$", re.IGNORECASE
+)
+_FIX = re.compile(
+    r"^(?:no,?\s+)?(?:(?:that|it) was|i said)\s+(?P<right>\S.*?),?\s+not\s+(?P<wrong>\S.*?)[.!]*$", re.IGNORECASE
+)
+_UNDO = re.compile(r"^undo(?:\s+that)?$", re.IGNORECASE)
+_BACK = re.compile(r"^(?:go\s+)?back$", re.IGNORECASE)
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"[.!?,]+$", "", text.strip()).strip().lower()
+
+
+# (test on (said, bare), intent), tried in order
+_FIXED: list[tuple[Callable[[str, str], object], Intent]] = [
+    (lambda _said, bare: bare in _YES, Confirm(yes=True)),
+    (lambda _said, bare: bare in _NO, Confirm(yes=False)),
+    (lambda _said, bare: _UNDO.match(bare), Undo()),
+    (lambda _said, bare: _BACK.match(bare), Back()),
+]
+
+
+def summary_of(said: str) -> str:
+    """A card's summary from what was said: your own words, without "remember that" or "idea:"."""
+    text = said.strip()
+    if m := _REMEMBER.match(text) or _IDEA.match(text):
+        text = m.group("text").strip()
+    return text[:1].upper() + text[1:]
+
+
+def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per rule
+    """The intent if a rule recognises it, else None (the model decides)."""
+    said = text.strip()
+    if m := _REMEMBER.match(said):
+        return Remember(text=m.group("text").strip())
+    if m := _IDEA.match(said):
+        return Remember(text=m.group("text").strip(), type="idea")
+    bare = _bare(said)
+    if (intent := next((i for test, i in _FIXED if test(said, bare)), None)) is not None:
+        return intent
+    if m := _RENAME.match(said):
+        return Rename(m.group("title").strip())
+    if m := _FIX.match(said):
+        return Fix(wrong=m.group("wrong").strip(), right=m.group("right").strip())
+    if _REMINDS.match(said):
+        return Remember(text=said, link_to_focus=True, link_reason="reminded me")
+    if m := _LINK.match(said):
+        return Link(m.group("target").strip(), (m.group("reason") or "").strip() or None)
+    if m := _FOLLOW.match(said):
+        return Follow(m.group("target").strip())
+    if m := _OPEN.match(said):
+        return Open(m.group("target").strip())
+    if _QUESTION.match(said) or said.endswith("?"):
+        return Recall(question=said)
+    return None

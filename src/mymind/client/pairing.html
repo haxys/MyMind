@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Set up MyMind</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; color: #222; }
+  label { display: block; margin: 1rem 0 .25rem; font-weight: 600; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: .4rem .5rem; }
+  button { font: inherit; margin: 1rem .5rem 0 0; padding: .4rem 1rem; }
+  .choice { display: block; width: 100%; text-align: left; margin: .75rem 0; padding: .75rem 1rem; }
+  .choice b { display: block; } .choice span { color: #555; font-size: .95rem; }
+  .fp { font: 1.1rem/1.4 ui-monospace, monospace; white-space: nowrap; overflow-x: auto; padding: .5rem;
+        background: #f3f3f3; }
+  .error { color: #b91c1c; } .quiet { color: #666; } [hidden] { display: none; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #111; color: #ddd; } .fp { background: #222; } .choice span { color: #aaa; }
+  }
+</style></head>
+<body>
+<h1>Set up MyMind</h1>
+<div id="choose">
+  <p>Push-to-talk already works: what you say is kept until MyMind is connected. Where is your MyMind server?</p>
+  <button class="choice" id="here"><b>Just this computer</b>
+    <span>Keep everything here. Uses the server on this computer, or sets one up.</span></button>
+  <button class="choice" id="discover"><b>Look for servers on my network</b>
+    <span>Find the MyMind servers at home.</span></button>
+  <button class="choice" id="address"><b>Enter a server's address</b>
+    <span>A MyMind server on another computer at home.</span></button>
+  <button type="button" class="cancel">Not now</button>
+</div>
+<div id="servers" hidden>
+  <p id="servers-text">Looking…</p>
+  <div id="server-list"></div>
+  <button type="button" class="back">Back</button>
+</div>
+<div id="waiting" hidden><p id="waiting-text"></p><p class="quiet">This page updates by itself.</p></div>
+<form id="reach" hidden>
+  <label for="server">Server name or address</label>
+  <input id="server" placeholder="my-server.local" required>
+  <p class="quiet">The computer running <code>mymind serve</code>. Port 8443 unless you changed it.</p>
+  <button>Connect</button> <button type="button" class="back">Back</button>
+</form>
+<form id="pair" hidden>
+  <p>The server's fingerprint is:</p>
+  <p class="fp" id="fp"></p>
+  <p>Check that it matches the one shown with the pairing code (by <code>mymind pair</code>, or under
+    <b>Devices</b> in the web UI). If it doesn't, something else answered: stop here.</p>
+  <label for="code">Pairing code</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123 456" required>
+  <label for="device">Name for this device</label>
+  <input id="device" required>
+  <button>It matches: pair</button> <button type="button" class="back">Back</button>
+</form>
+<p id="error" class="error" role="alert"></p>
+<div id="done" hidden><h2>Connected</h2><p id="done-text"></p><p>You can close this page.</p></div>
+<script>
+const k = new URLSearchParams(location.search).get("k");
+const form = {{form}};
+const $ = (id) => document.getElementById(id);
+const views = ["choose", "servers", "waiting", "reach", "pair", "done"];
+let stopped = false;
+function view(name) { for (const v of views) $(v).hidden = v !== name; }
+$("server").value = form.server.replace(/^https:\/\//, "");
+$("device").value = form.device;
+async function post(step, body) {
+  $("error").textContent = "";
+  const r = await fetch("/" + step, { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ k, ...body }) });
+  const answer = await r.json();
+  if (!r.ok) throw new Error(answer.error || r.statusText);
+  return answer;
+}
+function guard(fn) {
+  return (e) => { e.preventDefault(); fn().catch((err) => { $("error").textContent = err.message; }); };
+}
+function connected(r) {
+  stopped = true;
+  view("done");
+  $("done-text").textContent = `This device is connected to ${r.server} as "${r.device}". Push-to-talk is ready.`;
+}
+async function watch() {  // pairing may finish in the background (this computer's server starting up)
+  if (stopped) return;
+  const r = await post("state", {}).catch(() => ({}));
+  if (r.server) { connected(r); return; }
+  if (r.problem) { view("choose"); $("error").textContent = r.problem; return; }
+  setTimeout(watch, 1000);
+}
+$("here").addEventListener("click", guard(async () => {
+  const r = await post("here", {});
+  if (r.server) { connected(r); return; }
+  view("waiting"); $("waiting-text").textContent = r.waiting; watch();
+}));
+async function reach(server) {
+  const r = await post("reach", { server });
+  $("server").value = server;
+  $("fp").textContent = r.fingerprint;
+  view("pair"); $("code").focus();
+}
+$("discover").addEventListener("click", guard(async () => {
+  view("servers"); $("servers-text").textContent = "Looking for MyMind servers on your network…";
+  $("server-list").replaceChildren();
+  const r = await post("discover", {});
+  $("servers-text").textContent = r.servers.length ? "Choose your server:"
+    : "No MyMind server answered. Is it running, on this network? You can also enter its address.";
+  for (const s of r.servers) {
+    const b = document.createElement("button");
+    b.className = "choice";
+    const name = document.createElement("b"); name.textContent = s.name;
+    const where = document.createElement("span"); where.textContent = s.address;
+    b.append(name, where);
+    b.addEventListener("click", guard(() => reach(s.address)));
+    $("server-list").append(b);
+  }
+}));
+$("address").addEventListener("click", () => { view("reach"); $("server").focus(); });
+$("reach").addEventListener("submit", guard(() => reach($("server").value)));
+$("pair").addEventListener("submit", guard(async () => {
+  connected(await post("pair", { code: $("code").value, device: $("device").value }));
+}));
+for (const b of document.querySelectorAll(".back")) b.addEventListener("click", () => { $("error").textContent = ""; view("choose"); });
+for (const b of document.querySelectorAll(".cancel")) b.addEventListener("click", guard(async () => {
+  await post("cancel", {});
+  stopped = true;
+  const p = document.createElement("p");
+  p.textContent = "Not connected yet. Choose Pair with a server… in the MyMind menu when you're ready.";
+  document.body.replaceChildren(p);
+}));
+watch();
+</script>
+</body></html>

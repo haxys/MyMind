@@ -1,0 +1,547 @@
+"""`mymind`: the server-side command line (runs on the server)."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from .config import DEFAULT_STATE, Config
+
+if TYPE_CHECKING:
+    from .autostart import Autostart
+    from .core.embedding import Embedder
+    from .core.service import MemoryService
+    from .setup import Parts
+    from .uninstall import Parts as UninstallParts
+    from .update import Installed
+
+
+def _cfg(args: argparse.Namespace) -> Config:
+    cfg = Config.load(args.state)
+    if getattr(args, "vault", None):
+        cfg.vault = Path(args.vault).expanduser()
+    return cfg
+
+
+def _mymind(cfg: Config, history: bool | None = None, *, embed: bool = False) -> MemoryService:
+    from .core.service import MemoryService
+    from .nlu.embed import make_embedder
+    from .nlu.rules import summary_of
+
+    return MemoryService(
+        cfg.vault,
+        cfg.state_dir,
+        history=cfg.history.enabled if history is None else history,
+        summarize=summary_of,
+        watch_quiet_s=cfg.watch.quiet_s,
+        commit_quiet_s=cfg.history.commit_quiet_s,
+        embedder=make_embedder(cfg.embedding) if embed else None,
+    )
+
+
+def _embed_all(eng: MemoryService) -> str:
+    """Embed what needs it; describe how search will work."""
+    if eng.embedder is None:
+        return "search: keywords only"
+    eng.embed_missing()
+    waiting = eng.index.unembedded_count()
+    if waiting:
+        return f"search: keywords only for {waiting} card(s): {eng.embedder.name} not reachable (is it pulled?)"
+    return f"search: keywords + meaning ({eng.embedder.name})"
+
+
+def cmd_setup(args: argparse.Namespace, parts: Parts | None = None) -> int:
+    from .setup import Defaults, Parts, Setup
+
+    parts = parts or Parts()
+    if args.yes:
+        parts.console = Defaults()
+    vault = Path(args.vault).expanduser() if args.vault else None
+    return Setup(parts).run(Path(args.state).expanduser(), vault)
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    from .certs import fingerprint
+    from .local import init_server
+
+    done = init_server(_cfg(args))
+    cfg = _cfg(args)
+    print(f"config:  {done.config}")
+    print(f"vault:   {done.vault}  (version history {'on' if cfg.history.enabled else 'off'})")
+    print(f"index:   {done.index}")
+    print(f"server certificate fingerprint: {fingerprint(done.cert.read_text())}")
+    print("\nNext: `mymind serve`, then `mymind pair` to connect a client.")
+    return 0
+
+
+def cmd_reindex(args: argparse.Namespace) -> int:
+    eng = _mymind(_cfg(args), history=False, embed=True)
+    t0 = time.perf_counter()
+    stats = eng.rebuild() if args.full else eng.scan()
+    search = _embed_all(eng)
+    eng.close()
+    print(f"{stats} in {time.perf_counter() - t0:.2f}s\n{search}")
+    return 0
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    from dataclasses import asdict
+
+    from .assistant import Assistant
+    from .client.show import match_lines
+    from .nlu.llm import make_llm
+    from .nlu.parser import Parser
+
+    cfg = _cfg(args)
+    if args.keywords_only:
+        cfg.embedding.backend = "none"
+    eng = _mymind(cfg, history=False, embed=True)
+    try:
+        eng.scan()
+        search = _embed_all(eng)
+        llm = None if args.no_model else make_llm(cfg.llm)
+        assistant = Assistant(eng, Parser(llm), cfg.embedding.min_similarity)
+        reply = assistant.answer(" ".join(args.question), datetime.now().astimezone())
+    finally:
+        eng.close()
+    print("\n".join([reply.text, *match_lines([asdict(m) for m in reply.matches])]))
+    print(f"{search}; model {llm.name if llm else 'none'}")
+    if reply.how:
+        print(f"answered by {reply.how}")
+    return 0 if reply.matches else 1
+
+
+def cmd_find(args: argparse.Namespace) -> int:
+    from .core.index import SearchFilters
+
+    eng = _mymind(_cfg(args), history=False)
+    eng.scan()
+    filters = SearchFilters(
+        type=args.type,
+        people=tuple(args.person or ()),
+        places=tuple(args.place or ()),
+        since=args.since,
+        until=args.until,
+    )
+    hits = eng.find(" ".join(args.query), filters, limit=args.n)
+    eng.close()
+    if not hits:
+        print("nothing found")
+        return 1
+    for h in hits:
+        n = h.note
+        print(f"{n.occurred or '          '}  {n.title}  ({n.type})\n            {h.snippet}\n            {n.path}")
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    logging.getLogger().setLevel(logging.INFO)
+    eng = _mymind(_cfg(args))
+    print(eng.scan())
+    eng.start_watching()
+    print(f"watching {eng.vault.root}; Ctrl-C to stop")
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        eng.close()
+    return 0
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    from .core.history import History
+
+    cfg = _cfg(args)
+    for c in History(cfg.vault).log(limit=args.n, path=args.path):
+        when = datetime.fromtimestamp(c.time).strftime("%Y-%m-%d %H:%M")
+        print(f"{c.sha[:8]}  {when}  {c.message}")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from .certs import fingerprint
+    from .server.app import create_app
+    from .server.tls import ensure_cert
+
+    if args.log:
+        from .autostart import log_to
+
+        log_to(Path(args.log))
+    cfg = _cfg(args)
+    if args.host:
+        cfg.host = args.host
+    if args.port:
+        cfg.port = args.port
+    if not cfg.config_path.exists():
+        print(f"no config at {cfg.config_path}; run `mymind init` first", file=sys.stderr)
+        return 1
+    cert, key = ensure_cert(cfg.state_dir)
+    print(f"MyMind server on https://{cfg.host}:{cfg.port}  (vault {cfg.vault})")
+    print(f"certificate fingerprint: {fingerprint(cert.read_text())}")
+    uvicorn.run(
+        create_app(cfg), host=cfg.host, port=cfg.port, ssl_certfile=str(cert), ssl_keyfile=str(key), log_level="info"
+    )
+    return 0
+
+
+def cmd_service(args: argparse.Namespace, autostart: Autostart | None = None) -> int:
+    from . import autostart as auto
+    from .local import server_job
+
+    cfg = _cfg(args)
+    if args.action == "install" and not cfg.config_path.exists():
+        print(f"no config at {cfg.config_path}; run `mymind init` first", file=sys.stderr)
+        return 1
+    at_boot = getattr(args, "at_boot", False)
+    starts = autostart or auto.for_this_system(at_boot=at_boot)
+    when = "when this computer starts" if at_boot else "when you log in"
+    return auto.manage(args.action, server_job(cfg.state_dir), starts, "The MyMind server", when)
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    from .update import FROM_SOURCE, Installed
+
+    installed = Installed.at(Path(sys.prefix))
+    if installed is None:
+        print(FROM_SOURCE, file=sys.stderr)
+        return 1
+    return _update_this_copy(installed, args.state, args.source)
+
+
+def _update_this_copy(installed: Installed, state: Path, source: str | None) -> int:  # pragma: no cover - runs uv
+    import platform
+    from functools import partial
+
+    from .update import Update, find_uv, finish_in_new_window, restart_with_new_copy, stop_on_windows, stream
+
+    uv = find_uv()
+    if uv is None:
+        print("uv, which installed MyMind, isn't there any more: run the setup script again.", file=sys.stderr)
+        return 1
+    windows = platform.system() == "Windows"
+    restart = partial(restart_with_new_copy, state)
+    hand_off = partial(finish_in_new_window, state=state)
+    return Update(uv, installed, stream, restart, windows=windows, stop=stop_on_windows, hand_off=hand_off)(source)
+
+
+def cmd_restart(args: argparse.Namespace) -> int:  # pragma: no cover - this computer's own starts
+    from . import autostart as auto
+    from .client.here import PushToTalk
+    from .update import restart_here
+
+    return restart_here(args.state, lambda at_boot: auto.for_this_system(at_boot=at_boot), PushToTalk.here())
+
+
+def cmd_uninstall(args: argparse.Namespace, parts: UninstallParts | None = None) -> int:
+    from .uninstall import Uninstall
+
+    parts = parts or _uninstall_parts()  # pragma: no cover - this computer's own
+    from .client.config import config_dir
+
+    return Uninstall(parts).run(args.state, config_dir(), confirmed=args.yes)
+
+
+def _uninstall_parts() -> UninstallParts:  # pragma: no cover - this computer's own
+    import platform
+
+    from . import autostart as auto
+    from .client.here import PushToTalk
+    from .setup import Terminal
+    from .uninstall import Parts, forget_pairing, remove_program
+    from .update import find_uv, stop_on_windows
+
+    windows = platform.system() == "Windows"
+    return Parts(
+        console=Terminal(),
+        server_starts=lambda at_boot: auto.for_this_system(at_boot=at_boot),
+        push_to_talk=PushToTalk.here(),
+        remove_program=lambda: remove_program(find_uv(), windows=windows),
+        forget_pairing=forget_pairing,
+        stop_running=stop_on_windows if windows else lambda: None,
+    )
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    from .core.backup import Backup, BackupError, system_backup
+
+    cfg = _cfg(args)
+    folder = args.to or cfg.backup.dir
+    days = cfg.backup.warn_after_days
+    backup = Backup(cfg.vault, cfg.state_dir, folder, warn_after_days=days, system=system_backup())
+    code = 0
+    if not args.status:
+        try:
+            backup.run()
+            print(f"Backed up the vault to {folder}")
+        except BackupError as e:
+            print(e, file=sys.stderr)
+            code = 1
+    s = backup.status()
+    print(f"Last backup: {s.last:%Y-%m-%d %H:%M} ({s.by})" if s.last else "Last backup: never")
+    if s.due:
+        print(s.advice)
+    return code
+
+
+def cmd_pair(args: argparse.Namespace) -> int:
+    from .certs import fingerprint
+    from .server.auth import CODE_TTL_S, Devices
+    from .server.tls import ensure_cert
+
+    cfg = _cfg(args)
+    cert, _ = ensure_cert(cfg.state_dir)
+    code = Devices(cfg.state_dir).new_code()
+    print(f"Pairing code: {code[:3]} {code[3:]}   (valid {CODE_TTL_S // 60} minutes, single use)")
+    print(f"Server fingerprint: {fingerprint(cert.read_text())}")
+    print(f"On the client:  mymind-client pair https://<this-mac>.local:{cfg.port} {code}")
+    print("Check that the fingerprint the client shows matches the one above.")
+    return 0
+
+
+def cmd_devices(args: argparse.Namespace) -> int:
+    from .server.auth import Devices
+
+    d = Devices(_cfg(args).state_dir)
+    if args.revoke:
+        ok = d.revoke(args.revoke)
+        print("revoked" if ok else "no such device")
+        return 0 if ok else 1
+    for name, info in d.list().items():
+        seen = (
+            datetime.fromtimestamp(info["last_seen"]).strftime("%Y-%m-%d %H:%M") if info.get("last_seen") else "never"
+        )
+        print(f"{name:<24} last seen {seen}")
+    return 0
+
+
+def cmd_seed(args: argparse.Namespace) -> int:
+    from .testdata.seed import generate
+
+    try:
+        counts = generate(Path(args.dest).expanduser(), overwrite=args.force)
+    except FileExistsError:
+        print(f"{args.dest} already exists; add --force to replace it with a fresh test vault", file=sys.stderr)
+        return 1
+    print(f"test vault written to {args.dest}: {counts}")
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    from .eval import SWEEP, load_queries, run_eval, run_sweep, sweep_table
+
+    vault = Path(args.vault).expanduser() if args.vault else None
+    if vault is None:
+        print("give --vault (e.g. the folder from `mymind seed-test-vault`)", file=sys.stderr)
+        return 2
+    from .nlu.embed import make_embedder
+
+    cfg = _cfg(args)
+    embedder = None if args.keywords_only else make_embedder(cfg.embedding)
+    queries = load_queries(Path(args.queries) if args.queries else None)
+    if args.answers:
+        return _eval_answers(cfg, vault, queries, embedder, verbose=args.verbose)
+    if args.sweep:
+        reports = run_sweep(vault, queries, SWEEP, embedder=embedder)
+        print(f"search: {reports[0].search}\n{sweep_table(reports)}")
+        return 0
+    threshold = cfg.embedding.min_similarity if args.min_similarity is None else args.min_similarity
+    report = run_eval(vault, queries, embedder=embedder, min_similarity=threshold)
+    print(f"search: {report.search}, min_similarity {threshold:.2f}\n{report.table(verbose=args.verbose)}")
+    return 0
+
+
+def _eval_answers(
+    cfg: Config, vault: Path, queries: dict[str, Any], embedder: Embedder | None, *, verbose: bool
+) -> int:
+    from .eval import run_answers
+    from .nlu.llm import LlmError, make_llm
+
+    llm = make_llm(cfg.llm)
+    if llm is None:
+        print("--answers needs the language model: set [llm] in the config", file=sys.stderr)
+        return 2
+    try:  # load the model first, so loading isn't counted as answering
+        llm.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
+    except LlmError as e:
+        print(f"--answers needs the language model, which is not reachable: {e}", file=sys.stderr)
+        return 2
+    report = run_answers(vault, queries, llm, embedder=embedder, min_similarity=cfg.embedding.min_similarity)
+    print(f"answers by {llm.name}\n{report.table(verbose=verbose)}")
+    return 0
+
+
+def cmd_bench_parser(args: argparse.Namespace) -> int:
+    from .nlu.bench import HEADER, load_cases, run_bench
+    from .nlu.llm import LlmError, OpenAICompatClient
+    from .nlu.parser import Parser
+
+    cfg = _cfg(args)
+    cases = load_cases()
+    base_url = args.base_url or cfg.llm.base_url
+    print(f"{len(cases)} utterances; models at {base_url}\n{HEADER}")
+    reports = [run_bench(Parser(None), cases, "rules only (no model)")]
+    print(reports[0].row())
+    ok = True
+    for model in [] if args.rules_only else args.model or [cfg.llm.model]:
+        client = OpenAICompatClient(base_url, model, timeout_s=60)
+        try:  # load the model first, so loading time isn't counted as parsing time
+            client.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
+        except LlmError as e:
+            print(f"{model:<28} not reachable: {e}")
+            ok = False
+            continue
+        reports.append(run_bench(Parser(client), cases, model))
+        print(reports[-1].row())
+    if args.verbose:
+        for r in reports:
+            print(f"\n{r.model}: {len(r.failures)} utterance(s) with mistakes")
+            for line in r.failures:
+                print(f"  - {line}")
+    return 0 if ok else 1
+
+
+def _setup_command(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("setup", help="set MyMind up on this computer, step by step (safe to run again)")
+    p.add_argument("--vault", help="where a new server keeps your notes (default ~/MyMindVault)")
+    p.add_argument("-y", "--yes", action="store_true", help="take every default without asking")
+    p.set_defaults(fn=cmd_setup)
+
+
+def _vault_and_server_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("init", help="create config, vault, version history and certificate")
+    p.add_argument("--vault", help="vault folder (default ~/MyMindVault)")
+    p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("reindex", help="bring the index up to date with the vault")
+    p.add_argument("--full", action="store_true", help="drop and rebuild the whole index")
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_reindex)
+
+    p = sub.add_parser("ask", help="ask a question, as if spoken, and see why each card was found")
+    p.add_argument("question", nargs="+")
+    p.add_argument("--keywords-only", action="store_true", help="without the embedding model")
+    p.add_argument("--no-model", action="store_true", help="answer without the language model")
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_ask)
+
+    p = sub.add_parser("find", help="search the vault by keywords and filters")
+    p.add_argument("query", nargs="*")
+    p.add_argument("--type")
+    p.add_argument("--person", action="append")
+    p.add_argument("--place", action="append")
+    p.add_argument("--since", help="YYYY-MM-DD")
+    p.add_argument("--until", help="YYYY-MM-DD")
+    p.add_argument("-n", type=int, default=5)
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_find)
+
+    p = sub.add_parser("watch", help="reindex on edits until stopped (the server does this itself)")
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_watch)
+
+    p = sub.add_parser("history", help="show the vault's version history")
+    p.add_argument("-n", type=int, default=20)
+    p.add_argument("--path", help="history of one file (vault-relative)")
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_history)
+
+    p = sub.add_parser("serve", help="run the server")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--vault")
+    p.add_argument("--log", help="write output to this file instead of the terminal")
+    p.set_defaults(fn=cmd_serve)
+
+    p = sub.add_parser("service", help="start the server when you log in, in the background (or stop doing so)")
+    p.add_argument("action", choices=["install", "uninstall", "status"])
+    p.add_argument(
+        "--at-boot", action="store_true", help="start when the computer starts, with no one logged in (needs sudo)"
+    )
+    p.set_defaults(fn=cmd_service)
+
+    p = sub.add_parser("backup", help="back up the vault now (the server also does it daily), or check when it was")
+    p.add_argument("--to", metavar="FOLDER", help="back up here instead of [backup] dir")
+    p.add_argument("--status", action="store_true", help="only say when the last backup was")
+    p.set_defaults(fn=cmd_backup)
+
+    p = sub.add_parser("pair", help="show a one-time code for pairing a client")
+    p.set_defaults(fn=cmd_pair)
+
+    p = sub.add_parser("devices", help="list or revoke paired devices")
+    p.add_argument("--revoke", metavar="NAME")
+    p.set_defaults(fn=cmd_devices)
+
+
+def _install_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("update", help="install MyMind again from where it came from, and restart it")
+    p.add_argument(
+        "--from",
+        dest="source",
+        metavar="SOURCE",
+        help="install from here instead: a folder, or a git URL (git+https://github.com/haxys/MyMind@dev)",
+    )
+    p.set_defaults(fn=cmd_update)
+
+    p = sub.add_parser("uninstall", help="stop MyMind and remove it from this computer (your notes are kept)")
+    p.add_argument("-y", "--yes", action="store_true", help="don't ask first; settings are kept")
+    p.set_defaults(fn=cmd_uninstall)
+
+    p = sub.add_parser("restart", help="restart the server and push-to-talk where they start on this computer")
+    p.set_defaults(fn=cmd_restart)
+
+
+def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("seed-test-vault", help="write the fictional test vault")
+    p.add_argument("dest")
+    p.add_argument("--force", action="store_true", help="replace dest if it exists")
+    p.set_defaults(fn=cmd_seed)
+
+    p = sub.add_parser("eval", help="run the query test set")
+    p.add_argument("--vault", required=False)
+    p.add_argument("--queries", help="queries YAML (default: built-in set)")
+    p.add_argument("--keywords-only", action="store_true", help="without the embedding model")
+    p.add_argument("--min-similarity", type=float, help="override [embedding] min_similarity")
+    p.add_argument("--sweep", action="store_true", help="compare a range of min_similarity values")
+    p.add_argument("--answers", action="store_true", help="also have the language model answer, and score that")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_eval)
+
+    p = sub.add_parser("bench-parser", help="compare models on understanding what you say (accuracy and speed)")
+    p.add_argument("--model", action="append", help="model name, repeatable (default: the configured model)")
+    p.add_argument("--base-url", help="OpenAI-compatible server (default: from config)")
+    p.add_argument("--rules-only", action="store_true", help="only the no-model baseline")
+    p.add_argument("-v", "--verbose", action="store_true", help="list each mistake")
+    p.set_defaults(fn=cmd_bench_parser)
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    ap = argparse.ArgumentParser(prog="mymind", description="MyMind server tools")
+    ap.add_argument("--state", type=Path, default=DEFAULT_STATE, help=f"state folder (default {DEFAULT_STATE})")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    _setup_command(sub)
+    _vault_and_server_commands(sub)
+    _install_commands(sub)
+    _evaluation_commands(sub)
+
+    args = ap.parse_args(argv)
+    try:
+        code: int = args.fn(args)
+    except KeyboardInterrupt:
+        print("\nStopped.", file=sys.stderr)
+        return 130  # what shells expect after Ctrl-C
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

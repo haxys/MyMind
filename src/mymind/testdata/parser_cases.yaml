@@ -1,0 +1,53 @@
+# Utterances for `mymind bench-parser`. Each has the intent a person would mean, and for memories the card type,
+# the time phrase as said (null if none), and the people and places mentioned. Where two answers are both fair
+# readings, a list accepts either.
+# intents: remember | recall | open | link | undo | confirm | other
+
+# --- remember, said with a trigger word (rules catch these; the model fills in the details)
+- {said: "Remember that Sam recommended the book Piranesi.", intent: remember, type: recommendation, when: null, people: [Sam], places: []}
+- {said: "Remember that yesterday I had coffee with Theo at Blue Door.", intent: remember, type: event, when: yesterday, people: [Theo], places: [Blue Door]}
+- {said: "Remember to call the dentist on Monday.", intent: remember, type: [task, event], when: on Monday, people: [], places: []}
+- {said: "Make a note that the boiler error code was E4.", intent: remember, type: fact, when: null, people: [], places: []}
+- {said: "Note: Priya's birthday is in March.", intent: remember, type: [fact, event], when: null, people: [Priya], places: []}
+- {said: "Remember that Grandma Rose's lemon cake uses two whole lemons.", intent: remember, type: fact, when: null, people: [Grandma Rose], places: []}
+- {said: "Remember Elena said the best leaders ask more than they tell.", intent: remember, type: quote, when: null, people: [Elena], places: []}
+- {said: "Remember that I want to build a little bench for the garden.", intent: remember, type: [idea, task], when: null, people: [], places: []}
+- {said: "Remember last Tuesday Andy fixed my bike chain for free.", intent: remember, type: event, when: last Tuesday, people: [Andy], places: []}
+- {said: "Remember Jon's band plays at the Blue Door Café on Friday.", intent: remember, type: event, when: on Friday, people: [Jon], places: [Blue Door Café]}
+
+# --- remember, said without a trigger word (the model decides)
+- {said: "The other day I watched Arrival with Annabel.", intent: remember, type: event, when: the other day, people: [Annabel], places: []}
+- {said: "I had lunch with Mara and Maya at the office today.", intent: remember, type: event, when: today, people: [Mara, Maya], places: [the office]}
+- {said: "Theo and I climbed the new route at Summit last night.", intent: remember, type: event, when: last night, people: [Theo], places: [Summit]}
+- {said: "Rafael says the trick to paella is not stirring the rice.", intent: remember, type: [fact, recommendation], when: null, people: [Rafael], places: []}
+- {said: "I think I'd be happier if I walked to work more often.", intent: remember, type: [thought, idea], when: null, people: [], places: []}
+- {said: "Ravi recommended a podcast called Hardcore History.", intent: remember, type: recommendation, when: null, people: [Ravi], places: []}
+- {said: "Two days ago Mia told me she's allergic to cashews.", intent: remember, type: fact, when: two days ago, people: [Mia], places: []}
+- {said: "We got lost in Alfama on the first night in Lisbon.", intent: remember, type: event, when: null, people: [], places: [Alfama, Lisbon]}
+- {said: "Uncle John caught a huge trout at Lake Tahoe.", intent: remember, type: event, when: null, people: [Uncle John], places: [Lake Tahoe]}
+- {said: "I need to renew my passport before the Kyoto trip.", intent: remember, type: task, when: null, people: [], places: [Kyoto]}
+- {said: "Idea: a voice note app that links memories together.", intent: remember, type: idea, when: null, people: [], places: []}
+- {said: "Dad finally fixed the leaky faucet this morning.", intent: remember, type: event, when: this morning, people: [Dad], places: []}
+
+# --- recall (milestone 4 answers these; the parser must still tell them apart)
+- {said: "What movie did I watch with Annabel?", intent: recall}
+- {said: "Who recommended Piranesi?", intent: recall}
+- {said: "When did I last go climbing with Theo", intent: recall}
+- {said: "Tell me what Elena said about leadership.", intent: recall}
+
+# --- link
+- {said: "That reminds me of the Lisbon trip.", intent: remember, type: [thought, event], when: null, people: [], places: [Lisbon]}  # saved, then linked to the card just talked about
+- {said: "Link this to Grandma's house.", intent: link}
+
+# --- open, undo
+- {said: "Open Annabel.", intent: open}
+- {said: "Show me the kitchen remodel.", intent: open}
+- {said: "Undo that.", intent: undo}
+
+# --- yes / no
+- {said: "Yes.", intent: confirm}
+- {said: "No thanks.", intent: confirm}
+
+# --- other
+- {said: "Hmm, hang on a second.", intent: other}
+- {said: "Testing, testing, one two three.", intent: other}

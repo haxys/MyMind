@@ -1,0 +1,95 @@
+"""What the user wants: the output of parsing (design §8). Plain values, no I/O."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Remember:
+    """Save a new memory. Everything but `text` is a suggestion the model may fill in."""
+
+    text: str
+    title: str | None = None
+    type: str | None = None
+    when: str | None = None  # the time phrase as spoken ("the other day"); resolved in code
+    people: tuple[str, ...] = ()
+    places: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    link_to_focus: bool = False  # "that reminds me…": offer to link it to the card just talked about
+    link_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Recall:
+    """A question about something remembered. Names are matched against the vault later, in code."""
+
+    question: str
+    when: str | None = None  # the time phrase as spoken; resolved in code to a window of days
+
+
+@dataclass(frozen=True)
+class Confirm:
+    yes: bool
+
+
+@dataclass(frozen=True)
+class Open:
+    """Open a card or a person's, place's or project's page, by name or by what it is about."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class Follow:
+    """Go to one of the links on the card that is open."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class Back:
+    """Go back to the card before."""
+
+
+@dataclass(frozen=True)
+class Link:
+    """Link the open card to another one, with a reason if one was given."""
+
+    target: str
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Undo:
+    """Take back this device's latest change."""
+
+
+@dataclass(frozen=True)
+class Rename:
+    """Give the card just talked about a new title ("no, call it…")."""
+
+    title: str
+
+
+@dataclass(frozen=True)
+class Fix:
+    """A word on the card just talked about was wrong ("that was Andy, not Annabel")."""
+
+    wrong: str
+    right: str
+
+
+@dataclass(frozen=True)
+class Unsupported:
+    """Understood, but only a rule may act on it (the model alone never links or undoes)."""
+
+    kind: str
+
+
+@dataclass(frozen=True)
+class Unknown:
+    text: str
+
+
+Intent = Remember | Recall | Confirm | Open | Follow | Back | Link | Undo | Rename | Fix | Unsupported | Unknown

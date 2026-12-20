@@ -1,0 +1,64 @@
+"""The conversation with one device: what was just talked about, and the questions waiting for a yes or no."""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+
+from .core.card import EntityKind
+
+
+@dataclass(frozen=True)
+class NewName:
+    """Offer a page for a name the vault doesn't know."""
+
+    card: str
+    name: str
+    kind: EntityKind
+
+    def ask(self) -> str:
+        pronoun = "them" if self.kind == EntityKind.PERSON else "it"
+        return f"{self.name} is new. Create a page for {pronoun}?"
+
+
+@dataclass(frozen=True)
+class GuessName:
+    """Check a name that is close to one the vault knows ("Anabel" -> Annabel)."""
+
+    card: str
+    heard: str
+    guess: str
+    kind: EntityKind
+
+    def ask(self) -> str:
+        return f"Did you mean {self.guess}?"
+
+
+@dataclass(frozen=True)
+class AddLink:
+    """Link a card to another one (the card just talked about, or one named in "link this to…")."""
+
+    card: str
+    title: str  # the card being linked, for the question
+    target: str  # the title of the card it links to
+    reason: str | None
+    new: bool  # the card was just saved: "link it to…"
+
+    def ask(self) -> str:
+        why = f" as '{self.reason}'" if self.reason else ""
+        return f"Link it to {self.target}{why}?" if self.new else f"Link {self.title} to {self.target}{why}?"
+
+
+Question = NewName | GuessName | AddLink
+
+
+@dataclass
+class Session:
+    questions: deque[Question] = field(default_factory=deque)
+    focus: str | None = None  # the card most recently talked about: "that", "this", "follow…", "link this…"
+    before: list[str] = field(default_factory=list)  # earlier focuses, for "back"
+
+    def go(self, card: str) -> None:
+        if self.focus and self.focus != card:
+            self.before.append(self.focus)
+        self.focus = card

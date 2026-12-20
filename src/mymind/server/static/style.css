@@ -1,0 +1,38 @@
+:root { color-scheme: light dark; --accent: #3a6ea5; --quiet: #888; font-family: system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 52rem; padding: 0 1rem 3rem; line-height: 1.45; }
+header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid #8884; }
+h1 { font-size: 1.3rem; margin: .8rem 0; }
+nav button { border: none; background: none; padding: .4rem .6rem; cursor: pointer; font: inherit; }
+nav button.on { border-bottom: 2px solid var(--accent); }
+#who { margin-left: auto; color: var(--quiet); font-size: .9rem; }
+form { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+input, select, textarea, button { font: inherit; padding: .4rem .6rem; }
+form input[name="text"], form input[name="q"] { flex: 1 1 16rem; }
+#login form { flex-direction: column; max-width: 20rem; }
+#login label { display: flex; flex-direction: column; }
+#reply { font-size: 1.15rem; }
+.list { padding-left: 1.5rem; }
+.list li { margin: .35rem 0; }
+.list a { color: var(--accent); cursor: pointer; text-decoration: none; }
+.list a:hover { text-decoration: underline; }
+.quiet, .meta { color: var(--quiet); font-size: .9rem; }
+.meta { margin-left: .4rem; }
+.warn { background: #c9a22733; padding: .4rem .6rem; }
+#error { background: #c0392b33; padding: .5rem .8rem; }
+textarea { width: 100%; box-sizing: border-box; min-height: 22rem; font-family: ui-monospace, monospace; }
+.small { font-size: .8rem; padding: .1rem .4rem; margin-left: .4rem; }
+form.settings { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: .5rem 1rem; align-items: start; }
+form.settings label { padding-top: .45rem; }
+form.settings .help { grid-column: 2; margin: -.3rem 0 .3rem; }
+#restart-only { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
+#restart-only dt { color: var(--quiet); }
+.bar { display: flex; align-items: center; gap: .6rem; }
+.bar #edit { margin-left: auto; }
+.body { line-height: 1.55; }
+.body h2, .body h3, .body h4 { margin: 1.2rem 0 .4rem; }
+.body blockquote { margin: .5rem 0; padding-left: .8rem; border-left: 3px solid #8886; color: var(--quiet); }
+.body pre { background: #8881; padding: .6rem; overflow-x: auto; }
+.body code { font-family: ui-monospace, monospace; background: #8881; padding: 0 .2rem; }
+a.wikilink { color: var(--accent); cursor: pointer; text-decoration: none; border-bottom: 1px dotted var(--accent); }
+span.missing { color: var(--quiet); border-bottom: 1px dotted var(--quiet); cursor: help; }
+#note-entities a, #note-entities span { margin-right: .6rem; }
