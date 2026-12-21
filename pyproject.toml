@@ -34,6 +34,7 @@ client = [
     "keyring>=25",
     "zeroconf>=0.136",        # finds servers on the home network (mDNS)
     "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",  # Accessibility permission, for the shortcut
 ]
 # Speech-to-text backends (install the one that fits the server's hardware)
 stt-whispercpp = ["pywhispercpp>=1.2"]
@@ -103,7 +104,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["pystray.*", "pynput.*", "sounddevice.*", "Quartz.*", "soundfile.*", "dulwich.*",
+module = ["pystray.*", "pynput.*", "sounddevice.*", "Quartz.*", "HIServices.*", "soundfile.*", "dulwich.*",
           "pywhispercpp.*", "mlx_whisper.*", "faster_whisper.*", "piper.*", "keyring.*", "uvicorn.*"]
 ignore_missing_imports = true
 

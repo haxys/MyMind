@@ -85,6 +85,7 @@ class ClientApp:
         self.last_transcript = ""
         self.last_reply = ""
         self.mic_problem = ""  # advice if the last capture sounded silent or too quiet
+        self.shortcut_problem = ""  # why the shortcut can't work yet (macOS: no permission), and how to fix it
         self.last_timings: dict[str, Any] = {}
         self.listeners: list[Callable[[ClientApp], None]] = []
         self.player = speaker or audio_io.Player()
@@ -192,6 +193,11 @@ class ClientApp:
                 fn(self)
             except Exception:
                 log.exception("state listener failed")
+
+    def report_shortcut(self, problem: str) -> None:
+        """What stops the shortcut working ("" once it works), for the tray and `mymind-client shortcut`."""
+        self.shortcut_problem = problem
+        self._set(self.state)
 
     def _chirp(self, kind: str) -> None:
         self.player.play(chirp(kind), 24000)

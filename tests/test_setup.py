@@ -415,6 +415,14 @@ def test_a_tray_that_doesnt_start_points_to_its_log(state, vault):
     assert str(starts["client"].jobs["mymind-client"].log) in console.text
 
 
+def test_a_shortcut_the_system_doesnt_allow_yet_says_how_to_allow_it(state, vault):
+    problem = "The shortcut needs your permission: … switch on /opt/py/bin/python3.13."
+    starts = {"server": Remembers(), "boot": Remembers(), "client": Tray(shortcut_problem=problem)}
+    console = Console("", str(vault))
+    run(state, console, starts=starts)
+    assert "/opt/py/bin/python3.13" in console.text
+
+
 def test_running_it_again_to_share_with_other_devices_opens_the_server_to_the_network(state, vault):
     run(state, Console("", str(vault)))
     run(state, Console("2"))

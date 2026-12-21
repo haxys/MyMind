@@ -19,7 +19,9 @@ COMMANDS = {  # what other tools can ask the running client: `mymind-client <com
     "start": "start listening",
     "stop": "stop listening",
     "quit": "quit the running client",
+    "shortcut": "say whether the push-to-talk shortcut works, and if not, how to fix it",
 }
+SHORTCUT_WORKS = "The shortcut works."
 
 
 class ControlServer:
@@ -70,7 +72,8 @@ class ControlServer:
                 action = self._actions.get(cmd)
                 if action:
                     threading.Thread(target=action, daemon=True).start()
-                conn.sendall(f"{self.app.state.value}\n".encode())
+                reply = (self.app.shortcut_problem or SHORTCUT_WORKS) if cmd == "shortcut" else self.app.state.value
+                conn.sendall(f"{reply}\n".encode())
 
     def stop(self) -> None:
         self.sock.close()
@@ -81,7 +84,10 @@ def send_control(cfg: ClientConfig, cmd: str) -> str:
     port, secret = (cfg.dir / "control").read_text(encoding="utf-8").split()
     with socket.create_connection(("127.0.0.1", int(port)), timeout=2) as s:
         s.sendall(f"{secret} {cmd}\n".encode())
-        return s.recv(64).decode().strip()
+        reply = b""
+        while chunk := s.recv(1024):  # the client closes the connection after its one line
+            reply += chunk
+        return reply.decode().strip()
 
 
 def tray_running(cfg: ClientConfig) -> bool:
@@ -105,3 +111,11 @@ class RunningTray:
     def quit(self) -> None:
         with contextlib.suppress(OSError, ValueError):
             send_control(self.cfg, "quit")
+
+    def shortcut_problem(self) -> str:
+        """What stops its shortcut working, or "" (also when it isn't running)."""
+        try:
+            reply = send_control(self.cfg, "shortcut")
+        except (OSError, ValueError):
+            return ""
+        return "" if reply == SHORTCUT_WORKS else reply

@@ -97,6 +97,8 @@ A new user account (or a computer that has never had MyMind), to see what someon
 - [ ] One machine (a Mac or Linux desktop): take the defaults; the tray appears paired; the web page answers at
   `https://localhost:8443`; models are offered if Ollama is there, and setup says where to get it if not.
 - [ ] macOS: the microphone and Accessibility prompts name **MyMind**, or note what they name.
+- [ ] macOS, before allowing Accessibility: setup and the tray menu say which program to switch on; switch it on
+  and the shortcut works with no restart.
 - [ ] Linux: the tray icon appears (a desktop with a tray), and the mic works (PortAudio is there).
 - [ ] `mymind` and `mymind-client` work in a new terminal.
 
@@ -181,8 +183,8 @@ On each OS, after `mymind setup` with push-to-talk (or `mymind-client launcher i
 On each OS, after `mymind service install` (server machine) and `mymind-client service install`:
 
 1. Both are running without a terminal: the tray icon is there, and `mymind-client status` reaches the server.
-2. Log out and in (or restart): both start again by themselves. The shortcut still works (macOS: after granting
-   the `runs:` program Accessibility).
+2. Log out and in (or restart): both start again by themselves. The shortcut still works (macOS: once the program
+   the tray menu names is allowed under Accessibility).
 3. Kill the server process (`kill -9`, or Task Manager on Windows): on macOS and Linux it is back within about
    10 s. On Windows it isn't (expected).
 4. Quit the client from its menu: it stays quit until the next login.

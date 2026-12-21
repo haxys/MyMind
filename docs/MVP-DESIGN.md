@@ -455,7 +455,8 @@ min_similarity = 0.6           # a card found only by meaning must be at least t
 ```
 
 ```toml
-# client: ~/.config/mymind/client.toml (per device)
+# client: client.toml (per device): ~/Library/Application Support/mymind on macOS, %APPDATA%\mymind on
+# Windows, ~/.config/mymind on Linux
 server   = "https://server.local:8443"
 device   = "laptop"
 # token and pinned server certificate are stored in the OS keychain after pairing

@@ -65,7 +65,13 @@ def icon_image(state: State, size: int = 64) -> Image.Image:
 
 
 class Tray:
-    def __init__(self, app: ClientApp, on_quit: Callable[[], None], on_mode_change: Callable[[str], None]):
+    def __init__(
+        self,
+        app: ClientApp,
+        on_quit: Callable[[], None],
+        on_mode_change: Callable[[str], None],
+        open_settings: Callable[[], None] | None = None,  # where the OS lets the shortcut work (macOS)
+    ):
         import pystray
 
         self.app = app
@@ -85,6 +91,11 @@ class Tray:
                     None,
                     enabled=False,
                     visible=lambda _: bool(self.app.mic_problem),
+                ),
+                item(
+                    "⚠ The shortcut needs your permission: open Settings…",
+                    open_settings or (lambda: None),
+                    visible=lambda _: bool(self.app.shortcut_problem),
                 ),
                 item(
                     lambda _: f"⚠ {self._short(self.app.backup_warning)}",

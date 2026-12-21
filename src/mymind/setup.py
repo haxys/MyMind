@@ -364,6 +364,8 @@ class Setup:
         push_to_talk = self._push_to_talk()
         if push_to_talk.set_up():
             self.say("Push-to-talk starts when you log in, and is running now: look for the MyMind icon in the tray.")
+            if problem := push_to_talk.shortcut_problem():
+                self.say(problem)
         else:
             log = push_to_talk.job.log
             self.say(f"Push-to-talk starts when you log in, but it didn't start now: its log may say why, {log}.")
