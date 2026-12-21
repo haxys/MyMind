@@ -191,8 +191,9 @@ GERMAN = """
   words: [rückgängig, mach das rückgängig]
 - intent: open
   patterns: ['^(?:öffne|zeig mir)\\s+(?P<target>\\S.*?)[.!?]*$']
-- intent: agree
+- intent: yes_or_no
   words: [ja, genau]
+  set: {choice: "yes"}
   when: confirming
 """
 

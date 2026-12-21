@@ -54,8 +54,8 @@ def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per int
             return "remember"
         case Recall():
             return "recall"
-        case Confirm():
-            return "confirm"
+        case Confirm(yes=yes):
+            return "yes" if yes else "no"
         case Open() | Follow() | Back():
             return "open"
         case Link():

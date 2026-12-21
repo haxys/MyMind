@@ -82,6 +82,7 @@ KIND = Slot("kind", "what the page is about", said=False, choices=PAGE_KINDS)
 WRONG = Slot("wrong", "the word on the card that was wrong, as said")
 RIGHT = Slot("right", "what it should be, as said")
 REASON = Slot("reason", "why, if they said why", said=False)
+CHOICE = Slot("choice", "their answer", said=False, choices=("yes", "no"))
 
 
 def _needs(*names: str) -> Callable[[Callable[..., Intent]], Callable[[str, Slots], Intent | None]]:
@@ -163,9 +164,8 @@ REGISTRY: tuple[IntentSpec, ...] = (
                applies=lambda s: not s.interviewing),
     IntentSpec("skip", "they want a different question", _const(Skip()), applies=_in_interview),
     IntentSpec("stop_interview", "they want the questions to stop", _const(StopInterview()), applies=_in_interview),
-    IntentSpec("agree", "they agree to the question just asked", _const(Confirm(yes=True)),
-               applies=lambda s: s.confirming),
-    IntentSpec("decline", "they decline the question just asked", _const(Confirm(yes=False)),
+    IntentSpec("yes_or_no", "they answer the yes-or-no question just asked, in any words",
+               lambda _t, s: Confirm(yes=s["choice"] == "yes") if s.get("choice") else None, (CHOICE,),
                applies=lambda s: s.confirming),
     IntentSpec("other", "anything else", lambda text, _s: Unknown(text)),
 )  # fmt: skip

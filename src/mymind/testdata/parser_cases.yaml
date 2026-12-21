@@ -50,8 +50,15 @@
 - {said: "Get rid of the note about the boiler code.", intent: delete}
 
 # --- yes / no
-- {said: "Yes.", intent: confirm}
-- {said: "No thanks.", intent: confirm}
+- {confirming: true, said: "Yes.", intent: "yes"}
+- {confirming: true, said: "No thanks.", intent: "no"}
+# while a yes-or-no question waits, any way of answering it (design §8.2): the phrases catch some, the model the rest
+- {confirming: true, said: "Yes, thank you.", intent: "yes"}
+- {confirming: true, said: "Fo sho.", intent: "yes"}
+- {confirming: true, said: "Sounds good to me.", intent: "yes"}
+- {confirming: true, said: "Absolutely.", intent: "yes"}
+- {confirming: true, said: "I'd rather not.", intent: "no"}
+- {confirming: true, said: "Better leave it.", intent: "no"}
 
 # --- other
 - {said: "Hmm, hang on a second.", intent: other}
@@ -95,8 +102,8 @@
 - {language: de, said: "Leg eine Seite für den Gemüsegarten an.", intent: page}
 - {language: de, said: "Stell mir ein paar Fragen.", intent: interview}
 - {language: de, said: "Ähm, warte kurz.", intent: other}
-- {language: de, confirming: true, said: "Ja, gerne.", intent: confirm}
-- {language: de, confirming: true, said: "Nein, lieber nicht.", intent: confirm}
+- {language: de, confirming: true, said: "Ja, gerne.", intent: "yes"}
+- {language: de, confirming: true, said: "Nein, lieber nicht.", intent: "no"}
 - {language: de, asked: "Wie hast du Theo kennengelernt?", said: "In der Kletterhalle, er hat einen Freund von mir gesichert.", intent: answer}
 - {language: de, asked: "Wie hast du Theo kennengelernt?", said: "Wer hat mir Piranesi empfohlen?", intent: recall}
 
@@ -112,5 +119,5 @@
 - {language: es, said: "Borra esta nota.", intent: delete}
 - {language: es, said: "Hazme algunas preguntas.", intent: interview}
 - {language: es, said: "Eh, espera un segundo.", intent: other}
-- {language: es, confirming: true, said: "Sí, claro.", intent: confirm}
+- {language: es, confirming: true, said: "Sí, claro.", intent: "yes"}
 - {language: es, asked: "¿Cómo conociste a Theo?", said: "En el rocódromo, estaba asegurando a un amigo mío.", intent: answer}

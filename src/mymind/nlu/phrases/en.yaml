@@ -18,9 +18,11 @@
   patterns: ['^idea\s*[:,]\s*(?P<text>\S.*)$']
   set: {type: idea}
 
-- intent: agree
+- intent: yes_or_no
+  set: {choice: "yes"}
   words: ["yes", yeah, yep, yup, sure, correct, ok, okay, go ahead, do it, please do, yes please]
-- intent: decline
+- intent: yes_or_no
+  set: {choice: "no"}
   words: ["no", nope, nah, no thanks, cancel, never mind, nevermind, don't, do not]
 - intent: undo
   words: [undo, undo that]
@@ -60,10 +62,12 @@
   patterns: ['^(?:open|show me|show)\s+(?P<target>\S.*?)[.!?]*$']
 
 # While a yes or no waits, a reply that starts with one answers it ("Yes, please." "No, not now.")
-- intent: agree
+- intent: yes_or_no
+  set: {choice: "yes"}
   patterns: ['^(?:yes|yeah|yep|yup|sure)\b(?!'')']
   when: confirming
-- intent: decline
+- intent: yes_or_no
+  set: {choice: "no"}
   patterns: ['^(?:no|nope|nah)\b(?!'')']
   when: confirming
 

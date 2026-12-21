@@ -382,8 +382,8 @@ the type to idea) and its condition (for example, a leading "yes, …" counts on
 for `stt.language` is loaded; with the language left to auto-detect, the shipped files are. Regular expressions
 rather than a template language: only a few people will write these files, and the patterns already need
 alternation, optional words and case rules that a template language would have to reinvent. A broken file (an
-unknown intent or slot, a bad pattern) is refused when it's loaded. The yes and no intents are named `agree` and
-`decline`, because YAML reads a bare `yes` as true.
+unknown intent or slot, a bad pattern) is refused when it's loaded. Yes and no are one intent, `yes_or_no`, with
+a `choice` slot (§8.2).
 
 **Order:** the phrase file first (instant), then the model. So in English nothing gets slower for the phrasings that
 work today; anything the phrases miss, in any language, goes to the model, which now knows every intent. With no

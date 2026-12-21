@@ -6,6 +6,7 @@ from conftest import FakeLlm
 from mymind.nlu.intents import (
     AddPage,
     Back,
+    Confirm,
     Fix,
     Follow,
     Guessed,
@@ -96,12 +97,26 @@ def test_an_intent_not_on_offer_is_unknown():
     assert Parser(FakeLlm({"intent": "skip"})).parse(ODD) == Unknown(ODD)
 
 
-def test_yes_and_no_are_offered_only_while_a_question_waits():
+def test_yes_or_no_is_offered_only_while_a_question_waits():
     llm = FakeLlm({"intent": "recall"})
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob")
-    assert not {"agree", "decline"} & set(llm.offered)
+    assert "yes_or_no" not in llm.offered
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob", confirming=True)
-    assert {"agree", "decline"} <= set(llm.offered)
+    assert "yes_or_no" in llm.offered
+
+
+@pytest.mark.parametrize(
+    ("said", "choice", "intent"),
+    [("fo sho", "yes", Confirm(yes=True)), ("yes, thank you kindly", "yes", Confirm(yes=True)),
+     ("I'd rather you didn't", "no", Confirm(yes=False))],
+)  # fmt: skip
+def test_the_model_answers_a_waiting_question_with_one_choice(said, choice, intent):
+    llm = FakeLlm({"intent": "yes_or_no", "choice": choice})
+    assert Parser(llm).parse(said, confirming=True) == intent
+
+
+def test_a_yes_or_no_without_a_choice_is_not_understood():
+    assert Parser(FakeLlm({"intent": "yes_or_no"})).parse(ODD, confirming=True) == Unknown(ODD)
 
 
 def test_every_command_is_on_offer_outside_an_interview():
