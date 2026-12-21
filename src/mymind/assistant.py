@@ -60,6 +60,7 @@ log = logging.getLogger(__name__)
 
 QUESTION = "## Question"
 INTERVIEW_WAIT = timedelta(minutes=2)  # with no reply for this long, the interview ends quietly
+FRESH = timedelta(minutes=5)  # a change older than this is named, and asked about, before it is undone
 
 
 def answer_to(draft: CardDraft, asked: Ask, say: Replies) -> CardDraft:
@@ -175,7 +176,7 @@ class Assistant:
             case Link(target=target, reason=reason):
                 return self._link(target, reason, when, session)
             case Undo():
-                return self._undo(device, session)
+                return self._undo(device, session, when)
             case Rename(title=title):
                 return self._rename(title, device, session)
             case Fix(wrong=wrong, right=right):
@@ -308,7 +309,11 @@ class Assistant:
         session.questions.append(AddLink(focus.path, focus.title, other.title, reason, new=False))
         return Reply(session.questions[0].ask(session.say), focus.path, asks=True)
 
-    def _undo(self, device: str, session: Session) -> Reply:
+    def _undo(self, device: str, session: Session, when: datetime | None = None) -> Reply:
+        """Undo this device's latest change; if it isn't fresh (said `when`), name it and ask first (design §8.2)."""
+        change = self.memory.last_change(device) if when else None
+        if change and when and when - change.at > FRESH:
+            return self._guessed(Undo(), device, session)
         try:
             what = self.memory.undo(device)
         except UndoError as e:
@@ -327,10 +332,10 @@ class Assistant:
         """The model read a change into what was said: name it and ask first (design §8.1)."""
         match change:
             case Undo():
-                what = self.memory.last_change(device)
-                if what is None:
+                last = self.memory.last_change(device)
+                if last is None:
                     return self._undo(device, session)  # says why there's nothing to undo
-                card, question = session.focus, session.say("ask_undo", what=what)
+                card, question = session.focus, session.say("ask_undo", what=last.what)
             case Rename(title=title):
                 focus = self._focus(session)
                 card, question = focus.path, session.say("ask_rename", title=focus.title, new_title=as_title(title))
@@ -473,6 +478,8 @@ class Assistant:
                 said = session.say("linked", target=q.target)
             case AddLink():
                 said = session.say("not_linked")
+            case DoChange(change=Undo()) if yes:
+                return self._undo(device, session)
             case DoChange() if yes:
                 return self._act(q.change, "", device, when, session)
             case DoChange():

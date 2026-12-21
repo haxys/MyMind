@@ -10,7 +10,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ulid import ULID
@@ -29,6 +29,14 @@ log = logging.getLogger(__name__)
 
 UNDO_PREFIX = "undo "
 UNDO_LOOKBACK = 200  # commits searched for this device's latest change
+
+
+@dataclass(frozen=True)
+class Change:
+    """A change `undo` would take back: what it was, and when it was made."""
+
+    what: str
+    at: datetime
 
 
 class UndoError(Exception):
@@ -296,14 +304,16 @@ class MemoryService:
             self.history.commit(f"{UNDO_PREFIX}{target.sha[:8]}: {target.message}")
         return target.message.removesuffix(f" [{device}]")
 
-    def last_change(self, device: str) -> str | None:
-        """What `undo` would take back for `device`, or None if nothing."""
+    def last_change(self, device: str) -> Change | None:
+        """What `undo` would take back for `device`, and when it was made; None if nothing."""
         if not self.history:
             return None
         if self.committer:
             self.committer.flush()
         target = self._latest_change(self.history, device)
-        return target.message.removesuffix(f" [{device}]") if target else None
+        if target is None:
+            return None
+        return Change(target.message.removesuffix(f" [{device}]"), datetime.fromtimestamp(target.time, UTC))
 
     @staticmethod
     def _latest_change(history: History, device: str) -> Commit | None:
