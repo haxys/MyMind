@@ -85,7 +85,13 @@ def _capture(client, token):
 def test_voice_round_trip_keeps_no_recording(cfg, client):
     msgs = _capture(client, _token(cfg, client))
     assert msgs[0] == {"type": "transcript", "text": "remember that Sam recommended Piranesi"}
-    assert msgs[1] == {"type": "reply", "text": "Saved: Sam recommended Piranesi.", "asks": False, "matches": []}
+    assert msgs[1] == {
+        "type": "reply",
+        "text": "Saved: Sam recommended Piranesi.",
+        "asks": False,
+        "waits_s": None,
+        "matches": [],
+    }
     assert any(isinstance(m, tuple) and m[1] > 0 for m in msgs)  # reply audio arrived
     done = msgs[-1]
     assert done["timings"]["audio_s"] == 1.5

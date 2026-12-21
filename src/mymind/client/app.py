@@ -101,7 +101,8 @@ class ClientApp:
         self._heard_speech = False
         self._peak = 0.0
         self.paused = False
-        self._asks = False  # the last reply asked a yes-or-no question
+        self._asks = False  # the last reply asked a question: the next capture answers it
+        self._waits_s: float | None = None  # for how long (an interview's question); None: until the next capture
         self._poke = threading.Event()  # check the server now
         self._stopping = threading.Event()
         self._watcher: threading.Thread | None = None
@@ -329,7 +330,7 @@ class ClientApp:
 
     def _play_reply(self, session: CaptureSession, t_stop: float) -> None:
         first_audio = None
-        self._asks = False
+        self._asks, self._waits_s = False, None
         for ev in session.finish():
             match ev.type:
                 case "transcript":
@@ -337,6 +338,7 @@ class ClientApp:
                 case "reply":
                     self.last_reply = ev.text
                     self._asks = bool(ev.data.get("asks"))
+                    self._waits_s = ev.data.get("waits_s")
                     for line in match_lines(ev.data.get("matches") or []):
                         log.info("found %s", line.strip())
                 case "audio":
@@ -363,8 +365,17 @@ class ClientApp:
             self._set(self._after_reply())
 
     def _after_reply(self) -> State:
-        """Waiting for your yes or no (the next capture answers it), or ready."""
-        return State.CONFIRM if self._asks else State.IDLE
+        """Waiting for your answer (the next capture), or ready. An interview's question waits only so long."""
+        if not self._asks:
+            return State.IDLE
+        if self._waits_s is not None:
+            self._after(self._waits_s, self._stop_waiting)
+        return State.CONFIRM
+
+    def _stop_waiting(self) -> None:
+        with self._lock:
+            if self.state == State.CONFIRM:
+                self._set(State.IDLE)
 
     def _queue_capture(self, pcm: bytes) -> None:
         """Hold the clip so nothing is lost, until the server is back (see `watch`)."""

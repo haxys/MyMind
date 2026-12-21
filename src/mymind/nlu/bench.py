@@ -24,6 +24,9 @@ from .intents import (
     Recall,
     Remember,
     Rename,
+    Skip,
+    StartInterview,
+    StopInterview,
     Undo,
     Unknown,
     Unsupported,
@@ -56,6 +59,8 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "undo"
         case Rename() | Fix():
             return "correct"
+        case StartInterview() | Skip() | StopInterview():
+            return "interview"
         case Unsupported(kind=kind):
             return kind
         case Unknown():

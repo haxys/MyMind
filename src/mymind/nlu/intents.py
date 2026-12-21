@@ -81,6 +81,21 @@ class Fix:
 
 
 @dataclass(frozen=True)
+class StartInterview:
+    """ "Ask me something": start asking questions to fill gaps in the vault."""
+
+
+@dataclass(frozen=True)
+class Skip:
+    """ "Skip" or "next": another interview question. While a yes-or-no question waits, it means no."""
+
+
+@dataclass(frozen=True)
+class StopInterview:
+    """ "Stop", "that's enough", "not now": end the interview."""
+
+
+@dataclass(frozen=True)
 class Unsupported:
     """Understood, but only a rule may act on it (the model alone never links or undoes)."""
 
@@ -92,4 +107,20 @@ class Unknown:
     text: str
 
 
-Intent = Remember | Recall | Confirm | Open | Follow | Back | Link | Undo | Rename | Fix | Unsupported | Unknown
+Intent = (
+    Remember
+    | Recall
+    | Confirm
+    | Open
+    | Follow
+    | Back
+    | Link
+    | Undo
+    | Rename
+    | Fix
+    | StartInterview
+    | Skip
+    | StopInterview
+    | Unsupported
+    | Unknown
+)

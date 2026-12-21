@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .answering import Answers, Reply
 from .core.card import CardDraft, EntityKind
@@ -22,6 +22,7 @@ from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.service import MemoryService, UndoError
 from .dialogue import AddLink, GuessName, NewName, Question, Session
+from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
 from .nlu.intents import (
     Back,
@@ -34,6 +35,9 @@ from .nlu.intents import (
     Recall,
     Remember,
     Rename,
+    Skip,
+    StartInterview,
+    StopInterview,
     Undo,
     Unknown,
     Unsupported,
@@ -57,6 +61,10 @@ NO_LINK = "{title} has no link to {target}."
 NOTHING_BEFORE = "There's nothing to go back to."
 REMINDED = "reminded me"
 HOW_TO_SAVE = 'I\'m not sure what you meant. To save something, start with "remember".'
+NOTHING_TO_ASK = "I don't have anything to ask right now."
+NOTHING_TO_SKIP = "There's no question to skip."
+ALL_ASKED = "That's all I have to ask for now."
+INTERVIEW_WAIT = timedelta(minutes=2)  # with no reply for this long, the interview ends quietly
 
 
 class _NoFocusError(Exception):
@@ -64,9 +72,19 @@ class _NoFocusError(Exception):
 
 
 class Assistant:
-    def __init__(self, memory: MemoryService, parser: Parser, min_similarity: float = 0.6):
+    def __init__(
+        self,
+        memory: MemoryService,
+        parser: Parser,
+        min_similarity: float = 0.6,
+        *,
+        questions: QuestionSource | None = None,
+        interview_wait: timedelta = INTERVIEW_WAIT,
+    ):
         self.memory = memory
         self.parser = parser
+        self.questions = questions
+        self.interview_wait = interview_wait
         self.searcher = Searcher(memory, min_similarity)
         self.answers = Answers(self.searcher, parser.llm)
         self.navigator = Navigator(memory, self.searcher)
@@ -96,15 +114,21 @@ class Assistant:
         intent = self.parser.parse(text)
         with self._lock:
             session = self._sessions.setdefault(device, Session())
+            if session.interview and session.interview.gone_quiet(when, self.interview_wait):
+                log.info("interview on %s ended: no reply", device)
+                session.interview = None
+            if isinstance(intent, Skip) and session.questions:
+                intent = Confirm(yes=False)  # "skip" a name or link: no
             if not isinstance(intent, Confirm) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
             try:
-                return self._act(intent, text, device, when, session)
+                reply = self._act(intent, text, device, when, session)
             except _NoFocusError:
-                return Reply(OPEN_FIRST)
+                reply = Reply(OPEN_FIRST)
+            return self._interviewing(reply, when, session)
 
-    def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911 - one return per intent
+    def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
         match intent:
             case Remember():
                 return self._remember(intent, text, device, when, session)
@@ -126,6 +150,8 @@ class Assistant:
                 return self._rename(title, device, session)
             case Fix(wrong=wrong, right=right):
                 return self._fix(wrong, right, device, session)
+            case StartInterview() | Skip() | StopInterview():
+                return self._steer_interview(intent, session)
             case Unsupported(kind=kind):
                 return Reply(HOW_TO.get(kind, HOW_TO_SAVE))
             case Unknown():
@@ -261,6 +287,43 @@ class Assistant:
             return Reply(f"{focus.title} doesn't say {wrong}.", focus.path)
         session.questions.extend(NewName(focus.path, right, kind) for kind in dict.fromkeys(kinds) if kind in new)
         return self._with_next(f"Fixed: {right}, not {wrong}.", session, focus.path)
+
+    # ------------------------------------------------------------ interview
+    def _steer_interview(self, intent: StartInterview | Skip | StopInterview, session: Session) -> Reply:
+        match intent:
+            case StartInterview():
+                return self._start_interview(session)
+            case Skip():
+                return self._skip(session)
+            case StopInterview():
+                session.interview = None
+                return Reply("OK.")
+
+    def _start_interview(self, session: Session) -> Reply:
+        if session.interview is None and self.questions:
+            session.interview = Interview.start(self.questions)
+        if session.interview is None:
+            return Reply(NOTHING_TO_ASK)
+        return self._ask(session.interview.question)
+
+    def _skip(self, session: Session) -> Reply:
+        if session.interview is None:
+            return Reply(NOTHING_TO_SKIP)
+        if (ask := session.interview.skip()) is None:
+            session.interview = None
+            return Reply(ALL_ASKED)
+        return self._ask(ask, "OK.")
+
+    @staticmethod
+    def _ask(ask: Ask, said: str = "") -> Reply:
+        return Reply(f"{said} {ask.text}".strip())
+
+    def _interviewing(self, reply: Reply, when: datetime, session: Session) -> Reply:
+        """While an interview goes on, every reply leaves its question open, for as long as it waits."""
+        if session.interview is None:
+            return reply
+        session.interview.heard(when)
+        return replace(reply, asks=True, waits_s=self.interview_wait.total_seconds())
 
     # ------------------------------------------------------------ answers
     def _answer(self, yes: bool, device: str, session: Session) -> Reply:

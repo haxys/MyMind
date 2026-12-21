@@ -87,7 +87,13 @@ def text(req: TextRequest, device: DeviceDep, s: ServicesDep) -> dict[str, Any]:
     """A typed "transcript" goes through the same pipeline as speech."""
     reply = s.pipeline.respond(req.text.strip(), device)
     matches = [asdict(m) for m in reply.matches]
-    return {"transcript": req.text, "reply": reply.text, "asks": reply.asks, "matches": matches}
+    return {
+        "transcript": req.text,
+        "reply": reply.text,
+        "asks": reply.asks,
+        "waits_s": reply.waits_s,
+        "matches": matches,
+    }
 
 
 @router.websocket("/api/capture")

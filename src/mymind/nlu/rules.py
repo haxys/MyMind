@@ -5,7 +5,22 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from .intents import Back, Confirm, Fix, Follow, Intent, Link, Open, Recall, Remember, Rename, Undo
+from .intents import (
+    Back,
+    Confirm,
+    Fix,
+    Follow,
+    Intent,
+    Link,
+    Open,
+    Recall,
+    Remember,
+    Rename,
+    Skip,
+    StartInterview,
+    StopInterview,
+    Undo,
+)
 
 _REMEMBER = re.compile(
     r"^(?:please\s+)?(?:remember|make a note|note|jot down|write down)"
@@ -13,7 +28,7 @@ _REMEMBER = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _YES = {"yes", "yeah", "yep", "yup", "sure", "correct", "ok", "okay", "go ahead", "do it", "please do", "yes please"}
-_NO = {"no", "nope", "nah", "no thanks", "cancel", "never mind", "nevermind", "skip it", "skip", "don't", "do not"}
+_NO = {"no", "nope", "nah", "no thanks", "cancel", "never mind", "nevermind", "don't", "do not"}
 _QUESTION = re.compile(
     r"^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b", re.IGNORECASE
 )
@@ -34,10 +49,18 @@ _FIX = re.compile(
 )
 _UNDO = re.compile(r"^undo(?:\s+that)?$", re.IGNORECASE)
 _BACK = re.compile(r"^(?:go\s+)?back$", re.IGNORECASE)
+_INTERVIEW = re.compile(
+    r"^(?:(?:please|can you|could you|will you|would you)\s+)?"
+    r"(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?$",
+    re.IGNORECASE,
+)
+_SKIP = {"skip", "skip it", "skip that", "skip this one", "next", "next question", "next one", "pass"}
+_STOP = {"stop", "stop asking", "stop the interview", "that's enough", "that's enough for now", "enough",
+         "enough for now", "not now", "not right now"}  # fmt: skip
 
 
 def _bare(text: str) -> str:
-    return re.sub(r"[.!?,]+$", "", text.strip()).strip().lower()
+    return re.sub(r"[.!?,]+$", "", text.strip().replace("\u2019", "'")).strip().lower()
 
 
 # (test on (said, bare), intent), tried in order
@@ -46,6 +69,9 @@ _FIXED: list[tuple[Callable[[str, str], object], Intent]] = [
     (lambda _said, bare: bare in _NO, Confirm(yes=False)),
     (lambda _said, bare: _UNDO.match(bare), Undo()),
     (lambda _said, bare: _BACK.match(bare), Back()),
+    (lambda _said, bare: _INTERVIEW.match(bare), StartInterview()),
+    (lambda _said, bare: bare in _SKIP, Skip()),
+    (lambda _said, bare: bare in _STOP, StopInterview()),
 ]
 
 

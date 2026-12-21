@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from .core.card import EntityKind
+from .interview import Interview
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class Session:
     questions: deque[Question] = field(default_factory=deque)
     focus: str | None = None  # the card most recently talked about: "that", "this", "follow…", "link this…"
     before: list[str] = field(default_factory=list)  # earlier focuses, for "back"
+    interview: Interview | None = None  # "ask me something": the interview going on, if any
 
     def go(self, card: str) -> None:
         if self.focus and self.focus != card:

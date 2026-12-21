@@ -6,6 +6,7 @@ import logging
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 from .. import __version__
 from ..assistant import Assistant
@@ -13,6 +14,7 @@ from ..config import Config
 from ..core.backup import Backup, keep_backing_up, system_backup
 from ..core.service import MemoryService
 from ..discovery import Announcer
+from ..interview import QuestionSource
 from ..net import WILDCARDS, this_computer_only
 from ..nlu.embed import make_embedder
 from ..nlu.llm import LlmClient, LlmError, make_llm
@@ -38,6 +40,7 @@ class Parts:
     parser: Parser | None = None
     watch: bool = True  # reindex on outside edits
     announce_on: Sequence[str] | None = None  # the addresses to announce the server at (None: all of this computer's)
+    questions: QuestionSource | None = None  # what "ask me something" asks about
 
 
 def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
@@ -56,7 +59,13 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         _in_background("mymind-llm", _warm_up, parser.llm, health)
     if memory.embedder is not None:
         _in_background("mymind-embed", _embed_cards, memory, health)
-    assistant = Assistant(memory, parser, cfg.embedding.min_similarity)
+    assistant = Assistant(
+        memory,
+        parser,
+        cfg.embedding.min_similarity,
+        questions=parts.questions,
+        interview_wait=timedelta(seconds=cfg.interview.wait_s),
+    )
     pipeline = Pipeline(memory, stt, tts, assistant, keep_audio=cfg.audio.keep)
     backup = Backup(
         cfg.vault, cfg.state_dir, cfg.backup.dir, warn_after_days=cfg.backup.warn_after_days, system=system_backup()

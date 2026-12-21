@@ -118,6 +118,11 @@ class WatchConfig(_Section):
     quiet_s: float = 2.0
 
 
+@dataclass
+class InterviewConfig(_Section):
+    wait_s: float = 120.0  # "ask me something": with no reply for this long, the interview ends quietly
+
+
 def tls_files(state_dir: Path) -> tuple[Path, Path]:
     """Where a server keeps its certificate and private key."""
     tls = Path(state_dir) / "tls"
@@ -160,6 +165,9 @@ quiet_s = 2             # wait for this much quiet before reindexing an edited f
 [discovery]
 announce = true         # let clients find this server on the home network (never when host is 127.0.0.1)
 
+[interview]
+wait_s = 120            # "ask me something": with no reply for this long, the interview ends quietly
+
 [backup]
 dir = ""                # a folder on another drive or a NAS (it must exist); the vault is mirrored there daily
 warn_after_days = 7     # say so when the last backup (MyMind's or Time Machine's) is older than this
@@ -181,6 +189,7 @@ class Config:
     watch: WatchConfig = field(default_factory=WatchConfig)
     backup: BackupConfig = field(default_factory=BackupConfig)
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
+    interview: InterviewConfig = field(default_factory=InterviewConfig)
 
     @property
     def config_path(self) -> Path:
@@ -205,6 +214,7 @@ class Config:
             "watch": WatchConfig,
             "backup": BackupConfig,
             "discovery": DiscoveryConfig,
+            "interview": InterviewConfig,
         }
         unknown = set(data) - {"vault", "host", "port", *sections}
         if unknown:

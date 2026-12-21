@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config import Config
 from ..core.service import MemoryService
+from ..interview import QuestionSource
 from ..nlu.parser import Parser
 from ..speech.stt import STT
 from ..speech.tts import TTS
@@ -31,9 +32,10 @@ def create_app(  # noqa: PLR0913 - keyword-only: one per part a test or tool can
     parser: Parser | None = None,
     watch: bool = True,
     announce_on: Sequence[str] | None = None,
+    questions: QuestionSource | None = None,
 ) -> FastAPI:
     """`announce_on`: the addresses to announce the server at (None: all of this computer's)."""
-    parts = Parts(memory, stt, tts, parser, watch, announce_on)
+    parts = Parts(memory, stt, tts, parser, watch, announce_on, questions)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

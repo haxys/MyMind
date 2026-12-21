@@ -1,0 +1,83 @@
+"""The "ask me a question" interview (design §14, item 9): which question is open, and what comes after it.
+
+An interview only starts when you ask for one. After each answer it asks up to two follow-ups on the same subject,
+then moves to another; "skip" moves on at once and rests the subject. Where the questions come from is a
+`QuestionSource` (gaps in the vault, in production), so this module holds only the flow. Plain values, no I/O.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Protocol
+
+FOLLOW_UPS = 2  # questions after the first on one subject
+
+
+@dataclass(frozen=True)
+class Ask:
+    """A question about one subject (a card, or a person's or place's page)."""
+
+    subject: str
+    text: str
+
+
+class QuestionSource(Protocol):
+    def new_subject(self, avoid: Collection[str] = ()) -> Ask | None:
+        """A question about a subject not asked about lately, and not in `avoid`; None if there is nothing to ask."""
+        ...
+
+    def follow_up(self, asked: Ask, answer: str) -> Ask | None:
+        """Another question on the same subject, given the answer just heard; None if there isn't one."""
+        ...
+
+    def rest(self, subject: str) -> None:
+        """Don't ask about this subject for a while (it was skipped)."""
+        ...
+
+
+class Interview:
+    def __init__(self, source: QuestionSource, first: Ask):
+        self.source = source
+        self.question = first
+        self._follow_ups = 0
+        self._covered = [first.subject]  # subjects asked about in this interview
+        self.heard_at: datetime | None = None  # the last time anything was said during it
+
+    @classmethod
+    def start(cls, source: QuestionSource) -> Interview | None:
+        """An interview with its first question, or None if there is nothing to ask."""
+        first = source.new_subject()
+        return cls(source, first) if first else None
+
+    def answered(self, answer: str) -> Ask | None:
+        """The next question: a follow-up, or one on a new subject; None when there is nothing left to ask."""
+        if self._follow_ups < FOLLOW_UPS and (more := self.source.follow_up(self.question, answer)):
+            self._follow_ups += 1
+            return self._ask(more)
+        return self._new_subject()
+
+    def skip(self) -> Ask | None:
+        """Another subject, resting this one; None when there is nothing left to ask."""
+        self.source.rest(self.question.subject)
+        return self._new_subject()
+
+    def heard(self, at: datetime) -> None:
+        self.heard_at = max(self.heard_at, at) if self.heard_at else at
+
+    def gone_quiet(self, at: datetime, wait: timedelta) -> bool:
+        """Nothing has been said for longer than `wait`: the interview ended quietly."""
+        return self.heard_at is not None and at - self.heard_at > wait
+
+    def _new_subject(self) -> Ask | None:
+        ask = self.source.new_subject(avoid=self._covered)
+        if ask:
+            self._covered.append(ask.subject)
+            self._follow_ups = 0
+            return self._ask(ask)
+        return None
+
+    def _ask(self, ask: Ask) -> Ask:
+        self.question = ask
+        return ask
