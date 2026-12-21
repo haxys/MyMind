@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from .core.index import NoteRow
+from .core.markdown import unlink
 from .nlu.answer import Note
 from .nlu.when import find_when, is_relative
 from .saying import ENGLISH, Replies, replies_for
@@ -60,12 +61,12 @@ def as_note(note: NoteRow, today: date, again: Sequence[NoteRow] = ()) -> Note:
     when = f"{label}: {spoken(date.fromisoformat(day), today)}" if day else f"{label}: unknown"
     if days := [spoken(date.fromisoformat(n.day), today) for n in again if n.day]:
         when += f"; the same again: {', '.join(days)}"
-    text = "\n".join(dict.fromkeys(t for t in (note.summary.strip(), note.raw.strip()) if t))
-    return Note(when, note.title, text)
+    text = "\n".join(dict.fromkeys(unlink(t) for t in (note.summary.strip(), note.raw.strip()) if t))
+    return Note(when, unlink(note.title), text)  # with no [[brackets]] to copy into an answer that is spoken
 
 
 def _in_your_words(note: NoteRow, say: Replies) -> str:
-    text = note.summary.strip() or note.title
+    text = unlink(note.summary.strip() or note.title)  # read out: speech has no [[brackets]]
     if (phrase := find_when(text)) and is_relative(phrase):  # "yesterday" is stale: said afresh by the caller
         text = re.sub(rf"\s*(?<!\w){re.escape(phrase)}(?!\w),?\s*", " ", text, count=1).strip()
         text = re.sub(r"\s+([.,!?;:])", r"\1", text)

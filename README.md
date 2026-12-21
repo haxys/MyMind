@@ -106,6 +106,8 @@ the computer).
   `--extra tts-piper` and `[tts] backend = "piper"`.
 - To use a different language model, set `[llm] model`. `mymind bench-parser` compares models on your machine
   (see [Testing](docs/testing.md#choosing-a-language-model)).
+- `[llm] answer_temperature` (default 0.5) sets how freely answers to your questions are worded; 0 gives the same
+  words every time. Understanding what you say always uses 0.
 - **Other languages:** `[stt] language` is the server's language, and each paired device can have its own (the web
   UI's **Devices** tab). Another language needs a Whisper model without `.en` (`small`, `medium`), a voice for it
   (`[tts] voices = { de = "Anna" }`: a macOS voice name or a Piper `.onnx` path), and for searching by meaning, a

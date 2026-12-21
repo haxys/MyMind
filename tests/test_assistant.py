@@ -398,3 +398,28 @@ def test_the_model_is_told_who_you_are_when_it_answers(memory):
     memory.set_me("Alice")
     _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
     assert "The person asking is Alice" in llm.asked[-1]
+
+
+def test_a_note_read_out_says_the_linked_names_without_brackets(memory):
+    a = assistant(memory, title="Film night", type="fact", people=["Alice", "Bob"])
+    say(a, "Remember that I watched Dune with [[Alice]] and [[Bob Smith|Bob]].")
+    assert say(a, "Who did I watch Dune with?") == "You watched Dune with Alice and Bob."
+
+
+def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
+    reply, _ = ask_with(
+        memory,
+        f"What movie did I see with {NEIGHBOR}?",
+        {"found": True, "answer": f"You saw Dune with [[{NEIGHBOR}]].", "sources": [1]},
+    )
+    assert reply.text == f"You saw Dune with {NEIGHBOR}."
+
+
+def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
+    a = assistant(memory, title="Bought a kite")
+    say(a, "I bought a kite.")
+    assert set(a.llm.temperatures) == {0.0}  # understanding what was said: the same every time
+    llm = FakeLlm(reply={"found": True, "answer": "You bought a kite.", "sources": [1]})
+    reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
+    assert reply.text == "You bought a kite."
+    assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom

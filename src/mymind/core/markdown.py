@@ -17,11 +17,18 @@ from .card import Card, Link, LinkKind
 WIKILINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]")
 # "- [[Target]]: reason", "- [[Target]] — reason", "* [[Target]]"
 LINK_LINE_RE = re.compile(r"^\s*[-*+]\s*\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]\s*(?:[:—–-]\s*(.*))?$")
+# a wikilink's page, and the text shown for it if given: "[[Page#Heading|shown]]"
+SHOWN_LINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|([^\]]*))?\]\]")
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
 LINKS_HEADING = "links"
 RAW_HEADING = "raw capture"
+
+
+def unlink(text: str) -> str:
+    """Wikilinks as plain words, for saying aloud: "[[Page|shown]]" -> "shown", "[[Page#Heading]]" -> "Page"."""
+    return SHOWN_LINK_RE.sub(lambda m: (m.group(2) or m.group(1)).strip(), text)
 
 
 def content_hash(text: str) -> str:

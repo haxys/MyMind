@@ -57,12 +57,14 @@ class Reply:
 
 
 class Answers:
-    def __init__(self, searcher: Searcher, llm: LlmClient | None):
+    def __init__(self, searcher: Searcher, llm: LlmClient | None, temperature: float = 0.0):
+        """`temperature`: how freely the model words an answer."""
         self.searcher = searcher
-        self.answerer = Answerer(llm)
+        self.temperature = temperature
+        self.answerer = Answerer(llm, temperature)
 
     def use_llm(self, llm: LlmClient | None) -> None:
-        self.answerer = Answerer(llm)
+        self.answerer = Answerer(llm, self.temperature)
 
     def answer(
         self,

@@ -76,15 +76,16 @@ class Assistant:
         questions: QuestionSource | None = None,
         interview_wait: timedelta = INTERVIEW_WAIT,
         replies: Callable[[str], Replies] = replies_for,
+        answer_temperature: float = 0.0,
     ):
-        """`replies`: what is said in a language ("en")."""
+        """`replies`: what is said in a language ("en"); `answer_temperature`: how freely the model words answers."""
         self.memory = memory
         self.replies = replies
         self.parser = parser
         self.questions = questions
         self.interview_wait = interview_wait
         self.searcher = Searcher(memory, min_similarity)
-        self.answers = Answers(self.searcher, parser.llm)
+        self.answers = Answers(self.searcher, parser.llm, answer_temperature)
         self.navigator = Navigator(memory, self.searcher)
         self.names = NameResolver(memory.index)
         self._sessions: dict[str, Session] = {}

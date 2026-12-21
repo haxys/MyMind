@@ -20,7 +20,9 @@ class LlmError(Exception):
 class LlmClient(Protocol):
     name: str
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]: ...
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
+        """`temperature`: 0 answers the same way every time; higher words it more freely."""
+        ...
 
 
 class OpenAICompatClient:
@@ -31,11 +33,11 @@ class OpenAICompatClient:
         self.timeout_s = timeout_s
         self.max_tokens = max_tokens
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "temperature": 0,
+            "temperature": temperature,
             "max_tokens": self.max_tokens,
             "reasoning_effort": "none",  # a thinking model would spend max_tokens thinking and answer nothing
             "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},

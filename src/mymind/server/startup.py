@@ -69,6 +69,7 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         questions=parts.questions or VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
         replies=lambda language: replies_for(language, cfg.state_dir / REPLIES),
+        answer_temperature=cfg.llm.answer_temperature,
     )
     devices = Devices(cfg.state_dir)
     pipeline = Pipeline(

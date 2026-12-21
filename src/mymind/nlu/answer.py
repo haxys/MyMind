@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..core.markdown import unlink
 from .llm import LlmClient, LlmError
 
 log = logging.getLogger(__name__)
@@ -75,8 +76,10 @@ class Unusable:
 
 
 class Answerer:
-    def __init__(self, llm: LlmClient | None):
+    def __init__(self, llm: LlmClient | None, temperature: float = 0.0):
+        """`temperature`: how freely the answer is worded."""
         self.llm = llm
+        self.temperature = temperature
 
     def answer(self, question: str, notes: list[Note], you: str | None = None) -> Answer | Unusable | None:
         """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply.
@@ -84,7 +87,9 @@ class Answerer:
         if self.llm is None or not notes:
             return None
         try:
-            data = self.llm.complete_json(ANSWER_PROMPT, _prompt(question, notes, you), answer_schema(len(notes)))
+            data = self.llm.complete_json(
+                ANSWER_PROMPT, _prompt(question, notes, you), answer_schema(len(notes)), self.temperature
+            )
         except LlmError as e:
             log.warning("answering without the model: %s", e)
             return None
@@ -95,7 +100,7 @@ class Answerer:
         if found and len(text) >= ANSWER_CHARS:  # cut off at the limit: it was running on
             log.warning("the model's answer ran on: %r", text)
             return Unusable(f"ran on: {text[:80]!r}…")
-        text = _uncited(text)
+        text = unlink(_uncited(text))  # spoken: a [[link]] copied from a note is just its words
         if found and _CITE.search(text):
             log.warning("the model's answer cites a note number: %r", text)
             return Unusable(f"cites a note number: {text!r}")
