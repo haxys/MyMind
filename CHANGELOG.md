@@ -4,6 +4,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Changed
 - **The model writes interview questions:** "Ask me something" now asks about the notes with the least written and
   the fewest links, the most mentioned first, with a question the model writes from the note; follow-ups build on
