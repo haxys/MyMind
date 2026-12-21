@@ -297,9 +297,11 @@ With the language model running, a multilingual Whisper model (`[stt] model = "s
 With a client paired and the language model running, on a vault with a few people and places (the seeded test
 vault works), say each and check the spoken reply and the notes in the web UI:
 
-1. "Ask me something." A question about a gap, such as "How did you meet Theo?"; the tray icon is blue with a "?".
-2. Answer it in a sentence. "Saved as your answer about meeting Theo.", then a follow-up on Theo. The new card has
-   your words, a `## Question` section, and Theo under people; Theo's page lists it.
+1. "Ask me something." A question the model wrote about a sparse note, such as "How did you and Theo first get to
+   know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
+2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. The new
+   card has your words, a `## Question` section, and is linked to the note (a person under people); Theo's page
+   lists it. Check that no question assumes a detail your notes don't have.
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.
@@ -311,3 +313,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
 8. "That's enough." "OK.", and the icon goes back to idle.
 9. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
    what you say next is handled as usual.
+
+Before the spoken run, `uv run mymind bench-questions -n 10` prints the questions the model would open with for the
+ten sparsest notes, and how long each took (add `--language de` to check another language). Each should be one short
+question about that note that uses only names and details the notes contain; "(none usable)" means the plain
+fallback question would be asked.

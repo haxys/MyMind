@@ -406,6 +406,32 @@ def cmd_translate_replies(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench_questions(args: argparse.Namespace) -> int:
+    from .nlu.llm import LlmError, OpenAICompatClient
+    from .questions import bench
+
+    cfg = _cfg(args)
+    model = args.model or cfg.llm.model
+    client = OpenAICompatClient(args.base_url or cfg.llm.base_url, model, timeout_s=60)
+    try:  # load the model first, so loading time isn't counted
+        client.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
+    except LlmError as e:
+        print(f"{model}: no answer: {e}")
+        return 1
+    eng = _mymind(cfg, history=False)
+    try:
+        eng.scan()
+        written = bench(eng.index, client, args.n, cfg.llm.answer_temperature, args.language)
+    finally:
+        eng.close()
+    for w in written:
+        print(f"{w.title}\n  {w.question or '(none usable: the plain question is asked)'}  [{w.seconds:.1f}s]")
+    usable = sum(w.question is not None for w in written)
+    seconds = sum(w.seconds for w in written) / len(written) if written else 0.0
+    print(f"{model}: {usable} of {len(written)} questions usable, {seconds:.1f}s each")
+    return 0
+
+
 def cmd_bench_parser(args: argparse.Namespace) -> int:
     from .nlu.bench import HEADER, load_cases, run_bench
     from .nlu.llm import LlmError, OpenAICompatClient
@@ -558,6 +584,13 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--rules-only", "--phrases-only", action="store_true", help="only the no-model baseline")
     p.add_argument("-v", "--verbose", action="store_true", help="list each mistake")
     p.set_defaults(fn=cmd_bench_parser)
+
+    p = sub.add_parser("bench-questions", help="show the interview questions the model would ask first, and how fast")
+    p.add_argument("--model", help="model name (default: the configured model)")
+    p.add_argument("--base-url", help="OpenAI-compatible server (default: from config)")
+    p.add_argument("-n", type=int, default=10, help="how many subjects (default 10)")
+    p.add_argument("--language", default="en", help="the language to ask in (default en)")
+    p.set_defaults(fn=cmd_bench_questions)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -14,7 +14,7 @@ from mymind.core.service import MemoryService
 from mymind.interview import Interview
 from mymind.nlu.llm import LlmError
 from mymind.nlu.parser import Parser
-from mymind.questions import REST, ModelQuestions, VaultQuestions
+from mymind.questions import REST, ModelQuestions, VaultQuestions, bench
 
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 LONG = " ".join(["The day was long and full of small things worth keeping."] * 8)
@@ -223,3 +223,11 @@ def test_an_answer_is_filed_as_a_card_linked_to_the_subject(memory, tmp_path):
     filed = parse_card(memory.vault.read(reply.card))
     assert "Saw a heron" in [link.target for link in filed.links]
     assert "Where did you see the heron?" in filed.extra
+
+
+def test_the_question_bench_shows_what_the_model_would_ask_first(memory):
+    page(memory, EntityKind.PLACE, "Florida Keys", "Went in 2019.")
+    card(memory, "Sunburn", places=["Florida Keys"])
+    card(memory, "Trip journal", summary=LONG)
+    written = bench(memory.index, Writer("What did you do there?", "Tell me."), n=2, temperature=0.5)
+    assert [(w.title, w.question) for w in written] == [("Florida Keys", "What did you do there?"), ("Sunburn", None)]

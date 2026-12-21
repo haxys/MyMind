@@ -860,8 +860,10 @@ the hardware checks in [testing](testing.md), are for the server.
    commands, and signing them, can follow later; they need the owner's developer accounts.
 9. **"Ask me a question":** an interview for getting your life into MyMind. It only starts when you ask ("ask me
    something", "interview me"): MyMind never speaks up on its own, so it can't ask when you're not ready or not there.
-   - **What it asks about:** gaps in what you've remembered: a person you mention often but not how you met, a place
-     with no story, a card with no date. Questions asked are kept, so none is repeated.
+   - **What it asks about:** the sparse parts of the vault: notes with little written and few links, those mentioned
+     most first (a trip page five cards point to, holding two sentences, comes before a long journal entry). The
+     model writes each question from the note and what links to it, so questions fit the note instead of repeating a
+     fixed list; follow-ups build on what you just said. Without a model, fixed questions about simple gaps.
    - **It keeps going by itself.** After each answer it asks a follow-up on the same subject (at most two), then
      moves to another sparse part of the vault; you never have to say "ask me another".
    - **Answers add, never rewrite.** An answer becomes a card in your own words with the question attached, linked
@@ -875,7 +877,15 @@ the hardware checks in [testing](testing.md), are for the server.
    - **Your control:** "skip" (or "next") moves to another question, and that subject isn't asked about again for a
      while. "Stop", "that's enough" or "not now" ends the interview at any point. With no reply for a couple of
      minutes it ends quietly, and the tray shows it's no longer waiting.
-   - **As built:** the gaps are people named on two or more cards whose notes don't say how you met (family, by
+   - **As built, with a model (0.4):** every note is scored (1 + notes linking to it) / ((1 + words / 25) × (1 +
+     links out)), a person or place listed on a card counting as a link. The best not resting is asked about; the
+     model sees its title, type, text and linked titles, plus this subject's questions and answers so far, and writes
+     one question at `[llm] answer_temperature` in the listener's language, or "" when there's nothing more to ask
+     (the subject then ends). A question that isn't one spoken question (no "?", two sentences, over 25 words, a note
+     number) or a model that doesn't reply gives "What would you like to remember about …?" instead. Asked subjects
+     rest 30 days, like skipped ones; answers filed against them make them less sparse anyway. `mymind
+     bench-questions` shows the first questions the model would ask, and how fast.
+   - **As built, without a model:** the gaps are people named on two or more cards whose notes don't say how you met (family, by
      name or a page starting "Cousin…", is asked for a memory instead), places with fewer than two cards, and events
      that don't say when they happened; the three kinds take turns. Each subject has a first question and two fixed
      follow-ups. A question counts as asked once answered, so one left by "stop" or silence comes back later;

@@ -238,10 +238,12 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **Undo:** "Undo" (or "that's wrong") takes back your device's latest change (a card, a link, a name fix, a new
   page), one step at a time. If that change is more than five minutes old, it first says what it would undo and
   waits for a yes. It won't overwrite an edit made since; the web UI's history can still restore any version.
-- **Be interviewed:** "Ask me something" (or "interview me") starts questions about what your notes are missing:
-  how you met someone you mention often, the story behind a place, when something happened. Each answer is saved
-  as a new card in your own words, with the question, linked to what it's about, and the next question follows (two
-  more on the same subject, then another). Something else said in between is handled as usual, and the question
+- **Be interviewed:** "Ask me something" (or "interview me") starts questions about the sparse parts of your notes:
+  the ones with little written and few links, those you mention most first. The language model writes each question
+  from the note, and follow-ups from what you answer (without a model, fixed questions ask how you met someone, the
+  story behind a place, or when something happened). Each answer is saved as a new card in your own words, with the
+  question, linked to what it's about, and the next question follows (up to two more on the same subject, then
+  another). A subject you've been asked about rests for a month. Something else said in between is handled as usual, and the question
   stays open. "Skip" or "next" moves on and leaves that subject alone for a month; "stop", "that's enough" or "not
   now" ends it, as does two minutes without a reply. "Undo" (or "that wasn't an answer") takes back the last answer
   and asks its question again. MyMind never starts an interview by itself.

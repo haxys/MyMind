@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -190,6 +191,38 @@ def sparseness(c: Connected) -> float:
     return (1 + c.mentioned_in) / ((1 + words / WORDS_STEP) * (1 + c.links_out))
 
 
+def ranked(index: Index) -> list[Connected]:
+    """Every note, the most worth asking about first."""
+    return sorted(index.connected(), key=lambda c: (-sparseness(c), c.note.title))
+
+
+def topic_of(c: Connected) -> Topic:
+    """A note as the model is shown it, to ask about."""
+    note = c.note
+    text = "\n".join(dict.fromkeys(unlink(t) for t in (note.summary.strip(), note.raw.strip()) if t))
+    return Topic(note.title, note.type, text, c.related)
+
+
+@dataclass(frozen=True)
+class Written:
+    """A question the model wrote (None: it wrote none that could be asked), for `mymind bench-questions`."""
+
+    title: str
+    question: str | None
+    seconds: float
+
+
+def bench(index: Index, llm: LlmClient, n: int, temperature: float, language: str = ENGLISH) -> list[Written]:
+    """The opening questions the model writes for the `n` notes most worth asking about, timed."""
+    writer = QuestionWriter(llm, temperature)
+    written = []
+    for c in ranked(index)[:n]:
+        t0 = time.perf_counter()
+        question = writer.write(topic_of(c), language=language)
+        written.append(Written(c.note.title, question, time.perf_counter() - t0))
+    return written
+
+
 def _kind(note_type: str) -> str:
     """How an answer is filed: on a person's or a place's cards, else as a link to the note."""
     return note_type if note_type in (EntityKind.PERSON.value, EntityKind.PLACE.value) else "card"
@@ -222,14 +255,11 @@ class ModelQuestions:
         if llm is None:
             return self.gaps.new_subject(avoid, language)
         now = self.now()
-        ranked = sorted(self.index.connected(), key=lambda c: (-sparseness(c), c.note.title))
-        for c in ranked:
+        for c in ranked(self.index):
             subject = f"{self.PREFIX}{c.note.id}"
             if subject in avoid or self.gaps.asked.rests(subject, now):
                 continue
-            note = c.note
-            text = "\n".join(dict.fromkeys(unlink(t) for t in (note.summary.strip(), note.raw.strip()) if t))
-            self._topics[subject] = topic = Topic(note.title, note.type, text, c.related)
+            self._topics[subject] = topic = topic_of(c)
             self._said[subject] = []
             written = QuestionWriter(llm, self.temperature).write(topic, language=language)
             return self._ask(subject, written)
