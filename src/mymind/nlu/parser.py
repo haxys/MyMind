@@ -7,6 +7,7 @@ Without a model (not installed, not running, or failing) phrases still work: tha
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -120,15 +121,18 @@ def _maybe_answer(intent: Intent, text: str) -> bool:
 
 
 class Parser:
-    def __init__(self, llm: LlmClient | None, phrases: PhraseBook | None = None):
+    def __init__(self, llm: LlmClient | None, phrasebook: Callable[[str], PhraseBook] = phrases_for):
+        """`phrasebook`: a language's phrases ("en")."""
         self.llm = llm
-        self.phrases = phrases if phrases is not None else phrases_for("en")
+        self.phrasebook = phrasebook
 
-    def parse(self, text: str, answering: str | None = None, *, confirming: bool = False) -> Intent:
+    def parse(
+        self, text: str, answering: str | None = None, *, confirming: bool = False, language: str = "en"
+    ) -> Intent:
         """`answering`: the interview question waiting for an answer, if any. What no phrase recognises is then
         the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting."""
         situation = Situation(confirming=confirming, interviewing=answering is not None)
-        intent = self.phrases.match(text, situation)
+        intent = self.phrasebook(language).match(text, situation)
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering) or intent
         if intent is None:

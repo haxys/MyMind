@@ -100,6 +100,25 @@ class Devices:
                 for k, v in self._load(self.devices_path).items()
             }
 
+    def language(self, device: str) -> str | None:
+        """The language `device` was given, or None for the server's."""
+        with self._lock:
+            language = self._load(self.devices_path).get(device, {}).get("language")
+        return str(language) if language else None
+
+    def set_language(self, device: str, language: str | None) -> bool:
+        """Give `device` its own language (None: the server's). False if there is no such device."""
+        with self._lock:
+            devices = self._load(self.devices_path)
+            if device not in devices:
+                return False
+            if language:
+                devices[device]["language"] = language
+            else:
+                devices[device].pop("language", None)
+            self._save(self.devices_path, devices)
+            return True
+
     def revoke(self, device: str) -> bool:
         with self._lock:
             devices = self._load(self.devices_path)

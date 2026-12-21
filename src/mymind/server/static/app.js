@@ -366,6 +366,16 @@ async function listDevices() {
     const li = el("li", d.name);
     const seen = d.last_seen ? `last seen ${new Date(d.last_seen * 1000).toLocaleString()}` : "never used";
     li.append(el("span", d.this ? "this browser" : seen, "meta"));
+    const lang = el("input", undefined, "language");
+    lang.value = d.language || "";
+    lang.placeholder = `${r.language} (server)`;
+    lang.size = 10;
+    lang.title = "The language this device speaks and hears: en, de, fr… Blank: the server's.";
+    lang.addEventListener("change", run(async () => {
+      await api("PUT", `/api/devices/${encodeURIComponent(d.name)}/language`, { language: lang.value.trim() });
+      await listDevices();
+    }));
+    li.append(lang);
     if (!d.this) {
       const b = el("button", "Unpair", "small");
       b.addEventListener("click", run(async () => {

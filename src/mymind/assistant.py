@@ -149,10 +149,11 @@ class Assistant:
         """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise)."""
         return self.answers.answer(question, spoken_at, when)
 
-    def handle(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
+    def handle(self, text: str, device: str, spoken_at: datetime | None = None, *, language: str = "en") -> Reply:
+        """What `device` said, in `language`, and the reply."""
         when = spoken_at or datetime.now().astimezone()
         answering, confirming = self._waiting_for_answer(device, when)
-        intent = self.parser.parse(text, answering=answering, confirming=confirming)
+        intent = self.parser.parse(text, answering=answering, confirming=confirming, language=language)
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             if isinstance(intent, Skip) and session.questions:

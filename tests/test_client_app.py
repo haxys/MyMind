@@ -294,7 +294,7 @@ class ScriptedSTT:
     def load(self):
         pass
 
-    def transcribe(self, audio, hints=None):
+    def transcribe(self, audio, hints=None, language=None):
         return self.lines.pop(0)
 
 

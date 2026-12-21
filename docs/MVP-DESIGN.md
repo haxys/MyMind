@@ -406,11 +406,12 @@ would change ("Undo remember: Watched Arrival?", "Take back The spare key is und
 without a yes; saying anything else drops it. A link is always offered as a question anyway. A phrase match acts at
 once, as before.
 
-**Which language.** One setting, `language` (it replaces `stt.language`), set on the server and changeable per
-paired device, so two people in one home can each use their own. It picks the speech recognition language, the
-phrase file, the reply file and the voice. "Auto" is offered too: Whisper detects the language of each utterance
-and MyMind answers in it. It isn't the default, because detection is unreliable on one- or two-word commands
-("ja", "back"), which are most of what's said.
+**Which language.** `stt.language` is the server's language, and each paired device can be given its own (the
+Devices tab, or `PUT /api/devices/{name}/language`), so two people in one home can each use theirs. It picks the
+speech recognition language, the phrase file, the reply file and the voice. Whisper's `.en` models only hear
+English, so another language needs a multilingual model (`small`, `medium`); settings refuse the mismatch. "Auto"
+(Whisper detects the language of each utterance and MyMind answers in it) can follow; it won't be the default,
+because detection is unreliable on one- or two-word commands ("ja", "back"), which are most of what's said.
 
 **Replies in your language.** Every spoken reply moves out of code into a per-language reply file
 (`replies/en.yaml`), one entry per message with named placeholders ("I couldn't find {target}."), plural forms
@@ -455,8 +456,8 @@ you speak), the code, logs and the web UI's labels. The web UI can follow later,
 
 **Build order** (test-first, each step pushed on its own): (1) the registry, with the model's prompt and schema built
 from it and the parser choosing from every intent; (2) the English phrase file, replacing `rules.py` with the same
-behaviour (its tests become the phrase file's tests); (3) confirming the model's guesses at changes; (4) the
-`language` setting, per device; (5) the English reply file, replacing the strings in code, with Babel for lists,
+behaviour (its tests become the phrase file's tests); (3) confirming the model's guesses at changes; (4) a
+language per device; (5) the English reply file, replacing the strings in code, with Babel for lists,
 dates and plurals; (6) voices, time phrases, stop words and the model's output language per language; (7)
 `mymind translate-replies`; (8) benchmark cases in other languages and a phrase/model breakdown; (9) docs. Steps 1–3
 change how commands are understood; 4–7 make answers follow the language. A German test language file (written

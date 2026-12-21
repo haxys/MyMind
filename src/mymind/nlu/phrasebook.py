@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from importlib import resources
 from typing import Any
 
@@ -97,6 +98,7 @@ class PhraseBook:
         return text[:1].upper() + text[1:]
 
 
+@cache
 def phrases_for(language: str) -> PhraseBook:
     """The phrase file shipped for a language ("en"); an empty book if there is none."""
     file = resources.files("mymind.nlu").joinpath("phrases", f"{language}.yaml")

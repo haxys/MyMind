@@ -39,7 +39,14 @@ class STT(Protocol):
 
     def load(self) -> None: ...
 
-    def transcribe(self, audio: np.ndarray, hints: list[str] | None = None) -> str: ...
+    def transcribe(self, audio: np.ndarray, hints: list[str] | None = None, language: str | None = None) -> str:
+        """`language`: what to listen for ("de"); None: the configured one."""
+        ...
+
+
+def english_only(model: str) -> bool:
+    """Whisper's ".en" models only hear English."""
+    return model.removesuffix("/").endswith(".en")
 
 
 def hint_prompt(hints: list[str] | None) -> str | None:
@@ -69,12 +76,12 @@ class _Base:
     def load(self) -> None:
         """Load the model now (the server does this at startup so the first request is fast)."""
 
-    def transcribe(self, audio: np.ndarray, hints: list[str] | None = None) -> str:
+    def transcribe(self, audio: np.ndarray, hints: list[str] | None = None, language: str | None = None) -> str:
         if audio.size < SAMPLE_RATE * MIN_SECONDS:
             return ""
-        return clean(self._transcribe(audio.astype(np.float32), hint_prompt(hints)), audio)
+        return clean(self._transcribe(audio.astype(np.float32), hint_prompt(hints), language or self.language), audio)
 
-    def _transcribe(self, audio: np.ndarray, prompt: str | None) -> str:
+    def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         raise NotImplementedError
 
 
@@ -83,7 +90,7 @@ class DummySTT(_Base):
 
     name = "dummy"
 
-    def _transcribe(self, audio: np.ndarray, prompt: str | None) -> str:
+    def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         return self.cfg.text or f"dummy transcript of {audio.size / SAMPLE_RATE:.1f} seconds"
 
 
@@ -99,13 +106,13 @@ class WhisperCppSTT(_Base):
 
             self._model = Model(self.model_name, print_progress=False, print_realtime=False)
 
-    def _transcribe(self, audio: np.ndarray, prompt: str | None) -> str:
+    def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         self.load()
         params: dict[str, Any] = {}
         if prompt:
             params["initial_prompt"] = prompt
-        if self.language:
-            params["language"] = self.language
+        if language:
+            params["language"] = language
         segments = self._model.transcribe(audio, **params)
         return " ".join(s.text for s in segments)
 
@@ -123,10 +130,10 @@ class MlxSTT(_Base):
         with installed("stt-mlx"):
             import mlx_whisper  # noqa: F401  (model loads lazily on first call)
 
-    def _transcribe(self, audio: np.ndarray, prompt: str | None) -> str:
+    def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         import mlx_whisper
 
-        out = mlx_whisper.transcribe(audio, path_or_hf_repo=self._repo(), initial_prompt=prompt, language=self.language)
+        out = mlx_whisper.transcribe(audio, path_or_hf_repo=self._repo(), initial_prompt=prompt, language=language)
         return str(out.get("text", ""))
 
 
@@ -146,10 +153,10 @@ class FasterWhisperSTT(_Base):
                 compute_type=self.cfg.compute_type,
             )
 
-    def _transcribe(self, audio: np.ndarray, prompt: str | None) -> str:
+    def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         self.load()
         segments, _info = self._model.transcribe(
-            audio, language=self.language, initial_prompt=prompt, vad_filter=True, beam_size=5
+            audio, language=language, initial_prompt=prompt, vad_filter=True, beam_size=5
         )
         return " ".join(s.text for s in segments)
 
