@@ -15,10 +15,8 @@ from .nlu.llm import LlmClient
 from .nlu.when import find_when
 from .phrasing import as_note, sentence_end, spoken_answer
 from .recall import Hit, Searcher
+from .saying import ENGLISH, Replies, replies_for
 
-NOTHING_FOUND = "I couldn't find anything about that."
-NOT_IN_NOTES = "Your notes don't say."
-NOT_SURE = "I'm not sure that answers it, but the closest note says:"
 ANSWER_FROM = 3  # cards the model reads to answer
 MATCHES = 5  # cards listed with an answer
 COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are the same thing written down again
@@ -66,11 +64,21 @@ class Answers:
     def use_llm(self, llm: LlmClient | None) -> None:
         self.answerer = Answerer(llm)
 
-    def answer(self, question: str, spoken_at: datetime, when: str | None = None) -> Reply:
-        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise)."""
-        hits = self.searcher.ask(question, when or find_when(question), spoken_at, limit=MATCHES)
+    def answer(
+        self,
+        question: str,
+        spoken_at: datetime,
+        when: str | None = None,
+        say: Replies | None = None,
+        language: str = ENGLISH,
+    ) -> Reply:
+        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise).
+        `say`: the replies to answer with; `language`: the question's."""
+        say = say or replies_for(ENGLISH)
+        phrase = when or find_when(question, language)
+        hits = self.searcher.ask(question, phrase, spoken_at, limit=MATCHES, language=language)
         if not hits:
-            return Reply(NOTHING_FOUND, how=HOW_NOTHING)
+            return Reply(say("nothing_found"), how=HOW_NOTHING)
         found = tuple(Found.of(h) for h in hits)
         today = spoken_at.date()
         chosen = _different(h.note for h in hits)
@@ -81,13 +89,13 @@ class Answers:
         if answer is None or isinstance(answer, Unusable):  # the best card, in your own words
             note = hits[0].note
             how = HOW_NO_MODEL if answer is None else f"{HOW_UNUSABLE} ({answer.said})"
-            return Reply(spoken_answer(note, today, question), note.path, found, how)
+            return Reply(spoken_answer(note, today, say, question), note.path, found, how)
         if not answer.found:
             top = hits[0]
             if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
-                said = f"{NOT_SURE} {spoken_answer(top.note, today, question)}"
+                said = say("unsure", said=spoken_answer(top.note, today, say, question))
                 return Reply(said, top.note.path, found, HOW_UNSURE)
-            return Reply(NOT_IN_NOTES, None, found, HOW_REFUSED)
+            return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
         note = read[answer.sources[0]] if answer.sources else read[0]
         return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)
 

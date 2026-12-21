@@ -1,4 +1,5 @@
-"""Opening, following, going back, linking and undoing, by voice: what you hear, and what ends up in the vault."""
+""" "That reminds me" and undo, by voice: what you hear, and what ends up in the vault. Browsing, linking and
+editing are the web UI's (design §8.2): voice keeps nothing you can't see."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -37,64 +38,9 @@ def read(memory, title):
     return memory.vault.read(path_of(memory, title))
 
 
-# ---------------------------------------------------------------- open, follow, back
-def test_opening_a_person_says_how_many_cards_and_the_latest(memory, mymind):
-    reply = mymind("Open Rafael.")
-    assert reply.card == path_of(memory, "Rafael")
-    assert reply.text == "Rafael: 4 cards. Most recent, Coffee with Rafael, on September 21st."
-
-
-def test_opening_a_card_reads_it(memory, mymind):
-    reply = mymind("Show me Rafael's paella")
-    assert reply.card == path_of(memory, "Rafael's paella")
-    assert "paella valenciana" in reply.text
-
-
-def test_opening_finds_a_card_by_what_it_is_about(memory, mymind):
-    assert mymind("open the paella one").card == path_of(memory, "Rafael's paella")
-
-
-def test_opening_something_that_isnt_there_says_so(mymind):
-    reply = mymind("Open the zebra spreadsheet.")
-    assert reply.card is None
-    assert "couldn't find" in reply.text
-
-
-def test_following_a_link_on_the_card_just_opened(memory, mymind):
-    mymind("Open Rafael's paella.")
-    assert mymind("Follow Rafael.").card == path_of(memory, "Rafael")
-
-
-def test_following_needs_a_card_and_a_link_on_it(mymind):
-    assert "open" in mymind("Follow Rafael.").text.lower()
-    mymind("Open Rafael's paella.")
-    reply = mymind("Follow Lisbon.")
-    assert reply.card is None
-    assert "no link to Lisbon" in reply.text
-
-
-def test_back_returns_to_the_card_before(memory, mymind):
-    mymind("Open Rafael's paella.")
-    mymind("Follow Rafael.")
-    assert mymind("Back.").card == path_of(memory, "Rafael's paella")
-    reply = mymind("Back.")
-    assert reply.card is None
-    assert "nothing to go back to" in reply.text
-
-
-def test_each_device_has_its_own_place(memory, mymind):
-    mymind("Open Rafael's paella.")
-    assert "open" in mymind("Follow Rafael.", device="phone").text.lower()
-
-
-def test_an_answer_becomes_the_card_you_can_follow_from(memory, mymind):
-    mymind("Who made paella?")
-    assert mymind("Follow Rafael.").card == path_of(memory, "Rafael")
-
-
 # ---------------------------------------------------------------- linking
-def test_that_reminds_me_saves_a_card_and_offers_to_link_it(memory, mymind):
-    mymind("Open Rafael's paella.")
+def test_that_reminds_me_saves_a_card_and_offers_to_link_it_to_what_was_just_said(memory, mymind):
+    assert mymind("Who made paella?").card == path_of(memory, "Rafael's paella")
     reply = mymind("That reminds me of cooking over a fire at the lake.")
     assert reply.text.startswith("Saved:")
     assert reply.text.endswith("Link it to Rafael's paella as 'reminded me'?")
@@ -106,7 +52,7 @@ def test_that_reminds_me_saves_a_card_and_offers_to_link_it(memory, mymind):
 
 
 def test_no_keeps_the_card_without_the_link(memory, mymind):
-    mymind("Open Rafael's paella.")
+    mymind("Who made paella?")
     new = mymind("That reminds me of cooking over a fire at the lake.").card
     mymind("no")
     assert "[[Rafael's paella]]" not in memory.vault.read(new)
@@ -118,20 +64,6 @@ def test_that_reminds_me_with_nothing_open_just_saves(memory, mymind):
     assert "Link it" not in reply.text
 
 
-def test_link_this_links_the_open_card_after_asking(memory, mymind):
-    mymind("Open Rafael's paella.")
-    reply = mymind("Link this to Phone call with Rafael because he told me the recipe then.")
-    assert reply.text == "Link Rafael's paella to Phone call with Rafael as 'he told me the recipe then'?"
-    mymind("yes")
-    assert "- [[Phone call with Rafael]]: he told me the recipe then" in read(memory, "Rafael's paella")
-
-
-def test_link_this_needs_an_open_card_and_a_target(mymind):
-    assert "open" in mymind("Link this to Rafael.").text.lower()
-    mymind("Open Rafael's paella.")
-    assert "couldn't find" in mymind("Link this to the zebra spreadsheet.").text
-
-
 # ---------------------------------------------------------------- undo
 def test_undo_takes_back_what_you_just_saved(memory, mymind):
     saved = mymind("Remember that the spare key is under the blue pot.").card
@@ -139,6 +71,26 @@ def test_undo_takes_back_what_you_just_saved(memory, mymind):
     assert reply.text.startswith("Undone")
     assert not memory.vault.abs(saved).exists()
     assert saved not in {h.note.path for h in memory.find("spare key blue pot")}
+
+
+def test_undoing_a_change_that_isnt_fresh_says_what_it_is_and_asks_first(memory):
+    a = Assistant(memory, Parser(None))
+    now = datetime.now().astimezone()
+    saved = a.handle("Remember that the spare key is under the blue pot.", device="air", spoken_at=now).card
+    reply = a.handle("Undo.", device="air", spoken_at=now + timedelta(hours=9))  # the next morning
+    assert reply.asks
+    assert "spare key" in reply.text.lower()
+    assert memory.vault.abs(saved).exists()
+    assert a.handle("yes", device="air", spoken_at=now + timedelta(hours=9)).text.startswith("Undone")
+    assert not memory.vault.abs(saved).exists()
+
+
+def test_a_fresh_change_is_undone_at_once(memory):
+    a = Assistant(memory, Parser(None))
+    now = datetime.now().astimezone()
+    saved = a.handle("Remember that the spare key is under the blue pot.", device="air", spoken_at=now).card
+    assert a.handle("Undo.", device="air", spoken_at=now + timedelta(minutes=2)).text.startswith("Undone")
+    assert not memory.vault.abs(saved).exists()
 
 
 def test_undo_goes_back_one_step_at_a_time(memory, mymind):
@@ -152,12 +104,12 @@ def test_undo_goes_back_one_step_at_a_time(memory, mymind):
 
 
 def test_undo_takes_back_a_link(memory, mymind):
-    before = read(memory, "Rafael's paella")
-    mymind("Open Rafael's paella.")
-    mymind("Link this to Phone call with Rafael.")
+    mymind("Who made paella?")
+    new = mymind("That reminds me of cooking over a fire at the lake.").card
     mymind("yes")
     mymind("Undo.")
-    assert read(memory, "Rafael's paella") == before
+    assert "[[Rafael's paella]]" not in memory.vault.read(new)
+    assert memory.vault.abs(new).exists()
 
 
 def test_undo_only_takes_back_your_own_devices_changes(memory, mymind):
@@ -175,19 +127,22 @@ def test_undo_wont_overwrite_a_change_made_since(memory, mymind):
     assert memory.vault.read(saved) == edited
 
 
-# ---------------------------------------------------------------- "that's wrong"
-@pytest.mark.parametrize("said", ["That's wrong.", "That's wrong. I didn't say anything about my birthday.",
-                                  "No, that's not right.", "That is incorrect"])  # fmt: skip
-def test_thats_wrong_right_after_a_save_takes_it_back(memory, mymind, said):
+# ---------------------------------------------------------------- "that's wrong" is undo
+@pytest.mark.parametrize("said", ["That's wrong.", "No, that's not right.", "That is incorrect"])
+def test_thats_wrong_is_undo(memory, mymind, said):
     saved = mymind("Remember that the spare key is under the blue pot.").card
     reply = mymind(said)
-    assert reply.text.startswith("OK, I took that back:")
+    assert reply.text.startswith("Undone:")
     assert not memory.vault.abs(saved).exists()
 
 
-def test_thats_wrong_after_anything_else_says_how_to_fix_a_card(memory, mymind):
-    saved = mymind("Remember that the spare key is under the blue pot.").card
-    mymind("Open Rafael.")
-    reply = mymind("That's wrong.")
-    assert "undo" in reply.text
-    assert memory.vault.abs(saved).exists()
+@pytest.mark.parametrize(
+    "said",
+    ["Open Rafael.", "Follow Rafael.", "Back.", "Link this to Rafael.", "Call it Paella night.",
+     "That was Rafa, not Rafael.", "Add a person named Zanele."],
+)  # fmt: skip
+def test_browsing_and_editing_are_not_voice_commands(memory, mymind, said):
+    before = {n.path: memory.vault.read(n.path) for n in memory.index.recent(limit=500)}
+    reply = mymind(said)
+    assert not reply.asks
+    assert {n.path: memory.vault.read(n.path) for n in memory.index.recent(limit=500)} == before

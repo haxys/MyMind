@@ -18,6 +18,7 @@ class Remember:
     tags: tuple[str, ...] = ()
     link_to_focus: bool = False  # "that reminds me…": offer to link it to the card just talked about
     link_reason: str | None = None
+    about_me: bool = False  # it says something about the speaker: linked to their About Me page (design §8.2)
 
 
 @dataclass(frozen=True)
@@ -34,72 +35,8 @@ class Confirm:
 
 
 @dataclass(frozen=True)
-class Open:
-    """Open a card or a person's, place's or project's page, by name or by what it is about."""
-
-    target: str
-
-
-@dataclass(frozen=True)
-class Follow:
-    """Go to one of the links on the card that is open."""
-
-    target: str
-
-
-@dataclass(frozen=True)
-class Back:
-    """Go back to the card before."""
-
-
-@dataclass(frozen=True)
-class Link:
-    """Link the open card to another one, with a reason if one was given."""
-
-    target: str
-    reason: str | None = None
-
-
-@dataclass(frozen=True)
 class Undo:
-    """Take back this device's latest change."""
-
-
-@dataclass(frozen=True)
-class Rename:
-    """Give the card just talked about a new title ("no, call it…")."""
-
-    title: str
-
-
-@dataclass(frozen=True)
-class Fix:
-    """A word on the card just talked about was wrong ("that was Andy, not Annabel")."""
-
-    wrong: str
-    right: str
-
-
-@dataclass(frozen=True)
-class AddPage:
-    """Make a page ("add a person named…", "create a page for…"). `kind`: person, place, project or topic; None
-    until the model (or, without one, "topic") decides."""
-
-    name: str
-    kind: str | None = None
-    me: bool = False  # "…, that's me": the page is yours
-
-
-@dataclass(frozen=True)
-class IAm:
-    """ "My name is…", "call me…": the person page that is you."""
-
-    name: str
-
-
-@dataclass(frozen=True)
-class Wrong:
-    """ "That's wrong": take back what was just saved."""
+    """Take back this device's latest change ("undo", "that's wrong", "that wasn't an answer")."""
 
 
 @dataclass(frozen=True)
@@ -125,15 +62,17 @@ class InterviewAnswer:
 
 
 @dataclass(frozen=True)
-class NotAnAnswer:
-    """ "That wasn't an answer": file what was taken for the interview's answer as an ordinary note."""
+class Delete:
+    """Delete the card or page named (None: no name was given). Always asked about first."""
+
+    target: str | None
 
 
 @dataclass(frozen=True)
-class Unsupported:
-    """Understood, but only a rule may act on it (the model alone never links or undoes)."""
+class Guessed:
+    """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    kind: str
+    intent: Undo
 
 
 @dataclass(frozen=True)
@@ -145,21 +84,12 @@ Intent = (
     Remember
     | Recall
     | Confirm
-    | Open
-    | Follow
-    | Back
-    | Link
     | Undo
-    | Rename
-    | Fix
-    | AddPage
-    | IAm
-    | Wrong
     | StartInterview
     | Skip
     | StopInterview
     | InterviewAnswer
-    | NotAnAnswer
-    | Unsupported
+    | Delete
+    | Guessed
     | Unknown
 )

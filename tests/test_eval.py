@@ -55,9 +55,9 @@ def test_answer_bench_counts_model_answers_that_were_not_answers(vault):
 
     numbers = run_answers(vault, load_queries(), FakeLlm(reply={"found": True, "answer": "[1].", "sources": [1]}))
     table = numbers.table(verbose=True)
-    from mymind.answering import NOTHING_FOUND
+    from mymind.answering import HOW_NOTHING
 
-    caught = sum(r.reply != NOTHING_FOUND for r in numbers.results)  # every question that found cards asked the model
+    caught = sum(r.how != HOW_NOTHING for r in numbers.results)  # every question that found cards asked the model
     assert f"model answers that weren't answers (your own words read instead): {caught}" in table
     assert "'[1].'" in table  # what the model said, to see why
     words = run_answers(
@@ -68,11 +68,11 @@ def test_answer_bench_counts_model_answers_that_were_not_answers(vault):
 
 def test_answer_bench_says_which_questions_the_model_didnt_reply_to(vault):
     from conftest import FakeLlm
-    from mymind.answering import NOTHING_FOUND
+    from mymind.answering import HOW_NOTHING
     from mymind.eval import run_answers
 
     silent = run_answers(vault, load_queries(), FakeLlm(error=True))  # every call times out
-    asked = [r.q for r in silent.results if r.reply != NOTHING_FOUND]
+    asked = [r.q for r in silent.results if r.how != HOW_NOTHING]
     table = silent.table(verbose=True)
     assert f"model didn't reply (your own words read instead): {len(asked)}" in table
     assert all(q in table for q in asked)  # which ones, to see whether it was the same question each time

@@ -106,6 +106,13 @@ the computer).
   `--extra tts-piper` and `[tts] backend = "piper"`.
 - To use a different language model, set `[llm] model`. `mymind bench-parser` compares models on your machine
   (see [Testing](docs/testing.md#choosing-a-language-model)).
+- **Other languages:** `[stt] language` is the server's language, and each paired device can have its own (the web
+  UI's **Devices** tab). Another language needs a Whisper model without `.en` (`small`, `medium`), a voice for it
+  (`[tts] voices = { de = "Anna" }`: a macOS voice name or a Piper `.onnx` path), and for searching by meaning, a
+  multilingual embedding model such as `bge-m3`. The language model understands what you say in any language; the
+  common English phrasings are also recognised without it (`nlu/phrases/en.yaml`). MyMind answers in English until
+  there's a reply file for the language: `mymind translate-replies de` drafts one with the language model into
+  `replies/` in the state folder, for someone who speaks German to check before restarting the server.
 
 ## Client setup
 
@@ -203,46 +210,46 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 
 - **Remember:** "Remember that…", or just tell it something. It saves a note with a title, the date it happened
   ("the other day" and "last Tuesday" are worked out for you) and the people and places in it. If a name is new or
-  sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no ("Yes, please" works too).
+  sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no, in any words ("Yes, please", "fo sho").
   While a question waits, the tray icon is blue with a "?", and your next push-to-talk is the answer.
-- **Pages:** "Add a person named Zanele", "add a place called Nando's" or "create a page for sourdough baking" makes a
-  page. With no kind given, it's a topic page unless the language model is sure it's a person, place or project.
-- **Who you are:** "My name is…" or "call me…" marks your own person page (`me: true` in its front matter), so
-  answers know which name in your notes is you.
+- **About you:** tell it about yourself ("I'm allergic to cats", "my name is…") and the note is linked to your
+  **About Me** page, made the first time (a person page marked `me: true`). The web UI's **About me** opens it to
+  edit; give it your name as its title, and answers will know which name in your notes is you.
 - **Ask:** "What movie did I watch with Annabel the other day?" It finds the notes that fit (names and times in the
   question narrow the search), and the language model answers from them alone ("Arrival, on Thursday the 17th.").
   If nothing fits, or the notes found don't hold the answer, it says so rather than guess. Without the model, it
   reads you the best note in your own words. `mymind-client say "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.
-- **Get around:** "Open Annabel" sums up her page (how many cards, the latest); "open the paella one" reads a
-  card. "Follow Lisbon" goes to a link on the card you just heard, and "back" returns. The card you last heard about,
-  opened or saved is what "this" and "that" mean.
 - **Link:** "That reminds me of…" saves a new card and offers to link it to the one you just heard about ("Link it to
-  Rafael's paella as 'reminded me'?"). "Link this to the Lisbon trip because…" links the open card, after a yes.
-- **Correct:** "That's wrong" right after a save takes it back. "No, call it Lost in Alfama" renames the card you just heard about. "That was Andy, not
-  Annabel" fixes a misheard word everywhere on it (the transcript, summary, title and people) and offers to create
-  a page if the name is new. Fixing the transcript by hand, in the web UI or Obsidian, also updates the summary,
-  unless you've edited the summary yourself; then the web UI asks before rewriting it.
+  Rafael's paella as 'reminded me'?").
+- **Delete:** "Delete Rafael's paella" or "delete the page for Annabel" finds it by name. It always asks first, and
+  for a page says how many cards mention it (they keep the name; the link just leads nowhere). "Undo" brings it
+  back.
+- **Browse, link and edit in the web UI:** voice keeps to what needs no hidden context, so opening pages, following
+  links, linking cards, renaming and fixing words are done in the web UI, where you can see what you're changing.
+  Fixing a transcript by hand there (or in Obsidian) also updates the summary, unless you've edited the summary
+  yourself; then the web UI asks before rewriting it.
 - **When the server is away** (asleep, off, or you're out with a laptop): push-to-talk still records. A chirp and a
   grey icon say the capture was saved; it's sent when the server is back, with the time you spoke it, and the clip
   is then deleted. Questions can't be answered until then.
-- **Undo:** "Undo" takes back your device's latest change (a card, a link, a name fix, a new page), one step at a
-  time. It won't overwrite an edit made since; the web UI's history can still restore any version.
+- **Undo:** "Undo" (or "that's wrong") takes back your device's latest change (a card, a link, a name fix, a new
+  page), one step at a time. If that change is more than five minutes old, it first says what it would undo and
+  waits for a yes. It won't overwrite an edit made since; the web UI's history can still restore any version.
 - **Be interviewed:** "Ask me something" (or "interview me") starts questions about what your notes are missing:
   how you met someone you mention often, the story behind a place, when something happened. Each answer is saved
   as a new card in your own words, with the question, linked to what it's about, and the next question follows (two
   more on the same subject, then another). Something else said in between is handled as usual, and the question
   stays open. "Skip" or "next" moves on and leaves that subject alone for a month; "stop", "that's enough" or "not
-  now" ends it, as does two minutes without a reply. "That wasn't an answer" turns the last answer into an ordinary
-  note and asks again. MyMind never starts an interview by itself.
+  now" ends it, as does two minutes without a reply. "Undo" (or "that wasn't an answer") takes back the last answer
+  and asks its question again. MyMind never starts an interview by itself.
 - **Notes on people and places:** what you write on a person's or place's page ("We got together in June 2015") is
   found like any card when you ask about them.
 - **Web UI:** open `https://<server>:8443/` in a browser. The certificate is the server's own, so the browser warns
   once; check that the fingerprint matches the one `mymind serve` prints, then accept it. Pair the browser with a
   code from `mymind pair` (or from **Devices** in a browser that's already paired). Then ask and remember by typing,
   see the notes each answer came from with their similarity, browse and search notes, read them with their links
-  and the notes that link to them, edit them, see each note's
+  and the notes that link to them, edit or delete them (with an Undo), see each note's
   history and restore any version, pair or unpair devices, and change models, voice and the similarity cutoff
   without restarting (a new model is tried first; if it doesn't load or answer, nothing changes).
 - **Type instead of speaking:** `mymind-client say "remember that the spare key is under the blue pot"`.

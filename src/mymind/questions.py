@@ -19,6 +19,7 @@ from pathlib import Path
 from .core.card import EntityKind
 from .core.index import Index, NoteRow
 from .interview import Ask
+from .saying import ENGLISH, replies_for
 
 REST = timedelta(days=30)  # how long a skipped subject isn't asked about
 OFTEN = 2  # cards naming someone before "how did you meet?" is worth asking
@@ -42,64 +43,33 @@ class Gap:
     subject: str
     about: str
     kind: str
-    questions: tuple[tuple[str, str], ...]  # (question, topic)
+    keys: tuple[str, ...]  # its questions' reply entries, in order (each with a "…_topic" entry)
 
-    def ask(self, text: str) -> Ask:
-        topic = dict(self.questions)[text]
-        return Ask(self.subject, text, self.about, self.kind, topic)
+    def ask(self, key: str) -> Ask:
+        english = replies_for(ENGLISH)
+        text, topic = english(key, name=self.about), english(f"{key}_topic", name=self.about)
+        return Ask(self.subject, text, self.about, self.kind, topic, key)
 
 
 def person_gap(name: str) -> Gap:
-    return Gap(
-        f"person:{name}",
-        name,
-        "person",
-        (
-            (f"How did you meet {name}?", f"meeting {name}"),
-            (f"What do you and {name} like doing together?", f"what you and {name} do together"),
-            (f"What's a moment with {name} you'd like to keep?", f"a moment with {name}"),
-        ),
-    )
+    return Gap(f"person:{name}", name, "person", ("person_meet", "person_together", "person_moment"))
 
 
 def family_gap(name: str) -> Gap:
     """Family: you didn't meet them, so the question is about a memory."""
-    return Gap(
-        f"person:{name}",
-        name,
-        "person",
-        (
-            (f"What's a favorite memory of {name}?", f"a memory of {name}"),
-            (f"What's something {name} taught you?", f"what {name} taught you"),
-            (f"What would you like to remember about {name}?", name),
-        ),
-    )
+    return Gap(f"person:{name}", name, "person", ("family_memory", "family_taught", "family_remember"))
 
 
 def place_gap(name: str) -> Gap:
-    return Gap(
-        f"place:{name}",
-        name,
-        "place",
-        (
-            (f"What's the story behind {name}?", name),
-            ("When were you last there?", f"when you were last at {name}"),
-            ("Who were you there with?", f"who you were at {name} with"),
-        ),
-    )
+    return Gap(f"place:{name}", name, "place", ("place_story", "place_last", "place_with"))
 
 
 def undated_gap(note: NoteRow) -> Gap:
-    return Gap(
-        f"card:{note.id}",
-        note.title,
-        "card",
-        (
-            (f"When did this happen: {note.title}?", f"when {note.title} happened"),
-            ("Who was there?", f"who was there for {note.title}"),
-            ("What made it memorable?", note.title),
-        ),
-    )
+    return Gap(f"card:{note.id}", note.title, "card", ("card_when", "card_who", "card_memorable"))
+
+
+def _asked_id(subject: str, key: str) -> str:
+    return f"{subject}#{key}"
 
 
 class Asked:
@@ -144,14 +114,14 @@ class VaultQuestions:
 
     def follow_up(self, asked: Ask, answer: str) -> Ask | None:
         gap = self._gaps.get(asked.subject)
-        return self._next(gap, after=asked.text) if gap else None
+        return self._next(gap, after=asked.key) if gap else None
 
     def answered(self, asked: Ask) -> None:
-        self.asked.answered.add(asked.text)
+        self.asked.answered.add(_asked_id(asked.subject, asked.key))
         self.asked.save()
 
     def unanswered(self, asked: Ask) -> None:
-        self.asked.answered.discard(asked.text)
+        self.asked.answered -= {_asked_id(asked.subject, asked.key), asked.text}
         self.asked.save()
 
     def rest(self, subject: str) -> None:
@@ -160,10 +130,15 @@ class VaultQuestions:
 
     def _next(self, gap: Gap, after: str | None = None) -> Ask | None:
         """The gap's first question not yet answered (after the one just asked, for a follow-up)."""
-        texts = [q for q, _ in gap.questions]
-        later = texts[texts.index(after) + 1 :] if after in texts else texts
-        text = next((q for q in later if q not in self.asked.answered), None)
-        return gap.ask(text) if text else None
+        keys = list(gap.keys)
+        later = keys[keys.index(after) + 1 :] if after in keys else keys
+        key = next((k for k in later if not self._was_answered(gap, k)), None)
+        return gap.ask(key) if key else None
+
+    def _was_answered(self, gap: Gap, key: str) -> bool:
+        """Answered in any language (or, before questions had keys, kept by their English text)."""
+        answered = self.asked.answered
+        return _asked_id(gap.subject, key) in answered or gap.ask(key).text in answered
 
     def _gaps_by_turns(self) -> Iterator[Gap]:
         """Every gap, one of each kind in turn: a person, a place, an event, a person…"""

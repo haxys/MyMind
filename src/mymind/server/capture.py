@@ -126,7 +126,7 @@ class CaptureSession:
         await self.ws.send_json(reply)
         started = time.perf_counter()
         first_audio_at: float | None = None
-        sentences = self.pipeline.speak(turn.reply) if speak else iter(())
+        sentences = self.pipeline.speak(turn.reply, self.device) if speak else iter(())
         while (item := await asyncio.to_thread(next, sentences, None)) is not None:
             audio, rate = item
             if first_audio_at is None:

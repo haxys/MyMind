@@ -113,3 +113,28 @@ def test_no_window_without_a_time_phrase():
 )
 def test_finding_question_time_phrases(text, phrase):
     assert find_when(text) == phrase
+
+
+# ---------------------------------------------------------------- other languages (design §8.1)
+@pytest.mark.parametrize(
+    ("phrase", "language", "day"),
+    [
+        ("vorgestern", "de", date(2026, 12, 17)),
+        ("gestern", "de", date(2026, 12, 18)),
+        ("am 3. Dezember", "de", date(2026, 12, 3)),
+        ("ayer", "es", date(2026, 12, 18)),
+        ("letzten Dienstag", "de", date(2026, 12, 15)),
+    ],
+)
+def test_a_time_phrase_in_another_language_is_resolved_too(phrase, language, day):
+    assert resolve_when(phrase, SPOKEN, language=language) == day
+    assert when_window(phrase, SPOKEN, language=language) == (day, day)
+
+
+def test_english_words_are_not_read_as_another_languages_dates():
+    assert resolve_when("banana", SPOKEN, language="de") is None
+
+
+def test_time_phrases_are_only_found_in_english_text():
+    """Elsewhere the model copies the phrase (finding it in code would need each language's table)."""
+    assert find_when("Gestern war ich in Lissabon.", language="de") is None

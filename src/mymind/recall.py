@@ -92,11 +92,13 @@ class Searcher:
         self.memory = memory
         self.min_similarity = min_similarity
 
-    def ask(self, question: str, when: str | None, spoken_at: datetime, limit: int = 5) -> list[Hit]:
+    def ask(
+        self, question: str, when: str | None, spoken_at: datetime, limit: int = 5, language: str = "en"
+    ) -> list[Hit]:
         """The cards that best answer `question`, best first. `when` is its time phrase, as spoken."""
         entities = self.memory.index.entities()
         people, places = names_in(question, entities)
-        window = when_window(when, spoken_at)
+        window = when_window(when, spoken_at, language)
         named = {e.name for e in entities if e.name in (*people, *places)}
         # Every way of saying a name the search is narrowed to: the cards left all have it, so it tells nothing,
         # and in an embedding it would outweigh the rest ("Andy" makes all her cards look alike).

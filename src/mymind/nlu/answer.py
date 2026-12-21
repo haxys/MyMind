@@ -47,6 +47,7 @@ own words is the one that matters: a note written down on Monday may be about a 
 - sources: the numbers of the notes the answer comes from.
 - Only if no note answers it: found is false and answer is "". A note about the same person or topic that does not
   say the answer does not count.
+- Write the answer in the language of the question.
 Reply with JSON only."""
 
 

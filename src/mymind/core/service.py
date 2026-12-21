@@ -6,11 +6,10 @@ Everything that changes the vault goes through here, so a write is always indexe
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ulid import ULID
@@ -29,6 +28,14 @@ log = logging.getLogger(__name__)
 
 UNDO_PREFIX = "undo "
 UNDO_LOOKBACK = 200  # commits searched for this device's latest change
+
+
+@dataclass(frozen=True)
+class Change:
+    """A change `undo` would take back: what it was, and when it was made."""
+
+    what: str
+    at: datetime
 
 
 class UndoError(Exception):
@@ -216,6 +223,11 @@ class MemoryService:
         self.edit_card(rel, lambda c: replace(c, meta={**c.meta, "me": True}), f"me: {name}{where}")
         return rel
 
+    def about_me(self, title: str, device: str | None = None) -> str:
+        """Your About Me page: the person page marked as you, made with `title` if there's none. Returns its path."""
+        me = self.index.me()
+        return me[0].path if me else self.set_me(title, device)
+
     def is_stale(self, rel: str) -> bool:
         """The transcript was corrected after you edited the summary: the summary may be out of date."""
         return parse_card(self.vault.read(rel)).summary_state() == "stale"
@@ -225,26 +237,15 @@ class MemoryService:
         summarize = self.summarize or (lambda raw: raw)
         return self.edit_card(rel, lambda card: replace(card, summary=summarize(card.raw)).stamped(), message)
 
-    def correct(self, rel: str, wrong: str, right: str, message: str) -> list[EntityKind]:
-        """Replace a misheard word on a card: in its transcript, summary and title, and as a person, place or project
-        on it. Returns the kinds of entity it was. Raises ValueError if the card doesn't have the word."""
-        card = parse_card(self.vault.read(rel))
-        pattern = re.compile(rf"(?<!\w){re.escape(wrong)}(?!\w)", re.IGNORECASE)
-        kinds = [ref.kind for ref in card.entity_refs() if norm_key(ref.name) == norm_key(wrong)]
-        if not kinds and not any(pattern.search(t) for t in (card.raw, card.summary, card.title)):
-            raise ValueError(f"{rel} doesn't say {wrong}")
-
-        def change(c: Card) -> Card:
-            fixed = replace(
-                c.rename_entity(wrong, right, kinds),
-                raw=pattern.sub(right, c.raw),
-                summary=pattern.sub(right, c.summary),
-                title=pattern.sub(right, c.title),
-            )
-            return fixed.stamped() if c.summary_is_generated() else fixed  # your own summary is never claimed
-
-        self.edit_card(rel, change, message)
-        return kinds
+    def delete(self, rel: str, message: str) -> None:
+        """Delete a note from the vault and the index, as one history entry (so `undo` brings it back)."""
+        if self.committer:
+            self.committer.flush()  # outside edits to it get their own entry first, so the history has them
+        with self._write_lock:
+            self.vault.abs(rel).unlink()
+            self.index.delete_path(rel)
+            if self.history:
+                self.history.commit(message)
 
     def add_link(self, rel: str, link: Link, message: str) -> str:
         """Add a link (with its reason) to a card's `## Links`, unless it already links there."""
@@ -285,6 +286,17 @@ class MemoryService:
                 self._put_back(path, self.history.before(target.sha, path))
             self.history.commit(f"{UNDO_PREFIX}{target.sha[:8]}: {target.message}")
         return target.message.removesuffix(f" [{device}]")
+
+    def last_change(self, device: str) -> Change | None:
+        """What `undo` would take back for `device`, and when it was made; None if nothing."""
+        if not self.history:
+            return None
+        if self.committer:
+            self.committer.flush()
+        target = self._latest_change(self.history, device)
+        if target is None:
+            return None
+        return Change(target.message.removesuffix(f" [{device}]"), datetime.fromtimestamp(target.time, UTC))
 
     @staticmethod
     def _latest_change(history: History, device: str) -> Commit | None:

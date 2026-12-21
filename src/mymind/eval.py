@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from .answering import HOW_NO_MODEL, HOW_UNUSABLE, NOT_IN_NOTES, NOT_SURE, NOTHING_FOUND
+from .answering import HOW_NO_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_UNSURE, HOW_UNUSABLE
 from .assistant import Assistant
 from .core.embedding import Embedder
 from .core.service import MemoryService
@@ -27,7 +27,7 @@ from .nlu.parser import Parser
 from .nlu.when import find_when
 from .recall import Searcher
 
-_REFUSALS = (NOTHING_FOUND, NOT_IN_NOTES)
+_REFUSALS = (HOW_NOTHING, HOW_REFUSED)  # how an answer that says the notes don't say came about
 SWEEP = (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)  # `mymind eval --sweep`
 
 
@@ -222,8 +222,8 @@ class AnswerReport:
         for kind in ("answerable", "nothing"):
             n = sum(r.kind == kind for r in self.results)
             lines.append(f"{kind:<11} {n:>3}  {self.rate(kind):>6.0%}")
-        refused = sum(r.kind == "answerable" and r.reply in _REFUSALS for r in self.results)
-        unsure = sum(r.reply.startswith(NOT_SURE) for r in self.results)
+        refused = sum(r.kind == "answerable" and r.how in _REFUSALS for r in self.results)
+        unsure = sum(r.how == HOW_UNSURE for r in self.results)
         lines.append(f"\nanswerable questions it said it couldn't answer: {refused}")
         lines.append(f"answers given as unsure (closest note read out): {unsure}")
         caught = [r for r in self.results if r.how.startswith(HOW_UNUSABLE)]
@@ -275,7 +275,7 @@ def run_answers(
                     right = any(w.lower() in reply.lower() for w in item["says"])
                     report.results.append(AnswerResult(item["q"], "answerable", reply, right, ms, answered.how))
                 else:
-                    result = AnswerResult(item["q"], "nothing", reply, reply in _REFUSALS, ms, answered.how)
+                    result = AnswerResult(item["q"], "nothing", reply, answered.how in _REFUSALS, ms, answered.how)
                     report.results.append(result)
             return report
         finally:

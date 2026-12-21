@@ -10,6 +10,9 @@ A voice-first, local-only personal memory. Design: `docs/MVP-DESIGN.md`. Status 
     `nlu` implements it). `client` never imports `server`; `local.py` is the one bridge, for one-computer setups.
     `net.py` has no dependencies, so a client-only install has it.
   - Swappable parts are Strategies behind a Protocol: STT, TTS and per-platform hotkey interceptors.
+  - **Languages:** a voice command is one entry in `nlu/registry.py` (a phrase in `nlu/phrases/en.yaml` is
+    optional); anything MyMind says is an entry in `replies/en.yaml`, said with `session.say(...)`. No spoken
+    English in code.
   - Inject OS and hardware APIs so the logic is testable without them.
 - **TDD from milestone 3 on**: write the failing test first, then the code.
 - **Test outcomes, not implementations**: assert what a user, caller or the disk/network would observe, through public
@@ -37,6 +40,8 @@ A voice-first, local-only personal memory. Design: `docs/MVP-DESIGN.md`. Status 
 Write as if the project were already public.
 - `README.md`: what MyMind is, requirements, setup, usage, links. No progress notes or test results.
 - `CHANGELOG.md`: user-facing changes under `[Unreleased]`, concise ([Keep a Changelog](https://keepachangelog.com)).
+- **Versions:** each `dev` → `main` PR bumps the version (`pyproject.toml` and `src/mymind/__init__.py`, then
+  `uv lock`) and turns `[Unreleased]` into a dated release heading. Before 1.0: minor for features, patch for fixes.
 - `docs/testing.md`: testing beyond the automated suite (hardware checks, the release walkthrough) and benchmarks.
 - `docs/`: design.
 - Never name the owner's devices, accounts or personal details anywhere committed. Describe hardware by kind

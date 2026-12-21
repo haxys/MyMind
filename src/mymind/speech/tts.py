@@ -28,7 +28,9 @@ class TTS(Protocol):
 
     def load(self) -> None: ...
 
-    def synth(self, text: str) -> Iterator[tuple[np.ndarray, int]]: ...
+    def synth(self, text: str, voice: str | None = None) -> Iterator[tuple[np.ndarray, int]]:
+        """`voice`: another voice than the configured one (for another language)."""
+        ...
 
 
 class _Base:
@@ -42,11 +44,11 @@ class _Base:
     def load(self) -> None:
         pass
 
-    def synth(self, text: str) -> Iterator[tuple[np.ndarray, int]]:
+    def synth(self, text: str, voice: str | None = None) -> Iterator[tuple[np.ndarray, int]]:
         for s in sentences(text):
-            yield self._synth_one(s)
+            yield self._synth_one(s, voice or self.voice)
 
-    def _synth_one(self, text: str) -> tuple[np.ndarray, int]:
+    def _synth_one(self, text: str, voice: str) -> tuple[np.ndarray, int]:
         raise NotImplementedError
 
 
@@ -55,7 +57,7 @@ class DummyTTS(_Base):
 
     name = "dummy"
 
-    def _synth_one(self, text: str) -> tuple[np.ndarray, int]:
+    def _synth_one(self, text: str, voice: str) -> tuple[np.ndarray, int]:
         sr = 22050
         t = np.arange(int(sr * 0.15)) / sr
         return (0.1 * np.sin(2 * np.pi * 440 * t)).astype(np.float32), sr
@@ -70,13 +72,13 @@ class SayTTS(_Base):
         if not shutil.which("say"):
             raise RuntimeError("`say` is only available on macOS; use the piper backend elsewhere")
 
-    def _synth_one(self, text: str) -> tuple[np.ndarray, int]:
+    def _synth_one(self, text: str, voice: str) -> tuple[np.ndarray, int]:
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
         try:
             cmd = ["say", "-o", path, "--file-format=WAVE", "--data-format=LEI16@22050"]
-            if self.voice:
-                cmd += ["-v", self.voice]
+            if voice:
+                cmd += ["-v", voice]
             # argument list, no shell; "--" stops the text being read as options
             subprocess.run([*cmd, "--", text], check=True, capture_output=True, timeout=30)  # noqa: S603 - see above
             audio, sr = sf.read(path, dtype="float32")
@@ -91,17 +93,23 @@ class PiperTTS(_Base):
     name = "piper"
 
     def load(self) -> None:
+        if not self.voice:
+            raise RuntimeError("piper needs tts.voice = path to a .onnx voice file")
+        self._loaded(self.voice)
+
+    def _loaded(self, path: str) -> Any:
+        """The voice at `path`, loaded once (one per language in use)."""
         if self._voice is None:
-            if not self.voice:
-                raise RuntimeError("piper needs tts.voice = path to a .onnx voice file")
+            self._voice = {}
+        if path not in self._voice:
             with installed("tts-piper"):
                 from piper import PiperVoice
 
-            self._voice = PiperVoice.load(self.voice)
+            self._voice[path] = PiperVoice.load(path)
+        return self._voice[path]
 
-    def _synth_one(self, text: str) -> tuple[np.ndarray, int]:
-        self.load()
-        v = self._voice
+    def _synth_one(self, text: str, voice: str) -> tuple[np.ndarray, int]:
+        v = self._loaded(voice or self.voice)
         if hasattr(v, "synthesize_stream_raw"):  # piper-tts 1.2
             raw = b"".join(v.synthesize_stream_raw(text))
             return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0, v.config.sample_rate

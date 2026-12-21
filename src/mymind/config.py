@@ -68,6 +68,7 @@ class SttConfig(_Section):
 class TtsConfig(_Section):
     backend: str = field(default_factory=lambda: "say" if platform.system() == "Darwin" else "piper")
     voice: str = ""
+    voices: dict[str, str] = field(default_factory=dict)  # a voice per language ("de" = "Anna"); else `voice`
 
 
 @dataclass
@@ -143,6 +144,7 @@ language = "en"
 [tts]
 backend = "{tts}"       # say (macOS built-in, no download) | piper | dummy
 voice   = ""            # say: e.g. "Samantha"; piper: path to a .onnx voice
+# voices = {{ de = "Anna", fr = "Thomas" }}   # a voice for each other language a device speaks
 
 [llm]
 backend  = "openai"     # any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | none (rules only)

@@ -115,7 +115,7 @@ def test_bench_parser_rules_only_baseline(capsys, state, vault):
     run(capsys, "--state", state, "init", "--vault", vault)
     code, out = run(capsys, "--state", state, "bench-parser", "--rules-only", "-v")
     assert code == 0
-    assert "rules only (no model)" in out.out
+    assert "phrases only (no model)" in out.out
     assert "with mistakes" in out.out
 
 
@@ -278,3 +278,21 @@ def test_ctrl_c_stops_a_command_with_a_word_not_a_traceback(tmp_path):
     assert setup.returncode == 130
     assert "Traceback" not in err
     assert "stopped" in err.lower()
+
+
+def test_translate_replies_wont_replace_a_reply_file_already_there(capsys, state, vault):
+    run(capsys, "--state", state, "init", "--vault", vault)
+    (state / "replies").mkdir()
+    (state / "replies" / "de.yaml").write_text("checked: by a person\n", encoding="utf-8")
+    code, out = run(capsys, "--state", state, "translate-replies", "de")
+    assert code == 1
+    assert "--force" in out.err
+    assert (state / "replies" / "de.yaml").read_text(encoding="utf-8") == "checked: by a person\n"
+
+
+def test_translate_replies_without_a_model_says_so(capsys, state, vault):
+    run(capsys, "--state", state, "init", "--vault", vault)
+    code, out = run(capsys, "--state", state, "translate-replies", "de", "--base-url", "http://127.0.0.1:9/v1")
+    assert code == 1
+    assert "No draft" in out.err
+    assert not (state / "replies" / "de.yaml").exists()

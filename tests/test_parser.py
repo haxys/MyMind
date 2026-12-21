@@ -8,7 +8,7 @@ from typing import ClassVar
 import pytest
 
 from conftest import FakeLlm
-from mymind.nlu.intents import Confirm, Open, Recall, Remember, Unknown, Unsupported
+from mymind.nlu.intents import Confirm, Recall, Remember, Unknown
 from mymind.nlu.llm import LlmError, OpenAICompatClient
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND
@@ -50,17 +50,6 @@ def test_yes_and_no_never_wait_for_the_model():
     llm = FakeLlm(MOVIE)
     assert Parser(llm).parse("yes") == Confirm(yes=True)
     assert llm.asked == []
-
-
-def test_the_model_can_tell_that_something_should_be_opened():
-    assert Parser(FakeLlm({"intent": "open"})).parse(f"Lisbon, the trip with {FRIEND}") == Open(
-        f"Lisbon, the trip with {FRIEND}"
-    )
-
-
-@pytest.mark.parametrize("intent", ["link", "undo"])
-def test_the_model_alone_never_links_or_undoes(intent):
-    assert Parser(FakeLlm({"intent": intent})).parse(f"Lisbon, the trip with {FRIEND}") == Unsupported(intent)
 
 
 def test_the_model_keeps_that_reminds_me_linked():

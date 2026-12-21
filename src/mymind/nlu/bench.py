@@ -14,29 +14,21 @@ from typing import Any
 import yaml
 
 from .intents import (
-    AddPage,
-    Back,
     Confirm,
-    Fix,
-    Follow,
-    IAm,
+    Delete,
+    Guessed,
     Intent,
     InterviewAnswer,
-    Link,
-    NotAnAnswer,
-    Open,
     Recall,
     Remember,
-    Rename,
     Skip,
     StartInterview,
     StopInterview,
     Undo,
     Unknown,
-    Unsupported,
-    Wrong,
 )
 from .parser import Parser
+from .registry import Situation
 from .when import resolve_when
 
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -48,30 +40,24 @@ def load_cases() -> list[dict[str, Any]]:
     return cases
 
 
-def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
+def label(intent: Intent) -> str:  # noqa: PLR0911 - one branch per intent
     match intent:
         case Remember():
             return "remember"
         case Recall():
             return "recall"
-        case Confirm():
-            return "confirm"
-        case Open() | Follow() | Back():
-            return "open"
-        case Link():
-            return "link"
+        case Confirm(yes=yes):
+            return "yes" if yes else "no"
+        case Delete():
+            return "delete"
         case Undo():
             return "undo"
-        case AddPage() | IAm():
-            return "page"
-        case Rename() | Fix() | Wrong():
-            return "correct"
         case InterviewAnswer():
             return "answer"
-        case StartInterview() | Skip() | StopInterview() | NotAnAnswer():
+        case StartInterview() | Skip() | StopInterview():
             return "interview"
-        case Unsupported(kind=kind):
-            return kind
+        case Guessed(intent=change):
+            return label(change)
         case Unknown():
             return "other"
 
@@ -91,6 +77,20 @@ class BenchReport:
     answer_right: int = 0
     latencies_ms: list[float] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
+    by_language: dict[str, tuple[int, int]] = field(default_factory=dict)  # language -> (intent right, cases)
+    by_path: dict[str, tuple[int, int]] = field(default_factory=dict)  # "phrase" or "model" -> (right, cases)
+
+    def _count(self, table: dict[str, tuple[int, int]], key: str, right: bool) -> None:
+        got, of = table.get(key, (0, 0))
+        table[key] = (got + right, of + 1)
+
+    def breakdown(self) -> str:
+        """Intent accuracy by language, and by whether a phrase or the model understood it."""
+
+        def cells(table: dict[str, tuple[int, int]]) -> str:
+            return ", ".join(f"{k} {right / n:.0%} ({n})" for k, (right, n) in table.items())
+
+        return f"{'':<28} by language: {cells(self.by_language)}; understood by: {cells(self.by_path)}"
 
     @property
     def intent_accuracy(self) -> float:
@@ -145,6 +145,9 @@ def _options(value: Any) -> list[Any]:
 def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
     problems = []
     right = label(got) == case["intent"]
+    if right and "about_me" in case and getattr(got, "about_me", False) != case["about_me"]:
+        right = False
+        problems.append(f"about_me {not case['about_me']} (expected {case['about_me']})")
     if "asked" in case:
         report.answer_cases += 1
         report.answer_right += (label(got) == "answer") == (case["intent"] == "answer")  # taken for one, or not
@@ -162,8 +165,9 @@ def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
     else:
         problems.append(f"type {r.type} (expected {case['type']})")
     plan = r.type == "task" or "task" in types  # read both sides the same way
-    got_day = resolve_when(r.when, SPOKEN, future=plan)
-    if any(got_day == resolve_when(w, SPOKEN, future=plan) for w in _options(case["when"])):
+    language = case.get("language", "en")
+    got_day = resolve_when(r.when, SPOKEN, future=plan, language=language)
+    if any(got_day == resolve_when(w, SPOKEN, future=plan, language=language) for w in _options(case["when"])):
         report.when_right += 1
     else:
         problems.append(f"when {r.when!r} (expected {case['when']!r})")
@@ -179,10 +183,18 @@ def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
 def run_bench(parser: Parser, cases: list[dict[str, Any]], model: str) -> BenchReport:
     report = BenchReport(model)
     for case in cases:
+        language, confirming, asked = case.get("language", "en"), bool(case.get("confirming")), case.get("asked")
+        situation = Situation(confirming=confirming, interviewing=asked is not None)
+        phrased = asked is None and parser.phrasebook(language).match(case["said"], situation) is not None
         t0 = time.perf_counter()
-        got = parser.parse(case["said"], answering=case.get("asked"))
+        got = parser.parse(case["said"], answering=asked, confirming=confirming, language=language)
         report.latencies_ms.append((time.perf_counter() - t0) * 1000)
         report.cases += 1
-        if problems := _score(report, case, got):
-            report.failures.append(f"{case['said']!r}: {'; '.join(problems)}")
+        right = report.intent_right
+        problems = _score(report, case, got)
+        report._count(report.by_language, language, report.intent_right > right)
+        report._count(report.by_path, "phrase" if phrased else "model", report.intent_right > right)
+        if problems:
+            label_ = f"[{language}] " if language != "en" else ""
+            report.failures.append(f"{label_}{case['said']!r}: {'; '.join(problems)}")
     return report

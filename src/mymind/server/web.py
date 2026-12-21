@@ -10,12 +10,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..certs import fingerprint
 from ..core.index import SearchFilters
 from ..core.markdown import split_frontmatter
 from ..core.service import MemoryService
+from ..saying import replies_for
+from ..speech.stt import english_only
 from .auth import PairingError
 from .deps import COOKIE, DeviceDep, DevicesDep, ServicesDep, SettingsDep
 from .settings import SettingsError
@@ -29,6 +31,10 @@ SHOWN = ("id", "path", "title", "type", "created", "occurred", "summary")
 PAGE_HEADERS = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
 router = APIRouter()
+
+
+class LanguageRequest(BaseModel):
+    language: str = Field(pattern=r"^(?:[a-z]{2,3})?$")  # "de"; empty: the server's
 
 
 class LoginRequest(BaseModel):
@@ -169,6 +175,27 @@ def save(req: NoteWrite, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     return {"path": rel, "version": version_of(req.text.replace("\r\n", "\n"))}
 
 
+@router.delete("/api/note")
+def delete(device: DeviceDep, s: ServicesDep, path: str, version: str) -> dict[str, str | None]:
+    """Delete a note, if it's still the version you're looking at. `restore`: the version that puts it back."""
+    rel = note_path(s.memory, path)
+    current = _read(s.memory, rel)
+    if current is None:
+        raise HTTPException(404, "no such note")
+    if version_of(current) != version:
+        raise HTTPException(409, "the note changed since you opened it; reload it and try again")
+    s.memory.delete(rel, f"delete: {rel} [{device}]")
+    versions = s.memory.history.log(limit=2, path=rel) if s.memory.history else []
+    return {"restore": versions[1].sha if len(versions) > 1 else None}  # the one before the deletion
+
+
+@router.post("/api/me")
+def about_me(device: DeviceDep, devices: DevicesDep, s: ServicesDep) -> dict[str, str]:
+    """Your About Me page, made the first time (design §8.2)."""
+    say = replies_for(devices.language(device) or s.cfg.stt.language)
+    return {"path": s.memory.about_me(say("about_me_title"), device)}
+
+
 @router.post("/api/resummarize")
 def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     rel = note_path(s.memory, req.path)
@@ -200,9 +227,9 @@ def restore(req: RestoreRequest, device: DeviceDep, s: ServicesDep) -> dict[str,
 
 # ------------------------------------------------------------ devices
 @router.get("/api/devices")
-def list_devices(device: DeviceDep, devices: DevicesDep) -> dict[str, Any]:
+def list_devices(device: DeviceDep, devices: DevicesDep, s: ServicesDep) -> dict[str, Any]:
     listed = [{"name": name, **info, "this": name == device} for name, info in devices.list().items()]
-    return {"devices": sorted(listed, key=lambda d: d["name"].lower())}
+    return {"devices": sorted(listed, key=lambda d: d["name"].lower()), "language": s.cfg.stt.language}
 
 
 @router.post("/api/devices/code")
@@ -216,6 +243,18 @@ def revoke(name: str, _device: DeviceDep, devices: DevicesDep) -> dict[str, bool
     if not devices.revoke(name):
         raise HTTPException(404, "no such device")
     return {"ok": True}
+
+
+@router.put("/api/devices/{name}/language")
+def set_language(
+    name: str, req: LanguageRequest, _device: DeviceDep, devices: DevicesDep, s: ServicesDep
+) -> dict[str, Any]:
+    model = s.cfg.stt.model
+    if req.language and req.language != "en" and english_only(model):
+        raise HTTPException(409, f"The Whisper model {model} only hears English. Choose one without .en, like small.")
+    if not devices.set_language(name, req.language or None):
+        raise HTTPException(404, "no such device")
+    return {"ok": True, "language": req.language or s.cfg.stt.language}
 
 
 # ------------------------------------------------------------ settings

@@ -129,8 +129,8 @@ def test_skip_answers_no_while_a_name_waits_for_a_yes_or_no(memory):
 def test_something_else_said_is_handled_as_usual_and_the_question_stays_open(memory):
     a = assistant(memory, "the garden", "the bakery")
     say(a, "Ask me something.")
-    reply = say(a, "Back.", after=timedelta(minutes=1))
-    assert reply.text == "There's nothing to go back to."
+    reply = say(a, "Delete this.", after=timedelta(minutes=1))
+    assert reply.text.startswith("Say which note to delete")
     assert reply.asks  # still waiting for the answer
     assert say(a, "skip", after=timedelta(minutes=2, seconds=30)).text == "OK. Tell me about the bakery."
 
@@ -167,7 +167,7 @@ def test_a_question_asked_during_an_interview_is_answered_from_the_vault(memory)
 def test_what_the_rules_recognise_is_never_taken_for_an_answer(memory):
     a = assistant(memory, "the garden", "the bakery")
     say(a, "Ask me something.")
-    assert say(a, "Back.").text == "There's nothing to go back to."
+    assert say(a, "Delete this.").text.startswith("Say which note to delete")
     assert say(a, "skip").text == "OK. Tell me about the bakery."  # the garden question was still open
 
 
@@ -219,28 +219,23 @@ def test_new_names_in_an_answer_are_offered_pages_before_the_next_question(memor
     assert say(a, "yes").text == "Created a page for Zanele. What else about the garden?"
 
 
-def test_undo_takes_back_an_answer_in_one_step(memory):
-    a = assistant(memory, "the garden")
-    say(a, "Ask me something.")
-    rel = say(a, "Mostly roses.").card
-    assert say(a, "undo").text.startswith("Undone:")
-    assert not memory.vault.abs(rel).exists()
-
-
-def test_that_wasnt_an_answer_files_it_as_an_ordinary_note_and_asks_again(memory):
+def test_undoing_an_answer_takes_it_back_and_asks_its_question_again(memory):
     a = assistant(memory, "the garden")
     say(a, "Ask me something.")
     rel = say(a, "The boiler code is E4.").card
-    reply = say(a, "That wasn't an answer.")
-    assert reply.text == "OK, it's an ordinary note now. Tell me about the garden."
-    card = parse_card(memory.vault.read(rel))
-    assert card.raw == "The boiler code is E4."
-    assert "Tell me about the garden." not in card.extra
-    assert not card.meta.get("places")
+    reply = say(a, "undo")
+    assert reply.text.startswith("Undone:")
+    assert reply.text.endswith("Tell me about the garden.")
+    assert not memory.vault.abs(rel).exists()
 
 
-def test_that_wasnt_an_answer_with_no_answer_given(memory):
-    assert say(assistant(memory, "the garden"), "That wasn't an answer.").text == "There's no answer to take back."
+@pytest.mark.parametrize("said", ["That wasn't an answer.", "That's wrong."])
+def test_saying_it_wasnt_an_answer_is_undo(memory, said):
+    a = assistant(memory, "the garden")
+    say(a, "Ask me something.")
+    rel = say(a, "The boiler code is E4.").card
+    assert say(a, said).text.endswith("Tell me about the garden.")
+    assert not memory.vault.abs(rel).exists()
 
 
 def test_after_the_last_question_it_says_so(memory):

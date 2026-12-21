@@ -126,6 +126,34 @@ def test_an_old_version_can_be_read_and_restored(cfg, browser):
     assert browser.get("/api/notes", params={"q": "wiped"}).json()["notes"] == []
 
 
+def test_a_deleted_note_is_gone_and_can_be_put_back(cfg, browser):
+    _log_in(cfg, browser)
+    path = _paella_path(browser)
+    note = browser.get("/api/note", params={"path": path}).json()
+    r = browser.delete("/api/note", params={"path": path, "version": note["version"]}, headers=SAFE)
+    assert r.status_code == 200
+    assert not (cfg.vault / path).exists()
+    assert path not in [n["path"] for n in browser.get("/api/notes", params={"q": "paella"}).json()["notes"]]
+    assert (
+        browser.post("/api/restore", json={"path": path, "sha": r.json()["restore"]}, headers=SAFE).status_code == 200
+    )
+    assert (cfg.vault / path).read_text(encoding="utf-8") == note["text"]
+
+
+def test_a_note_changed_since_it_was_opened_is_not_deleted(cfg, browser):
+    _log_in(cfg, browser)
+    path = _paella_path(browser)
+    note = browser.get("/api/note", params={"path": path}).json()
+    (cfg.vault / path).write_text(note["text"] + "\nEdited in Obsidian.\n", encoding="utf-8")
+    r = browser.delete("/api/note", params={"path": path, "version": note["version"]}, headers=SAFE)
+    assert r.status_code == 409
+    assert (cfg.vault / path).exists()
+    assert (
+        browser.delete("/api/note", params={"path": "cards/nothing.md", "version": "x"}, headers=SAFE).status_code
+        == 404
+    )
+
+
 @pytest.mark.parametrize("path", ["../outside.md", "/etc/passwd", ".git/config", "notes.txt", "cards/../../x.md"])
 def test_paths_outside_the_vaults_notes_are_refused(cfg, browser, path):
     _log_in(cfg, browser)
@@ -226,3 +254,13 @@ def test_a_summary_left_behind_by_a_transcript_fix_is_flagged_and_can_be_rewritt
     note = _note(browser, path)
     assert note["stale"] is False
     assert f"{NEIGHBOR} lent me her ladder" in note["body"]
+
+
+def test_about_me_opens_your_page_making_it_the_first_time(cfg, browser):
+    _log_in(cfg, browser)
+    first = browser.post("/api/me", headers=SAFE)
+    assert first.status_code == 200
+    page = _note(browser, first.json()["path"])
+    assert page["title"] == "Me"
+    assert page["meta"]["me"] is True
+    assert browser.post("/api/me", headers=SAFE).json()["path"] == first.json()["path"]

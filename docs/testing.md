@@ -193,11 +193,14 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 48 realistic utterances through the same parser the server uses, and scores intent,
-card type, date and names, plus time per utterance (median and 95th percentile). 13 of them are said right after
-an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual (a
-question, a note, "open…"). The first row is the no-model baseline, where everything the rules don't recognise is
-taken for the answer. Pull the candidates, then compare:
+`mymind bench-parser` runs 91 realistic utterances through the same parser the server uses, and scores intent,
+card type, date and names, plus time per utterance (median and 95th percentile). Intent includes yes or no for the
+11 said while a question waits ("fo sho", "I'd rather not"), and whether a memory is about you. 18 are said right
+after an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual
+(a question, a note). 27 are in German and Spanish, which have no phrase file, so the model reads every one;
+the line under each row breaks intent accuracy down by language and by who understood it (a phrase, or the model).
+The first row is the no-model baseline, where everything no phrase recognises is taken for the answer. Pull the
+candidates, then compare:
 
 ```bash
 ollama pull qwen2.5:7b-instruct
@@ -260,20 +263,34 @@ the 400 from the refused model.
 
 With a client paired, say each and check the spoken reply and the note in the web UI:
 
-1. "Remember that Annabel lent me her ladder." Then "That was Andy, not Annabel.": "Fixed: Andy, not
-   Annabel.", followed by an offer of a page if Andy is new. The card's transcript, summary and people say
-   Andy.
-2. "No, call it The ladder." renames it. "Undo" twice restores the original.
-3. In the web UI, edit the card's summary, then its `## Raw capture`: the note shows the stale banner, and "Rewrite
+1. "Remember that Annabel lent me her ladder." Then "That's wrong.": "Undone: …", and the card is gone.
+2. In the web UI, edit a card's summary, then its `## Raw capture`: the note shows the stale banner, and "Rewrite
    summary from the transcript" replaces your summary (the history keeps it).
-4. "Open Annabel", "follow Lisbon", "back", "that reminds me of …" (answer yes) and "undo" each do what the
-   README says.
-5. "Remember I had coffee with Zanele." then "Yes, please.": "Created a page for Zanele."
-6. "Create a page for sourdough baking.": a topic page. "Add a person named Bongani.": a person page. Neither saves a
-   card.
-7. "Remember I went to my birthday party." then "That's wrong.": "OK, I took that back: …", and the card is gone.
-8. "My name is …" (yours): "Got it, you're …", and your person page has `me: true`. Save "Bongani is Zanele's
-   partner." and ask "Who is Bongani?": the answer doesn't call you Zanele.
+3. Ask "Who made paella?", then "That reminds me of cooking over a fire at the lake." (answer yes): the new card
+   links to the paella card.
+4. "Remember I had coffee with Zanele." then "Fo sho.": "Created a page for Zanele." (the model reads the yes).
+5. "Remember the gate code is 1234." then "Delete this.": it asks which note, and deletes nothing. "Delete the note
+   about the gate code." then "no" keeps it; again, then "yes": "Deleted …", and it's gone from the web UI. "Undo"
+   brings it back. "Delete the page for Zanele." names how many cards mention Zanele; "no".
+6. "I'm allergic to cats.": saved, and the web UI's **About me** opens a page titled "Me" (`me: true`) that lists
+   the card. Rename the page to your name in the web UI; save "Bongani is Zanele's partner." and ask "Who is
+   Bongani?": the answer doesn't call you Zanele.
+7. Save something, wait more than five minutes, then "Undo": it names the change and asks first; "yes" undoes it.
+8. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+
+## Language check
+
+With the language model running, a multilingual Whisper model (`[stt] model = "small"`) and a client paired:
+
+1. `mymind translate-replies de` writes `replies/de.yaml` in the state folder; skim it (any reply left in English is
+   named at the top) and restart the server.
+2. In the web UI's **Devices** tab, set the client's language to `de` (with `small.en`, this is refused).
+3. Say "Merk dir, dass ich vorgestern mit Theo klettern war." The reply is German, the card is dated two days ago,
+   and its title is German.
+4. "Was habe ich mit Theo gemacht?": answered in German. "Mach das rückgängig.": asked first ("… rückgängig
+   machen?"), done on "ja".
+5. Set `[tts] voices = { de = "<a German voice>" }`: replies are spoken in it. Clear the device's language: English
+   again, in the usual voice.
 
 ## Interview check
 
@@ -287,8 +304,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.
 5. Say something unrelated without a trigger word ("The boiler code is E4."). It's saved as an ordinary note if the
-   model judges it isn't an answer; if it was taken for the answer, "That wasn't an answer" makes it an ordinary note
-   (no question, not under the person) and the question is asked again.
+   model judges it isn't an answer; if it was taken for the answer, "That wasn't an answer" takes it back and the
+   question is asked again.
 6. "Skip." A question on another subject. Start a new interview later: the skipped subject isn't asked about.
 7. "Undo" right after an answer removes its card.
 8. "That's enough." "OK.", and the icon goes back to idle.

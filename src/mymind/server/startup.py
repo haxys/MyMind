@@ -20,10 +20,12 @@ from ..nlu.embed import make_embedder
 from ..nlu.llm import LlmClient, LlmError, make_llm
 from ..nlu.llm import check as check_llm
 from ..nlu.parser import Parser
-from ..nlu.rules import summary_of
+from ..nlu.phrasebook import phrases_for
 from ..questions import VaultQuestions
+from ..saying import REPLIES, replies_for
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
+from .auth import Devices
 from .deps import Services
 from .health import Health
 from .pipeline import Pipeline
@@ -66,8 +68,18 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         cfg.embedding.min_similarity,
         questions=parts.questions or VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
+        replies=lambda language: replies_for(language, cfg.state_dir / REPLIES),
     )
-    pipeline = Pipeline(memory, stt, tts, assistant, keep_audio=cfg.audio.keep)
+    devices = Devices(cfg.state_dir)
+    pipeline = Pipeline(
+        memory,
+        stt,
+        tts,
+        assistant,
+        keep_audio=cfg.audio.keep,
+        language_of=lambda device: devices.language(device) or cfg.stt.language,
+        voice_for=lambda language: cfg.tts.voices.get(language),  # noqa: PLW0108 - settings may replace cfg.tts
+    )
     backup = Backup(
         cfg.vault, cfg.state_dir, cfg.backup.dir, warn_after_days=cfg.backup.warn_after_days, system=system_backup()
     )
@@ -90,7 +102,7 @@ def _memory(cfg: Config) -> MemoryService:
         cfg.vault,
         cfg.state_dir,
         history=cfg.history.enabled,
-        summarize=summary_of,
+        summarize=phrases_for("en").summary_of,
         watch_quiet_s=cfg.watch.quiet_s,
         commit_quiet_s=cfg.history.commit_quiet_s,
         embedder=make_embedder(cfg.embedding),
