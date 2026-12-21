@@ -95,7 +95,9 @@ class Session:
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
     just_saved: str | None = None  # the card saved by the last thing said, for "that's wrong"
-    say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in the device's language
+    language: str = ENGLISH  # the device's
+    say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
+    # reply file for it)
 
     def go(self, card: str) -> None:
         if self.focus and self.focus != card:

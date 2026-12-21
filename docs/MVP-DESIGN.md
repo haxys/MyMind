@@ -429,15 +429,17 @@ check that placeholders survived runs on the draft. Settings offer only language
 runtime instead (translating each reply as it's spoken) was rejected: it adds a model call to every reply, and
 mistranslations would be different each time and never reviewed.
 
-**Voices.** Each language needs a voice: `[tts.voices]` maps a language to a macOS voice or a Piper `.onnx` file
-(Piper has voices for about 30 languages). With no voice for the language, setup says so rather than reading
-another language with an English voice.
+**Voices.** Each language needs a voice: `[tts] voices = { de = "Anna" }` maps a language to a macOS voice or a
+Piper `.onnx` file (Piper has voices for about 30 languages); a language without one uses `tts.voice`.
 
-**Time phrases and search.** The table of fuzzy time phrases ("the other day", "recently") moves into the phrase
-file; for languages without one, `dateparser` (which reads relative dates in about 200 locales) is given the
-language. Search's stop-word list becomes per language. The default embedding model, `nomic-embed-text`, is mostly
-English: setup suggests a multilingual one (`bge-m3`) for any other language. Changing it re-embeds every card, as
-it does today.
+**Time phrases and search.** English keeps its own table of fuzzy time phrases ("the other day", "recently"). In
+other languages the model copies the time phrase, as it does in English, and `dateparser` resolves it in that
+language ("vorgestern", "am 3. Dezember"); it is weaker than the English table (it misses "hace dos días", and
+knows no spans such as "recently"), and without a model nothing finds a time phrase, so a question in another
+language isn't narrowed by when. A time-phrase table in each language's phrase file is the fix, when someone writes
+one. Search's stop words stay English: one vault can hold several languages, and a stop word missed only makes a
+keyword search a little broader. The default embedding model, `nomic-embed-text`, is mostly English: for another
+language, choose a multilingual one (`bge-m3`) in settings. Changing it re-embeds every card, as it does today.
 
 **What stays English:** the model's own instructions (models follow English instructions best, whatever language
 you speak), the code, logs and the web UI's labels. The web UI can follow later, using the same reply files.

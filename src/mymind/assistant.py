@@ -149,7 +149,7 @@ class Assistant:
         intent = self.parser.parse(text, answering=answering, confirming=confirming, language=language)
         with self._lock:
             session = self._sessions.setdefault(device, Session())
-            session.say = self.replies(language)
+            session.language, session.say = language, self.replies(language)
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
             if isinstance(intent, AddPage) and not intent.me and _offered(session, intent.name):
@@ -223,7 +223,7 @@ class Assistant:
     # ------------------------------------------------------------ remember
     def _remember(self, intent: Remember, said: str, device: str, when: datetime, session: Session) -> Reply:
         linked_to = session.focus if intent.link_to_focus else None
-        draft, matches = self._draft(intent, said, device, when)
+        draft, matches = self._draft(intent, said, device, when, session.language)
         rel = self._save(draft, when, session)
         if linked_to and (other := self._note(linked_to)):
             reason = intent.link_reason or session.say("reminded_me")
@@ -231,7 +231,9 @@ class Assistant:
         session.questions.extend(self._questions(rel, matches))
         return self._with_next(session.say("saved", title=sentence_end(draft.title)), session, rel)
 
-    def _draft(self, intent: Remember, said: str, device: str, when: datetime) -> tuple[CardDraft, list[NameMatch]]:
+    def _draft(
+        self, intent: Remember, said: str, device: str, when: datetime, language: str
+    ) -> tuple[CardDraft, list[NameMatch]]:
         """A new card from what was said, and the names in it as matched against the vault."""
         people, places = intent.people, intent.places
         if not (people or places) and self.parser.llm is None:
@@ -242,7 +244,7 @@ class Assistant:
         named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: []}
         for m in matches:
             named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
-        occurred = resolve_when(intent.when, when, future=intent.type == "task") or when.date()
+        occurred = resolve_when(intent.when, when, future=intent.type == "task", language=language) or when.date()
         draft = CardDraft(
             title=intent.title or placeholder_title(intent.text),
             summary=as_sentence(intent.text),
@@ -271,7 +273,7 @@ class Assistant:
 
     # ------------------------------------------------------------ recall
     def _recall(self, intent: Recall, when: datetime, session: Session) -> Reply:
-        reply = self.answers.answer(intent.question, when, intent.when, session.say)
+        reply = self.answers.answer(intent.question, when, intent.when, session.say, session.language)
         if reply.card:
             session.go(reply.card)
         return reply
@@ -457,7 +459,7 @@ class Assistant:
         if session.interview is None:  # it ended meanwhile (another capture from this device)
             return self._remember(intent.memory, said, device, when, session)
         asked = session.interview.question
-        draft, matches = self._draft(intent.memory, said, device, when)
+        draft, matches = self._draft(intent.memory, said, device, when, session.language)
         rel = self._save(answer_to(draft, asked, session.say), when, session)
         session.last_answer = FiledAnswer(rel, asked)
         session.questions.extend(self._questions(rel, matches))

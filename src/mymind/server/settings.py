@@ -59,7 +59,7 @@ SETTINGS = (
     Setting("llm", "model", "Model", "Compare models with mymind bench-parser."),
     Setting("embedding", "backend", "Search by meaning", "none: keywords only.", choices=("openai", "none")),
     Setting("embedding", "base_url", "Embedding server"),
-    Setting("embedding", "model", "Embedding model", "Changing it embeds every note again."),
+    Setting("embedding", "model", "Embedding model", "Changing it embeds every note again. Not English? Try bge-m3."),
     Setting(
         "embedding",
         "min_similarity",

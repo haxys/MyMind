@@ -44,11 +44,13 @@ class Pipeline:
         *,
         keep_audio: bool = False,
         language_of: Callable[[str], str] = lambda _device: "en",
+        voice_for: Callable[[str], str | None] = lambda _language: None,
     ):
         self.mymind = mymind
         self.assistant = assistant
         self.stt = stt
         self.language_of = language_of  # device -> the language it speaks and hears
+        self.voice_for = voice_for  # language -> its voice (None: the configured one)
         self.tts = tts
         self.keep_audio = keep_audio
         self._stt_lock = threading.Lock()  # one transcription at a time keeps memory predictable
@@ -111,6 +113,8 @@ class Pipeline:
             with self._tts_lock:
                 self.tts = tts
 
-    def speak(self, text: str) -> Iterator[tuple[np.ndarray, int]]:
+    def speak(self, text: str, device: str) -> Iterator[tuple[np.ndarray, int]]:
+        """`text` spoken in the voice for `device`'s language."""
+        voice = self.voice_for(self.language_of(device))
         with self._tts_lock:
-            yield from self.tts.synth(text)
+            yield from self.tts.synth(text, voice)

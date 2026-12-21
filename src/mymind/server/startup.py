@@ -76,6 +76,7 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         assistant,
         keep_audio=cfg.audio.keep,
         language_of=lambda device: devices.language(device) or cfg.stt.language,
+        voice_for=lambda language: cfg.tts.voices.get(language),  # noqa: PLW0108 - settings may replace cfg.tts
     )
     backup = Backup(
         cfg.vault, cfg.state_dir, cfg.backup.dir, warn_after_days=cfg.backup.warn_after_days, system=system_backup()

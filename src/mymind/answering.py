@@ -64,10 +64,19 @@ class Answers:
     def use_llm(self, llm: LlmClient | None) -> None:
         self.answerer = Answerer(llm)
 
-    def answer(self, question: str, spoken_at: datetime, when: str | None = None, say: Replies | None = None) -> Reply:
-        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise)."""
+    def answer(
+        self,
+        question: str,
+        spoken_at: datetime,
+        when: str | None = None,
+        say: Replies | None = None,
+        language: str = ENGLISH,
+    ) -> Reply:
+        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise).
+        `say`: the replies to answer with; `language`: the question's."""
         say = say or replies_for(ENGLISH)
-        hits = self.searcher.ask(question, when or find_when(question), spoken_at, limit=MATCHES)
+        phrase = when or find_when(question, language)
+        hits = self.searcher.ask(question, phrase, spoken_at, limit=MATCHES, language=language)
         if not hits:
             return Reply(say("nothing_found"), how=HOW_NOTHING)
         found = tuple(Found.of(h) for h in hits)

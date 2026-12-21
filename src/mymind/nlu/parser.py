@@ -36,7 +36,8 @@ _DETAILS = """For a memory, also give:
 - type: one of event, thought, fact, quote, recommendation, idea, task.
 - when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
 - people, places: names exactly as said, only those mentioned. Never invent any.
-- tags: up to 3 short lowercase topic words."""
+- tags: up to 3 short lowercase topic words.
+Write the title and tags in the language they spoke."""
 
 
 def parse_prompt(menu: str) -> str:
@@ -96,19 +97,19 @@ def _names(value: Any) -> tuple[str, ...]:
     return tuple(seen.values())
 
 
-def _when(phrase: str | None, text: str) -> str | None:
+def _when(phrase: str | None, text: str, language: str) -> str | None:
     """The model's time phrase if it was actually said; otherwise whatever time phrase the words contain."""
-    return phrase if phrase and said(phrase, text) else find_when(text)
+    return phrase if phrase and said(phrase, text) else find_when(text, language)
 
 
-def _remember(text: str, data: dict[str, Any]) -> Remember:
+def _remember(text: str, data: dict[str, Any], language: str) -> Remember:
     """The model's reading, kept only where it is grounded in what was said (small models invent dates and names)."""
     kind = data.get("type")
     return Remember(
         text=text,
         title=_text(data.get("title")),
         type=kind if kind in CARD_TYPES else None,
-        when=_when(_text(data.get("when")), text),
+        when=_when(_text(data.get("when")), text, language),
         people=tuple(n for n in _names(data.get("people")) if said(n, text)),
         places=tuple(n for n in _names(data.get("places")) if said(n, text)),
         tags=tuple(t.lower() for t in _names(data.get("tags")))[:3],
@@ -134,15 +135,15 @@ class Parser:
         situation = Situation(confirming=confirming, interviewing=answering is not None)
         intent = self.phrasebook(language).match(text, situation)
         if answering and (intent is None or _maybe_answer(intent, text)):
-            intent = self._answer(text, answering) or intent
+            intent = self._answer(text, answering, language) or intent
         if intent is None:
-            intent = self._classify(text, situation)  # a memory comes back with its details filled in
+            intent = self._classify(text, situation, language)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
-            intent = self._enrich(intent)
+            intent = self._enrich(intent, language)
         if isinstance(intent, AddPage) and intent.kind is None:
             intent = replace(intent, kind=self._page_kind(intent.name))
         if isinstance(intent, Recall):  # names and times in a question are matched in code, not by the model
-            return replace(intent, when=find_when(intent.question))
+            return replace(intent, when=find_when(intent.question, language))
         return intent
 
     def _ask(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any] | None:
@@ -154,11 +155,11 @@ class Parser:
             log.warning("model unavailable, using phrases only: %s", e)
             return None
 
-    def _enrich(self, intent: Remember) -> Remember:
+    def _enrich(self, intent: Remember, language: str) -> Remember:
         data = self._ask(ENRICH_PROMPT, intent.text, ENRICH_SCHEMA)
         if data is None:
-            return replace(intent, when=find_when(intent.text))
-        enriched = _remember(intent.text, data)
+            return replace(intent, when=find_when(intent.text, language))
+        enriched = _remember(intent.text, data, language)
         return replace(  # a phrase's certainty beats the model's guess
             enriched,
             type=intent.type or enriched.type,
@@ -172,23 +173,23 @@ class Parser:
         kind = (data or {}).get("kind")
         return kind if kind in ("person", "place", "project") else "topic"
 
-    def _answer(self, text: str, question: str) -> InterviewAnswer | None:
+    def _answer(self, text: str, question: str, language: str) -> InterviewAnswer | None:
         """The answer to the question, read as a memory; None if the model says it isn't one."""
         data = self._ask(ANSWERS_PROMPT, f"Question: {question}\nThey said: {text}", ANSWERS_SCHEMA)
         if data is None:
-            return InterviewAnswer(Remember(text, when=find_when(text)))
+            return InterviewAnswer(Remember(text, when=find_when(text, language)))
         if data.get("answers") is False:
             return None
-        return InterviewAnswer(_remember(text, data))
+        return InterviewAnswer(_remember(text, data, language))
 
-    def _classify(self, text: str, situation: Situation) -> Intent:
+    def _classify(self, text: str, situation: Situation, language: str) -> Intent:
         schema, menu = schema_and_menu(situation, _FIELDS)
         data = self._ask(parse_prompt(menu), text, schema)
         spec = SPECS.get(str((data or {}).get("intent")))
         if data is None or spec is None or spec.name not in schema["properties"]["intent"]["enum"]:
             return Unknown(text)
         if spec.name == "remember":
-            return _remember(text, data)
+            return _remember(text, data, language)
         intent = spec.build(text, slots_of(spec, text, data))
         if intent is None:
             return Unknown(text)

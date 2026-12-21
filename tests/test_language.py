@@ -1,15 +1,21 @@
 """Each paired device speaks its own language; the server's `stt.language` is the default (design §8.1)."""
 
+from datetime import datetime, timedelta, timezone
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import FakeLlm
+from mymind.assistant import Assistant
+from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
 from mymind.nlu.phrasebook import PhraseBook, phrases_for
 from mymind.server.app import create_app
 from mymind.server.auth import Devices
 from mymind.speech.audio import SAMPLE_RATE
 from mymind.speech.stt import DummySTT
+from mymind.speech.tts import DummyTTS
 
 GERMAN = PhraseBook.from_yaml(r"""
 - intent: remember
@@ -113,3 +119,39 @@ def test_an_unknown_device_has_no_language_to_set(cfg, client):
     cfg.stt.model = "small"
     h = _pair(cfg, client, "kitchen")
     assert _language(client, h, "attic", "de").status_code == 404
+
+
+class ListeningTTS(DummyTTS):
+    """Speaks a tone, and notes the voice it was asked to use."""
+
+    def __init__(self, cfg):
+        super().__init__(cfg)
+        self.voices = []
+
+    def synth(self, text, voice=None):
+        self.voices.append(voice)
+        return super().synth(text, voice)
+
+
+def test_each_language_is_spoken_in_its_own_voice(cfg, stt):
+    cfg.stt.model = "small"
+    cfg.tts.voices = {"de": "Anna"}
+    tts = ListeningTTS(cfg.tts)
+    with TestClient(create_app(cfg, stt=stt, tts=tts, watch=False)) as client:
+        h = _pair(cfg, client, "kitchen")
+        pipeline = client.app.state.services.pipeline
+        list(pipeline.speak("Hello.", "kitchen"))
+        _language(client, h, "kitchen", "de")
+        list(pipeline.speak("Hallo.", "kitchen"))
+    assert tts.voices == [None, "Anna"]  # None: the configured voice
+
+
+def test_a_memory_in_another_language_is_dated_by_its_own_time_phrase(vault, tmp_path):
+    memory = MemoryService(vault, tmp_path / "s", commit_quiet_s=60)
+    memory.scan()
+    llm = FakeLlm({"title": "Bob getroffen", "type": "event", "when": "vorgestern", "people": ["Bob"]})
+    assistant = Assistant(memory, Parser(llm, phrasebook=lambda _language: GERMAN))
+    spoken = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
+    reply = assistant.handle("Merk dir, dass ich vorgestern Bob getroffen habe.", "kitchen", spoken, language="de")
+    assert "occurred: '2026-12-17'" in memory.vault.read(reply.card)
+    memory.close()

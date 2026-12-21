@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta
+from typing import Any
 
+ENGLISH = "en"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MONTHS = (
     "january", "february", "march", "april", "may", "june",
@@ -43,8 +45,11 @@ _PATTERN = re.compile(
 )
 
 
-def find_when(text: str) -> str | None:
-    """The first time phrase in `text` that `resolve_when` understands, as spoken."""
+def find_when(text: str, language: str = ENGLISH) -> str | None:
+    """The first time phrase in `text` that `resolve_when` understands, as spoken. English only: in other languages
+    the model copies the phrase (finding it in code would need each language's table)."""
+    if language != ENGLISH:
+        return None
     m = _PATTERN.search(text)
     return m.group(0) if m else None
 
@@ -65,11 +70,15 @@ def _weekday(phrase: str, today: date, future: bool) -> date | None:
     return today - timedelta(days=back)  # "on Wednesday" in a memory: the most recent one, today included
 
 
-def resolve_when(phrase: str | None, spoken_at: datetime, *, future: bool = False) -> date | None:
+def resolve_when(
+    phrase: str | None, spoken_at: datetime, *, future: bool = False, language: str = ENGLISH
+) -> date | None:
     """The date `phrase` refers to, or None if it doesn't name one. `future`: it's a plan, so a bare weekday
-    ("on Monday") means the coming one rather than the last one."""
+    ("on Monday") means the coming one rather than the last one. Other languages than English go to dateparser."""
     if not phrase:
         return None
+    if language != ENGLISH:
+        return _parsed(phrase, spoken_at, language, future=future)
     p = re.sub(r"\s+", " ", phrase.strip().lower())
     today = spoken_at.date()
     if p in _OFFSETS:
@@ -85,23 +94,39 @@ def resolve_when(phrase: str | None, spoken_at: datetime, *, future: bool = Fals
 def _absolute(phrase: str, spoken_at: datetime) -> date | None:
     if not re.search(r"\d", phrase):  # dateparser reads too much into words alone ("recently", "banana")
         return None
-    import dateparser  # slow to import: only when needed
+    return _parsed(phrase, spoken_at, ENGLISH)
 
-    found = dateparser.parse(
-        phrase,
-        languages=["en"],
-        settings={"RELATIVE_BASE": spoken_at.replace(tzinfo=None), "PREFER_DATES_FROM": "past"},
-    )
+
+def _parsed(phrase: str, spoken_at: datetime, language: str, *, future: bool = False) -> date | None:
+    """dateparser's reading of a time phrase; failing that, of the date it finds inside it ("am 3. Dezember")."""
+    import dateparser  # slow to import: only when needed
+    from dateparser.search import search_dates
+
+    settings: Any = {
+        "RELATIVE_BASE": spoken_at.replace(tzinfo=None),
+        "PREFER_DATES_FROM": "future" if future else "past",
+    }
+    try:
+        found = dateparser.parse(phrase, languages=[language], settings=settings)
+        if found is None and language != ENGLISH:
+            inside = search_dates(phrase, languages=[language], settings=settings)
+            found = inside[0][1] if inside else None
+    except ValueError:  # a language dateparser doesn't know
+        return None
     return found.date() if found else None
 
 
 Window = tuple[date, date]  # first and last day, inclusive
 
 
-def when_window(phrase: str | None, spoken_at: datetime) -> Window | None:
-    """The days a question's time phrase covers ("the other day" = one to ten days ago), or None."""
+def when_window(phrase: str | None, spoken_at: datetime, language: str = ENGLISH) -> Window | None:
+    """The days a question's time phrase covers ("the other day" = one to ten days ago), or None. In other
+    languages than English, only the day a phrase names."""
     if not phrase:
         return None
+    if language != ENGLISH:
+        day = resolve_when(phrase, spoken_at, language=language)
+        return (day, day) if day else None
     p = re.sub(r"\s+", " ", phrase.strip().lower())
     today = spoken_at.date()
     if (span := _span(p, today)) is not None:

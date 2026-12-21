@@ -5,6 +5,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Voices and dates per language:** `[tts] voices` gives each language its own voice; a time phrase in another
+  language ("vorgestern") dates a memory; titles, tags and answers from the model follow the language spoken.
 - **Delete a card or page:** "delete this", "remove it" or "delete the page for Annabel", after a yes; "undo"
   brings it back. The web UI has a Delete button, with an Undo. A deleted page's name stays on the cards that
   mention it.
