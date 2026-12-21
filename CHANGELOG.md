@@ -5,6 +5,11 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Pages by asking:** "add a person named…", "add a place called…", "create a page for…". A page for anything that
+  isn't a person, place or project is a new kind, a **topic** (`topics/`).
+- **Who you are:** "my name is…" or "call me…" marks your person page `me: true`, and answers are told that name is
+  you, so a note about someone else isn't read back as about you.
+- **"That's wrong"** right after a save takes it back.
 - **"Ask me something":** an interview that fills gaps in your notes (how you met someone you mention often, the
   story behind a place, when something happened). Answers become new linked cards with their question; "skip",
   "stop" and "that wasn't an answer" steer it, and it ends quietly after `[interview] wait_s` (2 minutes) without a
@@ -115,6 +120,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ### Fixed
 - A yes or no with more words ("Yes, please.", "No, thanks.") now answers a waiting question, such as
   whether to create a page for a new name, instead of being taken for a question about your notes.
+- "I couldn't find …" no longer ends in two full stops.
 - macOS: a shortcut without Accessibility permission no longer fails silently. Setup, the tray menu and
   `mymind-client shortcut` say which program to switch on, and the shortcut works as soon as you do, with no restart.
 - Models that think before answering (such as qwen3.5) now answer the parser directly instead of running out of

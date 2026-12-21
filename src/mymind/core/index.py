@@ -25,7 +25,7 @@ from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "4"
+SCHEMA_VERSION = "5"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS notes(
     id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
     created TEXT, occurred TEXT, summary TEXT, raw TEXT, mtime REAL, hash TEXT,
-    dated INTEGER NOT NULL  -- the note says when it happened (else `occurred` is when it was written)
+    dated INTEGER NOT NULL,  -- the note says when it happened (else `occurred` is when it was written)
+    me INTEGER NOT NULL DEFAULT 0  -- a person page marked `me: true`: the person using MyMind
 );
 CREATE INDEX IF NOT EXISTS notes_occurred ON notes(occurred);
 CREATE TABLE IF NOT EXISTS note_keys(note_id TEXT NOT NULL, key TEXT NOT NULL);
@@ -266,8 +267,8 @@ class Index:
             said = _iso_date(card.meta.get("occurred")) or _iso_date(card.meta.get("date"))
             occurred = said or _iso_date(created)
             self.db.execute(
-                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, mtime, hash, dated)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, mtime, hash, dated, me)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     note_id,
                     relpath,
@@ -280,6 +281,7 @@ class Index:
                     mtime,
                     hash_,
                     bool(said),
+                    card.meta.get("me") is True and note_type == EntityKind.PERSON.value,
                 ),
             )
             keys = _Keys()
@@ -367,6 +369,12 @@ class Index:
         with self._lock:
             r = self.db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
         return self._row(r) if r else None
+
+    def me(self) -> list[NoteRow]:
+        """The person pages marked as you (one, unless edited by hand), most recently changed first."""
+        with self._lock:
+            rows = self.db.execute("SELECT * FROM notes WHERE me ORDER BY mtime DESC").fetchall()
+        return [self._row(r) for r in rows]
 
     def resolve(self, name: str) -> list[NoteRow]:
         """Notes whose title, filename, alias or id matches `name` (case-insensitive)."""

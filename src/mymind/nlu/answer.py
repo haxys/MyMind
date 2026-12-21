@@ -77,12 +77,13 @@ class Answerer:
     def __init__(self, llm: LlmClient | None):
         self.llm = llm
 
-    def answer(self, question: str, notes: list[Note]) -> Answer | Unusable | None:
-        """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply."""
+    def answer(self, question: str, notes: list[Note], you: str | None = None) -> Answer | Unusable | None:
+        """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply.
+        `you`: the name of the person asking, if known."""
         if self.llm is None or not notes:
             return None
         try:
-            data = self.llm.complete_json(ANSWER_PROMPT, _prompt(question, notes), answer_schema(len(notes)))
+            data = self.llm.complete_json(ANSWER_PROMPT, _prompt(question, notes, you), answer_schema(len(notes)))
         except LlmError as e:
             log.warning("answering without the model: %s", e)
             return None
@@ -123,6 +124,10 @@ def _uncited(text: str) -> str:
     return text
 
 
-def _prompt(question: str, notes: list[Note]) -> str:
+def _prompt(question: str, notes: list[Note], you: str | None = None) -> str:
     listed = "\n\n".join(f"[{i}] {n.when}\ntitle: {n.title}\n{n.text[:NOTE_CHARS]}" for i, n in enumerate(notes, 1))
-    return f"Question: {question}\n\nNotes:\n{listed}"
+    who = (
+        f'The person asking is {you}: where the notes say {you}, they mean the person asking ("you" in your answer).'
+        " Anyone else the notes name is someone else.\n\n"
+    )
+    return f"{who if you else ''}Question: {question}\n\nNotes:\n{listed}"

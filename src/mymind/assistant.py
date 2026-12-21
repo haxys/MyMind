@@ -32,6 +32,7 @@ from .nlu.intents import (
     Confirm,
     Fix,
     Follow,
+    IAm,
     Intent,
     InterviewAnswer,
     Link,
@@ -159,7 +160,7 @@ class Assistant:
             session = self._sessions.setdefault(device, Session())
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
-            if isinstance(intent, AddPage) and _offered(session, intent.name):
+            if isinstance(intent, AddPage) and not intent.me and _offered(session, intent.name):
                 intent = Confirm(yes=True)  # "create a page for Zanele", just offered: yes
             if not isinstance(intent, Confirm) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
@@ -209,8 +210,11 @@ class Assistant:
                 return self._fix(wrong, right, device, session)
             case Wrong():
                 return self._wrong(device, session)
-            case AddPage(name=name, kind=kind):
-                return self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
+            case AddPage(name=name, kind=kind, me=me):
+                reply = self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
+                return Reply(f"{reply.text} {self._i_am(name, device, session).text}", reply.card) if me else reply
+            case IAm(name=name):
+                return self._i_am(name, device, session)
             case StartInterview() | Skip() | StopInterview():
                 return self._steer_interview(intent, session)
             case InterviewAnswer():
@@ -363,6 +367,12 @@ class Assistant:
         rel = self.memory.add_entity(kind, name, device)
         session.go(rel)
         return Reply(f"Created a page for {name}.", rel)
+
+    def _i_am(self, name: str, device: str, session: Session) -> Reply:
+        name = as_title(name)
+        rel = self.memory.set_me(name, device)
+        session.go(rel)
+        return Reply(f"Got it, you're {name}.", rel)
 
     # ------------------------------------------------------------ correct
     def _rename(self, title: str, device: str, session: Session) -> Reply:

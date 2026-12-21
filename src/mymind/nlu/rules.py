@@ -11,6 +11,7 @@ from .intents import (
     Confirm,
     Fix,
     Follow,
+    IAm,
     Intent,
     Link,
     NotAnAnswer,
@@ -55,9 +56,10 @@ _FIX = re.compile(
 _ADD_PAGE = re.compile(
     r"^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?"
     r"(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+"
-    r"(?P<name>\S.*?)(?:,?\s+(?:that|who)(?:'s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$",
+    r"(?P<name>\S.*?)(?P<me>,?\s+(?:that|who)(?:'s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$",
     re.IGNORECASE,
 )
+_I_AM = re.compile(r"^(?i:my name is|my name's|call me)\s+(?P<name>[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,2})[.!]*$")
 _WRONG = re.compile(
     r"^(?:no,?\s+)?(?:that's|that is|that was|it's|it is)\s+(?:wrong|not right|incorrect)\b", re.IGNORECASE
 )
@@ -110,7 +112,11 @@ def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noq
     if (intent := next((i for test, i in _FIXED if test(said, bare)), None)) is not None:
         return intent
     if m := _ADD_PAGE.match(said):
+        if m.group("me"):
+            return AddPage(m.group("name").strip(), "person", me=True)
         return AddPage(m.group("name").strip(), (m.group("kind") or "").lower() or None)
+    if m := _I_AM.match(said):
+        return IAm(m.group("name"))
     if _WRONG.match(said):
         return Wrong()
     if m := _RENAME.match(said):

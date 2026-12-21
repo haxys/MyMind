@@ -19,6 +19,7 @@ from .intents import (
     Confirm,
     Fix,
     Follow,
+    IAm,
     Intent,
     InterviewAnswer,
     Link,
@@ -61,7 +62,7 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "link"
         case Undo():
             return "undo"
-        case AddPage():
+        case AddPage() | IAm():
             return "page"
         case Rename() | Fix() | Wrong():
             return "correct"

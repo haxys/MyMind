@@ -203,8 +203,12 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 
 - **Remember:** "Remember that…", or just tell it something. It saves a note with a title, the date it happened
   ("the other day" and "last Tuesday" are worked out for you) and the people and places in it. If a name is new or
-  sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no. While a question waits, the
-  tray icon is blue with a "?", and your next push-to-talk is the answer.
+  sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no ("Yes, please" works too).
+  While a question waits, the tray icon is blue with a "?", and your next push-to-talk is the answer.
+- **Pages:** "Add a person named Zanele", "add a place called Nando's" or "create a page for sourdough baking" makes a
+  page. With no kind given, it's a topic page unless the language model is sure it's a person, place or project.
+- **Who you are:** "My name is…" or "call me…" marks your own person page (`me: true` in its front matter), so
+  answers know which name in your notes is you.
 - **Ask:** "What movie did I watch with Annabel the other day?" It finds the notes that fit (names and times in the
   question narrow the search), and the language model answers from them alone ("Arrival, on Thursday the 17th.").
   If nothing fits, or the notes found don't hold the answer, it says so rather than guess. Without the model, it
@@ -216,7 +220,7 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   opened or saved is what "this" and "that" mean.
 - **Link:** "That reminds me of…" saves a new card and offers to link it to the one you just heard about ("Link it to
   Rafael's paella as 'reminded me'?"). "Link this to the Lisbon trip because…" links the open card, after a yes.
-- **Correct:** "No, call it Lost in Alfama" renames the card you just heard about. "That was Andy, not
+- **Correct:** "That's wrong" right after a save takes it back. "No, call it Lost in Alfama" renames the card you just heard about. "That was Andy, not
   Annabel" fixes a misheard word everywhere on it (the transcript, summary, title and people) and offers to create
   a page if the name is new. Fixing the transcript by hand, in the web UI or Obsidian, also updates the summary,
   unless you've edited the summary yourself; then the web UI asks before rewriting it.

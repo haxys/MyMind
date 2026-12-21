@@ -234,7 +234,7 @@ The vault is a git repository on the server, managed by MyMind with `dulwich` (p
 - **No remote.** Nothing is pushed anywhere. History is not a backup (see §16).
 - Commits never block the voice loop: they run in the background after the reply.
 
-### Entity page (person, place, project)
+### Entity page (person, place, project, topic)
 ```markdown
 ---
 id: 01JFQ2...
@@ -245,6 +245,10 @@ aliases: [Belle, Annabel M.]
 
 Free-form notes about Annabel.
 ```
+A topic page (`topics/`) is for anything that isn't a person, place or project. One person page may carry `me: true`:
+the person using MyMind. Answers are told that name means "you", so a note about someone else isn't read back as
+about you.
+
 Backlinks are computed by the index and shown in the UI. They are **not** written into the file, to keep files clean and avoid unnecessary changes.
 
 ## 7. Index (SQLite, derived)

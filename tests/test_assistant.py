@@ -418,5 +418,39 @@ def test_what_it_couldnt_find_is_said_with_one_full_stop(memory):
 def test_asking_for_the_page_it_just_offered_answers_its_question(memory):
     a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
     say(a, "Remember I had coffee with Zanele.")
-    assert say(a, "Create a page for Zanele that is me.") == "Created a page for Zanele."  # no confirm
+    assert say(a, "Create a page for Zanele, please.") == "Created a page for Zanele."
     assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
+
+
+# ---------------------------------------------------------------- who you are
+def me_pages(memory):
+    return [n.title for n in memory.index.recent(type="person") if parse_card(memory.vault.read(n.path)).meta.get("me")]
+
+
+@pytest.mark.parametrize("said", ["My name is Alice.", "My name's Alice", "Call me Alice."])
+def test_telling_it_your_name_marks_your_page_without_saving_a_card(memory, said):
+    a = assistant(memory, title="Name Alice")
+    assert say(a, said) == "Got it, you're Alice."
+    assert me_pages(memory) == ["Alice"]
+    assert not [h for h in memory.find("Alice") if h.note.title == "Name Alice"]
+
+
+def test_a_new_name_for_you_moves_the_mark(memory):
+    a = assistant(memory)
+    say(a, "My name is Alice.")
+    say(a, "Call me Bob.")
+    assert me_pages(memory) == ["Bob"]
+    assert [p.type for p in memory.index.resolve("Alice")] == ["person"]  # the page stays
+
+
+def test_asking_for_a_page_that_is_you_marks_it(memory):
+    a = assistant(memory, title="Coffee with Alice", people=["Alice"])
+    say(a, "Remember I had coffee with Alice.")
+    assert say(a, "Create a page for Alice, that's me.") == "Created a page for Alice. Got it, you're Alice."
+    assert me_pages(memory) == ["Alice"]
+
+
+def test_the_model_is_told_who_you_are_when_it_answers(memory):
+    say(assistant(memory), "My name is Alice.")
+    _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
+    assert "The person asking is Alice" in llm.asked[-1]

@@ -87,6 +87,14 @@ class AddPage:
 
     name: str
     kind: str | None = None
+    me: bool = False  # "…, that's me": the page is yours
+
+
+@dataclass(frozen=True)
+class IAm:
+    """ "My name is…", "call me…": the person page that is you."""
+
+    name: str
 
 
 @dataclass(frozen=True)
@@ -145,6 +153,7 @@ Intent = (
     | Rename
     | Fix
     | AddPage
+    | IAm
     | Wrong
     | StartInterview
     | Skip
