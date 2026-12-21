@@ -695,13 +695,23 @@ the hardware checks in [testing](testing.md), are for the server.
    launcher (a small `.app` on macOS, a Start-menu shortcut on Windows, a `.desktop` entry on Linux); `mymind
    update` and `uninstall` complete it. **One machine is the default.** Double-click installers that wrap the same
    commands, and signing them, can follow later; they need the owner's developer accounts.
-9. **"Ask me a question":** an interview mode for getting your life into MyMind. Asked ("ask me something",
-   "interview me"), it picks a gap in what you've remembered (a person you mention often but not how you met; a
-   place with no story) and asks about it; questions asked are kept, so none is repeated. Your next push-to-talk
-   is taken as the answer only if the question is still open (it lapses after a couple of minutes) **and** the
-   model judges that what you said answers it; otherwise it's handled as usual. The answer becomes a note with the
-   question attached, and the reply says how it was filed ("saved as your answer about meeting Annabel"); "that
-   wasn't an answer" files it as an ordinary note, and "skip" or "not now" ends the interview.
+9. **"Ask me a question":** an interview for getting your life into MyMind. It only starts when you ask ("ask me
+   something", "interview me"): MyMind never speaks up on its own, so it can't ask when you're not ready or not there.
+   - **What it asks about:** gaps in what you've remembered: a person you mention often but not how you met, a place
+     with no story, a card with no date. Questions asked are kept, so none is repeated.
+   - **It keeps going by itself.** After each answer it asks a follow-up on the same subject (at most two), then
+     moves to another sparse part of the vault; you never have to say "ask me another".
+   - **Answers add, never rewrite.** An answer becomes a card in your own words with the question attached, linked
+     to what it's about (so Annabel's page shows how you met), and new people and places mentioned are offered pages
+     as usual. Existing cards are never edited by the model, so undo and re-filing stay one simple step. Name
+     confirmations come before the next question.
+   - **Telling answers from other things:** your next push-to-talk is taken as the answer only if the model judges
+     that it answers the question; otherwise it's handled as usual (a question, a note, "open…") and the interview
+     question stays open. The reply says how an answer was filed ("saved as your answer about meeting Annabel");
+     "that wasn't an answer" files it as an ordinary note instead.
+   - **Your control:** "skip" (or "next") moves to another question, and that subject isn't asked about again for a
+     while. "Stop", "that's enough" or "not now" ends the interview at any point. With no reply for a couple of
+     minutes it ends quietly, and the tray shows it's no longer waiting.
 
 Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
 
