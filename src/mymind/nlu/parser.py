@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..core.card import CARD_TYPES
-from .intents import Intent, InterviewAnswer, Open, Recall, Remember, Unknown, Unsupported
+from .intents import AddPage, Intent, InterviewAnswer, Open, Recall, Remember, Unknown, Unsupported
 from .llm import LlmClient, LlmError
 from .rules import parse_rules
 from .when import find_when
@@ -65,6 +65,19 @@ said next.
   behind the old mill?"). False if it is something else: a question or request to the assistant, something
   unrelated they want kept, or "I don't know".
 {_DETAILS}
+Reply with JSON only."""
+
+PAGE_KIND_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"kind": {"type": "string", "enum": ["person", "place", "project", "topic"]}},
+    "required": ["kind"],
+}
+PAGE_KIND_PROMPT = """A person asked their memory assistant for a page about the name or phrase you are given.
+kind is:
+- person: only if it is clearly a person's name.
+- place: only if it is clearly a place (a town, a restaurant, a park, someone's house).
+- project: only if it is clearly a project they are working on.
+- topic: anything else, or if unsure.
 Reply with JSON only."""
 
 ENRICH_PROMPT = f"""You read one memory a person asked their memory assistant to keep.
@@ -131,6 +144,8 @@ class Parser:
             intent = self._classify(text)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
             intent = self._enrich(intent)
+        elif isinstance(intent, AddPage) and intent.kind is None:
+            intent = replace(intent, kind=self._page_kind(intent.name))
         if isinstance(intent, Recall):  # names and times in a question are matched in code, not by the model
             return replace(intent, when=find_when(intent.question))
         return intent
@@ -155,6 +170,12 @@ class Parser:
             link_to_focus=intent.link_to_focus,
             link_reason=intent.link_reason,
         )
+
+    def _page_kind(self, name: str) -> str:
+        """What a page asked for with no kind is about; a topic unless the model is sure."""
+        data = self._ask(PAGE_KIND_PROMPT, name, PAGE_KIND_SCHEMA)
+        kind = (data or {}).get("kind")
+        return kind if kind in ("person", "place", "project") else "topic"
 
     def _answer(self, text: str, question: str) -> InterviewAnswer | None:
         """The answer to the question, read as a memory; None if the model says it isn't one."""

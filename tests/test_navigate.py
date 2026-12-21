@@ -173,3 +173,21 @@ def test_undo_wont_overwrite_a_change_made_since(memory, mymind):
     reply = mymind("Undo.")
     assert "changed since" in reply.text
     assert memory.vault.read(saved) == edited
+
+
+# ---------------------------------------------------------------- "that's wrong"
+@pytest.mark.parametrize("said", ["That's wrong.", "That's wrong. I didn't say anything about my birthday.",
+                                  "No, that's not right.", "That is incorrect"])  # fmt: skip
+def test_thats_wrong_right_after_a_save_takes_it_back(memory, mymind, said):
+    saved = mymind("Remember that the spare key is under the blue pot.").card
+    reply = mymind(said)
+    assert reply.text.startswith("OK, I took that back:")
+    assert not memory.vault.abs(saved).exists()
+
+
+def test_thats_wrong_after_anything_else_says_how_to_fix_a_card(memory, mymind):
+    saved = mymind("Remember that the spare key is under the blue pot.").card
+    mymind("Open Rafael.")
+    reply = mymind("That's wrong.")
+    assert "undo" in reply.text
+    assert memory.vault.abs(saved).exists()

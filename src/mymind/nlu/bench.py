@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from .intents import (
+    AddPage,
     Back,
     Confirm,
     Fix,
@@ -32,6 +33,7 @@ from .intents import (
     Undo,
     Unknown,
     Unsupported,
+    Wrong,
 )
 from .parser import Parser
 from .when import resolve_when
@@ -59,7 +61,9 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "link"
         case Undo():
             return "undo"
-        case Rename() | Fix():
+        case AddPage():
+            return "page"
+        case Rename() | Fix() | Wrong():
             return "correct"
         case InterviewAnswer():
             return "answer"

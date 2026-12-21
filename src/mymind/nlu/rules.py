@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 
 from .intents import (
+    AddPage,
     Back,
     Confirm,
     Fix,
@@ -21,6 +22,7 @@ from .intents import (
     StartInterview,
     StopInterview,
     Undo,
+    Wrong,
 )
 
 _REMEMBER = re.compile(
@@ -49,6 +51,15 @@ _RENAME = re.compile(
 )
 _FIX = re.compile(
     r"^(?:no,?\s+)?(?:(?:that|it) was|i said)\s+(?P<right>\S.*?),?\s+not\s+(?P<wrong>\S.*?)[.!]*$", re.IGNORECASE
+)
+_ADD_PAGE = re.compile(
+    r"^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?"
+    r"(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+"
+    r"(?P<name>\S.*?)(?:,?\s+(?:that|who)(?:'s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$",
+    re.IGNORECASE,
+)
+_WRONG = re.compile(
+    r"^(?:no,?\s+)?(?:that's|that is|that was|it's|it is)\s+(?:wrong|not right|incorrect)\b", re.IGNORECASE
 )
 _UNDO = re.compile(r"^undo(?:\s+that)?$", re.IGNORECASE)
 _BACK = re.compile(r"^(?:go\s+)?back$", re.IGNORECASE)
@@ -88,7 +99,7 @@ def summary_of(said: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noqa: PLR0911 - one return per rule
+def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noqa: PLR0911, PLR0912 - one return per rule
     """The intent if a rule recognises it, else None (the model decides). `confirming`: a yes or no is waiting."""
     said = text.strip()
     if m := _REMEMBER.match(said):
@@ -98,6 +109,10 @@ def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noq
     bare = _bare(said)
     if (intent := next((i for test, i in _FIXED if test(said, bare)), None)) is not None:
         return intent
+    if m := _ADD_PAGE.match(said):
+        return AddPage(m.group("name").strip(), (m.group("kind") or "").lower() or None)
+    if _WRONG.match(said):
+        return Wrong()
     if m := _RENAME.match(said):
         return Rename(m.group("title").strip())
     if m := _FIX.match(said):

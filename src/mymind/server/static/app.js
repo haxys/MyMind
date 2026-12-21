@@ -176,7 +176,7 @@ function showMeta(n) {
   const linkMap = Object.fromEntries(n.links.filter((l) => l.path).map((l) => [l.target.toLowerCase(), l.path]));
   const entities = $("note-entities");
   entities.replaceChildren();
-  for (const l of n.links.filter((l) => ["person", "place", "project"].includes(l.kind))) {
+  for (const l of n.links.filter((l) => ["person", "place", "project", "topic"].includes(l.kind))) {
     entities.append(wikilink(l.target, l.target, linkMap));
   }
   return linkMap;

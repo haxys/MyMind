@@ -11,7 +11,7 @@ from pathlib import Path
 from .card import ENTITY_FOLDERS, EntityKind
 from .naming import safe_filename, slugify
 
-FOLDERS = ("cards", "people", "places", "projects", "inbox")
+FOLDERS = ("cards", "people", "places", "projects", "topics", "inbox")
 IGNORED_DIRS = {"audio", "inbox"}  # not indexed as notes
 ENTITY_FOLDER_FOR = {kind: folder for folder, kind in ENTITY_FOLDERS.items()}  # person -> "people"
 
