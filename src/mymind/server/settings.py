@@ -51,7 +51,7 @@ def _backends(registry: dict[str, Any]) -> tuple[str, ...]:
 SETTINGS = (
     Setting("stt", "backend", "Speech recognition", choices=_backends(stt_backends.BACKENDS)),
     Setting("stt", "model", "Whisper model", "A size (small.en, medium.en) or a path. A new one may download first."),
-    Setting("stt", "language", "Language", "en, de, fr…"),
+    Setting("stt", "language", "Language", "en, de, fr…: what MyMind hears. A paired device can have its own."),
     Setting("tts", "backend", "Voice engine", "say is built into macOS.", choices=_backends(tts_backends.BACKENDS)),
     Setting("tts", "voice", "Voice", "say: a voice name such as Samantha (blank: system voice). piper: a .onnx path."),
     Setting("llm", "backend", "Language model", "none: rules only.", choices=("openai", "none")),
@@ -119,6 +119,9 @@ class LiveSettings:
             by_section.setdefault(setting.section, {})[setting.name] = _checked(setting, value, self.cfg)
         with self._lock:
             new = {section: replace(getattr(self.cfg, section), **values) for section, values in by_section.items()}
+            stt = new.get("stt", self.cfg.stt)
+            if stt.language not in ("", "en") and stt_backends.english_only(stt.model):
+                raise SettingsError(f"The Whisper model {stt.model} only hears English. Choose one without .en.")
             switches = [self._tried(section, new[section], set(values)) for section, values in by_section.items()]
             for switch in switches:  # everything loaded; nothing can fail from here
                 switch()

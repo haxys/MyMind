@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
@@ -35,10 +35,20 @@ class Turn:
 
 
 class Pipeline:
-    def __init__(self, mymind: MemoryService, stt: STT, tts: TTS, assistant: Assistant, keep_audio: bool = False):
+    def __init__(  # noqa: PLR0913 - the pipeline's parts
+        self,
+        mymind: MemoryService,
+        stt: STT,
+        tts: TTS,
+        assistant: Assistant,
+        *,
+        keep_audio: bool = False,
+        language_of: Callable[[str], str] = lambda _device: "en",
+    ):
         self.mymind = mymind
         self.assistant = assistant
         self.stt = stt
+        self.language_of = language_of  # device -> the language it speaks and hears
         self.tts = tts
         self.keep_audio = keep_audio
         self._stt_lock = threading.Lock()  # one transcription at a time keeps memory predictable
@@ -55,7 +65,9 @@ class Pipeline:
         turn.timings["audio_s"] = round(audio.size / SAMPLE_RATE, 2)
         t0 = time.perf_counter()
         with self._stt_lock:
-            turn.transcript = self.stt.transcribe(audio, hints=self.mymind.index.entity_names())
+            turn.transcript = self.stt.transcribe(
+                audio, hints=self.mymind.index.entity_names(), language=self.language_of(device)
+            )
         turn.timings["stt_ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
         if self.keep_audio and audio.size:
@@ -89,7 +101,7 @@ class Pipeline:
     def respond(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
         if not text:
             return Reply("I didn't catch that.")
-        return self.assistant.handle(text, device, spoken_at)
+        return self.assistant.handle(text, device, spoken_at, language=self.language_of(device))
 
     def use_speech(self, stt: STT | None = None, tts: TTS | None = None) -> None:
         """Switch speech recognition and/or voice; a reply being spoken finishes in the old voice."""

@@ -24,6 +24,7 @@ from ..nlu.phrasebook import phrases_for
 from ..questions import VaultQuestions
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
+from .auth import Devices
 from .deps import Services
 from .health import Health
 from .pipeline import Pipeline
@@ -67,7 +68,15 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         questions=parts.questions or VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
     )
-    pipeline = Pipeline(memory, stt, tts, assistant, keep_audio=cfg.audio.keep)
+    devices = Devices(cfg.state_dir)
+    pipeline = Pipeline(
+        memory,
+        stt,
+        tts,
+        assistant,
+        keep_audio=cfg.audio.keep,
+        language_of=lambda device: devices.language(device) or cfg.stt.language,
+    )
     backup = Backup(
         cfg.vault, cfg.state_dir, cfg.backup.dir, warn_after_days=cfg.backup.warn_after_days, system=system_backup()
     )

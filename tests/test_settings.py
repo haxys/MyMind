@@ -64,6 +64,7 @@ def test_a_change_is_kept_in_config_toml_with_its_comments(cfg, client):
         {"stt.backend": "magic"},
         {"vault": "elsewhere"},
         {"llm.model": 3},
+        {"stt.model": "small.en", "stt.language": "de"},  # an English-only model can't hear German
     ],
 )
 def test_a_bad_value_is_refused_and_nothing_changes(cfg, client, changes):
