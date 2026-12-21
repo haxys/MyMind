@@ -4,6 +4,16 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- **`mymind ask` and `mymind say` work on every computer:** on a client, `mymind ask "…"` now asks the server it's
+  paired with instead of an empty vault on that computer; on the server's computer it reads the vault there, as
+  before (`--local` and `--remote` choose for it). Nothing asked is ever saved. `mymind say "…"` types to the server
+  like `mymind-client say`, pairing the server's own computer with it first if needed.
+- **`/api/ask`:** answers a question from the vault and never saves what was asked.
+
+### Fixed
+- `mymind-client say` says when the server can't be reached, instead of a traceback.
+
 ## [0.4.0] - 2026-12-21
 
 ### Changed

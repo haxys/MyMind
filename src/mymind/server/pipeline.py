@@ -105,6 +105,13 @@ class Pipeline:
             return Reply(self.assistant.replies(self.language_of(device))("didnt_catch"))
         return self.assistant.handle(text, device, spoken_at, language=self.language_of(device))
 
+    def ask(self, question: str, device: str) -> Reply:
+        """Only answer `question` from the vault: nothing said is saved, and `device`'s conversation is untouched."""
+        language = self.language_of(device)
+        if not question:
+            return Reply(self.assistant.replies(language)("didnt_catch"))
+        return self.assistant.answer(question, datetime.now().astimezone(), language=language)
+
     def use_speech(self, stt: STT | None = None, tts: TTS | None = None) -> None:
         """Switch speech recognition and/or voice; a reply being spoken finishes in the old voice."""
         if stt:

@@ -104,9 +104,10 @@ class Assistant:
         """How close in meaning a card must be to count as found."""
         self.searcher.min_similarity = value
 
-    def answer(self, question: str, spoken_at: datetime, when: str | None = None) -> Reply:
-        """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise)."""
-        return self.answers.answer(question, spoken_at, when)
+    def answer(self, question: str, spoken_at: datetime, when: str | None = None, *, language: str = "en") -> Reply:
+        """Answer a question from the vault, in `language`, and nothing else: whatever its words, nothing is saved or
+        changed. `when`: its time phrase, if known (found in the question otherwise)."""
+        return self.answers.answer(question, spoken_at, when, self.replies(language), language)
 
     def handle(self, text: str, device: str, spoken_at: datetime | None = None, *, language: str = "en") -> Reply:
         """What `device` said, in `language`, and the reply."""

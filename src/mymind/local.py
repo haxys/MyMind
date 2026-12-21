@@ -99,6 +99,12 @@ def server_answers(cfg: Config, wait_s: float = LOCAL_WAIT_S) -> bool:
 _PAIRING_HERE = threading.Lock()
 
 
+def server_here(state_dir: Path) -> bool:
+    """Whether a MyMind server is set up on this computer, in `state_dir`: its settings and certificate are there (a
+    folder alone, say one a command made on a client, doesn't count)."""
+    return (state_dir / "config.toml").exists() and tls_files(state_dir)[0].exists()
+
+
 def pair_on_this_machine(
     cfg: ClientConfig, state_dir: Path | None = None, wait_s: float = LOCAL_WAIT_S
 ) -> Paired | None:
@@ -111,7 +117,7 @@ def pair_on_this_machine(
 
     state = Path(state_dir or default_state())
     cert = tls_files(state)[0]
-    if not (state / "config.toml").exists() or not cert.exists():
+    if not server_here(state):
         return None
     try:
         server = Config.load(state)

@@ -67,6 +67,26 @@ def test_a_typed_question_is_answered_from_the_vault(cfg, client):
     assert set(top) >= {"title", "path", "date", "similarity", "found_by"}
 
 
+def test_an_asked_question_is_answered_and_shows_how(cfg, client):
+    h = {"Authorization": f"Bearer {_token(cfg, client)}"}
+    body = client.post("/api/ask", json={"text": "Who made paella?"}, headers=h).json()
+    assert "paella" in body["reply"].lower()
+    assert "paella" in body["matches"][0]["title"].lower()
+    assert body["how"]
+
+
+def test_what_is_asked_is_never_saved(cfg, client):
+    h = {"Authorization": f"Bearer {_token(cfg, client)}"}
+    notes = sorted(cfg.vault.rglob("*.md"))
+    body = client.post("/api/ask", json={"text": "remember that the spare key is under the blue pot"}, headers=h)
+    assert body.status_code == 200
+    assert sorted(cfg.vault.rglob("*.md")) == notes
+
+
+def test_asking_needs_pairing(client):
+    assert client.post("/api/ask", json={"text": "Who made paella?"}).status_code == 401
+
+
 def _capture(client, token):
     with client.websocket_connect("/api/capture", headers={"Authorization": f"Bearer {token}"}) as ws:
         ws.send_text(

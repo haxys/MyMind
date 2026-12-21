@@ -8,8 +8,9 @@ import logging
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .config import ClientConfig, config_dir
 from .connection import Server
@@ -88,15 +89,50 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_say(args: argparse.Namespace) -> int:
+def _reached(server: Server, call: Callable[[], dict[str, Any]]) -> dict[str, Any] | None:
+    """What `server` answered, or None (said why) if it couldn't be reached or refused."""
+    import httpx
+
+    from .connection import ServerError
+
+    try:
+        return call()
+    except httpx.HTTPError as e:
+        print(f"can't reach the server at {server.url}: is it running? ({e})", file=sys.stderr)
+    except ServerError as e:
+        print(f"the server said no: {e}", file=sys.stderr)
+    return None
+
+
+def say_to(server: Server, text: str) -> int:
+    """Say `text` to `server`, as if spoken, and show the reply."""
     from .show import match_lines
 
+    reply = _reached(server, lambda: server.say(text))
+    if reply is None:
+        return 1
+    print("\n".join([str(reply["reply"]), *match_lines(reply.get("matches") or [])]))
+    return 0
+
+
+def ask_of(server: Server, question: str) -> int:
+    """Ask `server` a question (nothing is saved) and show the answer, the cards found and how it was answered."""
+    from .show import match_lines
+
+    reply = _reached(server, lambda: server.ask(question))
+    if reply is None:
+        return 1
+    print("\n".join([str(reply["reply"]), *match_lines(reply.get("matches") or [])]))
+    if reply.get("how"):
+        print(f"answered by {reply['how']}")
+    return 0 if reply.get("matches") else 1
+
+
+def cmd_say(args: argparse.Namespace) -> int:
     server = paired_server(ClientConfig.load())
     if not server:
         return 1
-    reply = server.say(" ".join(args.text))
-    print("\n".join([str(reply["reply"]), *match_lines(reply.get("matches") or [])]))
-    return 0
+    return say_to(server, " ".join(args.text))
 
 
 def cmd_send(args: argparse.Namespace) -> int:

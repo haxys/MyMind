@@ -72,6 +72,10 @@ class Server:
         (A model may take a while on its first call.)"""
         return self._call("POST", "/api/text", timeout=timeout, body={"text": text})
 
+    def ask(self, question: str, timeout: float = 60.0) -> dict[str, Any]:
+        """Only ask: the answer, the cards found and how it was answered. Nothing asked is ever saved."""
+        return self._call("POST", "/api/ask", timeout=timeout, body={"text": question})
+
     def capture(self, open_timeout: float = 3.0) -> CaptureSession:
         """Open a push-to-talk capture."""
         return CaptureSession(self, open_timeout)

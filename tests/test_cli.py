@@ -7,6 +7,7 @@ import wave
 import numpy as np
 import pytest
 
+from conftest import listening_on
 from mymind import cli
 from mymind.client import cli as client_cli
 from mymind.speech.audio import float_to_pcm16
@@ -254,6 +255,116 @@ def test_client_say_needs_pairing(capsys, client_dir):
     rc, out = crun(capsys, "say", "hello")
     assert rc == 1
     assert "not paired" in out.err
+
+
+# ---------------------------------------------------------------- `mymind ask` and `mymind say`, wherever you are
+
+
+@pytest.fixture
+def elsewhere(tmp_path):
+    """The state folder on a computer with no server (the test server's own is tmp_path/state)."""
+    return tmp_path / "client-computer"
+
+
+def _pair(capsys, url, cfg):
+    from mymind.server.auth import Devices
+
+    rc, out = crun(capsys, "pair", url, Devices(cfg.state_dir).new_code(), "--yes")
+    assert rc == 0, out.err
+
+
+def test_ask_on_a_paired_client_asks_the_server(capsys, elsewhere, client_dir, tls_server):
+    _pair(capsys, *tls_server)
+    code, out = run(capsys, "--state", elsewhere, "ask", "Who made paella?")  # no server on this computer
+    assert code == 0, out.err
+    answer, first, *_ = out.out.splitlines()
+    assert "paella" in answer.lower()
+    assert first.lstrip().startswith("1.")
+    assert "paella" in first.lower()
+    assert "search:" not in out.out  # this computer has no index of its own
+
+
+def test_ask_on_a_client_never_saves_what_it_asks(capsys, elsewhere, client_dir, tls_server):
+    _pair(capsys, *tls_server)
+    notes = sorted(tls_server[1].vault.rglob("*.md"))
+    run(capsys, "--state", elsewhere, "ask", "remember that the spare key is under the blue pot")
+    assert sorted(tls_server[1].vault.rglob("*.md")) == notes
+
+
+def test_ask_on_the_servers_computer_reads_its_own_vault(capsys, server, client_dir):
+    state = listening_on(server)
+    _pair(capsys, server.url, server.cfg)  # push-to-talk here is paired too
+    code, out = run(capsys, "--state", state, "ask", "Who made paella?")
+    assert code == 0, out.err
+    assert "search: keywords only" in out.out  # how this computer's index searched
+
+
+def test_ask_remote_asks_the_server_even_on_its_own_computer(capsys, server, client_dir):
+    state = listening_on(server)
+    _pair(capsys, server.url, server.cfg)
+    code, out = run(capsys, "--state", state, "ask", "--remote", "Who made paella?")
+    assert code == 0, out.err
+    assert "paella" in out.out.lower()
+    assert "search:" not in out.out
+
+
+def test_ask_with_nothing_set_up_says_how_to_pair(capsys, elsewhere, client_dir):
+    code, out = run(capsys, "--state", elsewhere, "ask", "Who made paella?")
+    assert code == 1
+    assert "not paired" in out.err
+
+
+def test_ask_local_needs_a_server_on_this_computer(capsys, elsewhere, client_dir):
+    code, out = run(capsys, "--state", elsewhere, "ask", "--local", "Who made paella?")
+    assert code == 1
+    assert "no MyMind server is set up on this computer" in out.err
+
+
+def test_ask_says_when_the_server_cant_be_reached(capsys, elsewhere, client_dir, server):
+    _pair(capsys, server.url, server.cfg)
+    server.stop()
+    code, out = run(capsys, "--state", elsewhere, "ask", "Who made paella?")
+    assert code == 1
+    assert "can't reach the server" in out.err
+
+
+def test_say_on_a_paired_client_holds_one_conversation(capsys, elsewhere, client_dir, tls_server):
+    _pair(capsys, *tls_server)
+    code, out = run(capsys, "--state", elsewhere, "say", "remember", "that", "Sam recommended Piranesi")
+    assert code == 0, out.err
+    assert out.out.strip() == "Saved: Sam recommended Piranesi."
+    code, out = run(capsys, "--state", elsewhere, "say", "undo")
+    assert code == 0, out.err
+    assert "Piranesi" in out.out  # the server remembers what this device said last
+
+
+def test_say_on_the_servers_computer_pairs_itself_with_the_running_server(capsys, server, client_dir):
+    state = listening_on(server)  # and push-to-talk here isn't paired yet
+    code, out = run(capsys, "--state", state, "say", "remember that Sam recommended Piranesi")
+    assert code == 0, out.err
+    assert out.out.strip() == "Saved: Sam recommended Piranesi."
+
+
+def test_say_on_the_servers_computer_says_when_the_server_isnt_running(capsys, server, client_dir):
+    state = listening_on(server)
+    server.stop()
+    code, out = run(capsys, "--state", state, "say", "hello")
+    assert code == 1
+    assert "isn't running" in out.err
+
+
+def test_say_with_nothing_set_up_says_how_to_pair(capsys, elsewhere, client_dir):
+    code, out = run(capsys, "--state", elsewhere, "say", "hello")
+    assert code == 1
+    assert "not paired" in out.err
+
+
+def test_client_say_says_when_the_server_cant_be_reached(capsys, client_dir, server):
+    _pair(capsys, server.url, server.cfg)
+    server.stop()
+    rc, out = crun(capsys, "say", "hello")
+    assert rc == 1
+    assert "can't reach the server" in out.err
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Ctrl-C is a signal on macOS and Linux")
