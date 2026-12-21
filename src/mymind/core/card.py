@@ -23,6 +23,7 @@ class EntityKind(StrEnum):
     PERSON = "person"
     PLACE = "place"
     PROJECT = "project"
+    TOPIC = "topic"  # a page for anything else ("a page for sourdough")
 
 
 # What a card can be. "task" covers "remember to…"
@@ -33,6 +34,7 @@ ENTITY_FIELDS: dict[str, EntityKind] = {
     "people": EntityKind.PERSON,
     "places": EntityKind.PLACE,
     "projects": EntityKind.PROJECT,
+    "topics": EntityKind.TOPIC,
 }
 ENTITY_FOLDERS = ENTITY_FIELDS  # the folders are named like the fields
 

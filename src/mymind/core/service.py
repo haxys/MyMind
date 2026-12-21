@@ -205,6 +205,17 @@ class MemoryService:
             self.write_note(rel, render_card(page), f"add {kind.value}: {name}{where}")
         return rel
 
+    def set_me(self, name: str, device: str | None = None) -> str:
+        """Mark `name`'s person page (made if need be) as you, and no other. Returns its path."""
+        where = f" [{device}]" if device else ""
+        rel = self.add_entity(EntityKind.PERSON, name, device)
+        for other in self.index.me():
+            if other.path != rel:
+                self.edit_card(other.path, lambda c: replace(c, meta={k: v for k, v in c.meta.items() if k != "me"}),
+                               f"not me: {other.title}{where}")  # fmt: skip
+        self.edit_card(rel, lambda c: replace(c, meta={**c.meta, "me": True}), f"me: {name}{where}")
+        return rel
+
     def is_stale(self, rel: str) -> bool:
         """The transcript was corrected after you edited the summary: the summary may be out of date."""
         return parse_card(self.vault.read(rel)).summary_state() == "stale"

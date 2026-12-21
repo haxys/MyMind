@@ -81,6 +81,28 @@ class Fix:
 
 
 @dataclass(frozen=True)
+class AddPage:
+    """Make a page ("add a person named…", "create a page for…"). `kind`: person, place, project or topic; None
+    until the model (or, without one, "topic") decides."""
+
+    name: str
+    kind: str | None = None
+    me: bool = False  # "…, that's me": the page is yours
+
+
+@dataclass(frozen=True)
+class IAm:
+    """ "My name is…", "call me…": the person page that is you."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class Wrong:
+    """ "That's wrong": take back what was just saved."""
+
+
+@dataclass(frozen=True)
 class StartInterview:
     """ "Ask me something": start asking questions to fill gaps in the vault."""
 
@@ -130,6 +152,9 @@ Intent = (
     | Undo
     | Rename
     | Fix
+    | AddPage
+    | IAm
+    | Wrong
     | StartInterview
     | Skip
     | StopInterview

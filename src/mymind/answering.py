@@ -75,7 +75,9 @@ class Answers:
         today = spoken_at.date()
         chosen = _different(h.note for h in hits)
         read = [note for note, _ in chosen]
-        answer = self.answerer.answer(question, [as_note(note, today, again) for note, again in chosen])
+        me = self.searcher.memory.index.me()
+        you = me[0].title if me else None
+        answer = self.answerer.answer(question, [as_note(note, today, again) for note, again in chosen], you)
         if answer is None or isinstance(answer, Unusable):  # the best card, in your own words
             note = hits[0].note
             how = HOW_NO_MODEL if answer is None else f"{HOW_UNUSABLE} ({answer.said})"

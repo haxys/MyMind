@@ -75,6 +75,27 @@ def test_no_page_if_you_say_no_but_the_card_keeps_the_name(memory):
     assert card(memory, "Coffee with Zanele")[0].meta["people"] == ["[[Zanele]]"]
 
 
+@pytest.mark.parametrize("said", ["Yes, please.", "Yes, create a page for Zanele.", "Yeah, go ahead.", "Sure, thanks!"])
+def test_a_yes_with_more_words_still_answers_the_question(memory, said):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    assert say(a, said) == "Created a page for Zanele."
+    assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
+
+
+@pytest.mark.parametrize("said", ["No, thanks.", "Nope, not now."])
+def test_a_no_with_more_words_still_answers_the_question(memory, said):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    assert say(a, said) == "OK, no page."
+    assert memory.index.resolve("Zanele") == []
+
+
+def test_a_yes_with_more_words_is_not_an_answer_when_nothing_was_asked(memory):
+    a = assistant(memory, title="Yes to the bake sale", people=[])
+    assert say(a, "Yes, please, sign me up for the bake sale.") == "Saved: Yes to the bake sale."
+
+
 def test_a_misheard_name_is_checked_and_fixed_on_the_card(memory):
     a = assistant(memory, title=f"Lunch with {MISHEARD}", people=[MISHEARD])
     assert say(a, f"Remember I had lunch with {MISHEARD}.") == f"Saved: Lunch with {MISHEARD}. Did you mean {FRIEND}?"
@@ -344,3 +365,92 @@ def test_the_model_reads_different_notes_not_copies_of_one(memory):
     assert sent.count("title: Quarry swim") == 1  # read once…
     assert "the same again: February 17th, February 15th, 2025, November 3rd, 2024" in sent  # …with every time
     assert "title: Quarry picnic" in sent  # so a different note has room to be read
+
+
+# ---------------------------------------------------------------- making a page by asking for one
+@pytest.mark.parametrize(
+    ("said", "name", "kind"),
+    [
+        ("Add a new person named Zanele.", "Zanele", "person"),
+        ("Add a person called Zanele", "Zanele", "person"),
+        ("Add a place called Nando's.", "Nando's", "place"),
+        ("Create a project named Treehouse.", "Treehouse", "project"),
+    ],
+)
+def test_asking_for_a_kind_of_page_makes_one_without_saving_a_card(memory, said, name, kind):
+    a = assistant(memory, title="A birthday party nobody mentioned", kind="place")  # the model isn't asked
+    assert say(a, said) == f"Created a page for {name}."
+    assert [p.type for p in memory.index.resolve(name)] == [kind]
+    assert not [h for h in memory.find("birthday party") if h.note.title == "A birthday party nobody mentioned"]
+
+
+@pytest.mark.parametrize(
+    ("said", "name", "model_says", "kind"),
+    [
+        ("Create a page for Zanele.", "Zanele", "person", "person"),
+        ("Make a new page for sourdough baking, please.", "Sourdough baking", "topic", "topic"),
+        ("Add a page about sourdough baking", "Sourdough baking", None, "topic"),  # the model unsure: a topic
+    ],
+)
+def test_a_page_with_no_kind_is_a_person_place_or_project_only_if_clearly_one(memory, said, name, model_says, kind):
+    a = Assistant(memory, Parser(FakeLlm({"kind": model_says} if model_says else {})))
+    assert say(a, said) == f"Created a page for {name}."
+    assert [p.type for p in memory.index.resolve(name)] == [kind]
+
+
+def test_without_a_model_a_page_with_no_kind_is_a_topic(memory):
+    a = Assistant(memory, Parser(None))
+    assert say(a, "Create a page for Zanele.") == "Created a page for Zanele."
+    assert [p.type for p in memory.index.resolve("Zanele")] == ["topic"]
+
+
+def test_asking_for_a_page_that_exists_says_so(memory):
+    a = assistant(memory)
+    assert say(a, f"Make a page for {FRIEND}.") == f"There's already a page for {FRIEND}."
+    assert len(memory.index.resolve(FRIEND)) == 1
+
+
+def test_what_it_couldnt_find_is_said_with_one_full_stop(memory):
+    a = Assistant(memory, Parser(FakeLlm({"intent": "open"})))
+    assert say(a, "Bring up the zebra spreadsheet.") == "I couldn't find Bring up the zebra spreadsheet."
+
+
+def test_asking_for_the_page_it_just_offered_answers_its_question(memory):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    assert say(a, "Create a page for Zanele, please.") == "Created a page for Zanele."
+    assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
+
+
+# ---------------------------------------------------------------- who you are
+def me_pages(memory):
+    return [n.title for n in memory.index.recent(type="person") if parse_card(memory.vault.read(n.path)).meta.get("me")]
+
+
+@pytest.mark.parametrize("said", ["My name is Alice.", "My name's Alice", "Call me Alice."])
+def test_telling_it_your_name_marks_your_page_without_saving_a_card(memory, said):
+    a = assistant(memory, title="Name Alice")
+    assert say(a, said) == "Got it, you're Alice."
+    assert me_pages(memory) == ["Alice"]
+    assert not [h for h in memory.find("Alice") if h.note.title == "Name Alice"]
+
+
+def test_a_new_name_for_you_moves_the_mark(memory):
+    a = assistant(memory)
+    say(a, "My name is Alice.")
+    say(a, "Call me Bob.")
+    assert me_pages(memory) == ["Bob"]
+    assert [p.type for p in memory.index.resolve("Alice")] == ["person"]  # the page stays
+
+
+def test_asking_for_a_page_that_is_you_marks_it(memory):
+    a = assistant(memory, title="Coffee with Alice", people=["Alice"])
+    say(a, "Remember I had coffee with Alice.")
+    assert say(a, "Create a page for Alice, that's me.") == "Created a page for Alice. Got it, you're Alice."
+    assert me_pages(memory) == ["Alice"]
+
+
+def test_the_model_is_told_who_you_are_when_it_answers(memory):
+    say(assistant(memory), "My name is Alice.")
+    _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
+    assert "The person asking is Alice" in llm.asked[-1]

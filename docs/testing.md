@@ -268,6 +268,12 @@ With a client paired, say each and check the spoken reply and the note in the we
    summary from the transcript" replaces your summary (the history keeps it).
 4. "Open Annabel", "follow Lisbon", "back", "that reminds me of …" (answer yes) and "undo" each do what the
    README says.
+5. "Remember I had coffee with Zanele." then "Yes, please.": "Created a page for Zanele."
+6. "Create a page for sourdough baking.": a topic page. "Add a person named Bongani.": a person page. Neither saves a
+   card.
+7. "Remember I went to my birthday party." then "That's wrong.": "OK, I took that back: …", and the card is gone.
+8. "My name is …" (yours): "Got it, you're …", and your person page has `me: true`. Save "Bongani is Zanele's
+   partner." and ask "Who is Bongani?": the answer doesn't call you Zanele.
 
 ## Interview check
 

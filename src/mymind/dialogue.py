@@ -69,6 +69,7 @@ class Session:
     interview: Interview | None = None  # "ask me something": the interview going on, if any
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
+    just_saved: str | None = None  # the card saved by the last thing said, for "that's wrong"
 
     def go(self, card: str) -> None:
         if self.focus and self.focus != card:

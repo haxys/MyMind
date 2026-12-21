@@ -6,10 +6,12 @@ import re
 from collections.abc import Callable
 
 from .intents import (
+    AddPage,
     Back,
     Confirm,
     Fix,
     Follow,
+    IAm,
     Intent,
     Link,
     NotAnAnswer,
@@ -21,6 +23,7 @@ from .intents import (
     StartInterview,
     StopInterview,
     Undo,
+    Wrong,
 )
 
 _REMEMBER = re.compile(
@@ -30,6 +33,8 @@ _REMEMBER = re.compile(
 )
 _YES = {"yes", "yeah", "yep", "yup", "sure", "correct", "ok", "okay", "go ahead", "do it", "please do", "yes please"}
 _NO = {"no", "nope", "nah", "no thanks", "cancel", "never mind", "nevermind", "don't", "do not"}
+# While a yes or no waits, a reply that starts with one of these answers it ("Yes, please." "No, not now.")
+_LEADING = re.compile(r"^(?:(?P<yes>yes|yeah|yep|yup|sure)|(?P<no>no|nope|nah))\b(?!')", re.IGNORECASE)
 _QUESTION = re.compile(
     r"^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b", re.IGNORECASE
 )
@@ -47,6 +52,16 @@ _RENAME = re.compile(
 )
 _FIX = re.compile(
     r"^(?:no,?\s+)?(?:(?:that|it) was|i said)\s+(?P<right>\S.*?),?\s+not\s+(?P<wrong>\S.*?)[.!]*$", re.IGNORECASE
+)
+_ADD_PAGE = re.compile(
+    r"^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?"
+    r"(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+"
+    r"(?P<name>\S.*?)(?P<me>,?\s+(?:that|who)(?:'s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$",
+    re.IGNORECASE,
+)
+_I_AM = re.compile(r"^(?i:my name is|my name's|call me)\s+(?P<name>[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,2})[.!]*$")
+_WRONG = re.compile(
+    r"^(?:no,?\s+)?(?:that's|that is|that was|it's|it is)\s+(?:wrong|not right|incorrect)\b", re.IGNORECASE
 )
 _UNDO = re.compile(r"^undo(?:\s+that)?$", re.IGNORECASE)
 _BACK = re.compile(r"^(?:go\s+)?back$", re.IGNORECASE)
@@ -86,8 +101,8 @@ def summary_of(said: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per rule
-    """The intent if a rule recognises it, else None (the model decides)."""
+def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noqa: PLR0911, PLR0912 - one return per rule
+    """The intent if a rule recognises it, else None (the model decides). `confirming`: a yes or no is waiting."""
     said = text.strip()
     if m := _REMEMBER.match(said):
         return Remember(text=m.group("text").strip())
@@ -96,6 +111,14 @@ def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per r
     bare = _bare(said)
     if (intent := next((i for test, i in _FIXED if test(said, bare)), None)) is not None:
         return intent
+    if m := _ADD_PAGE.match(said):
+        if m.group("me"):
+            return AddPage(m.group("name").strip(), "person", me=True)
+        return AddPage(m.group("name").strip(), (m.group("kind") or "").lower() or None)
+    if m := _I_AM.match(said):
+        return IAm(m.group("name"))
+    if _WRONG.match(said):
+        return Wrong()
     if m := _RENAME.match(said):
         return Rename(m.group("title").strip())
     if m := _FIX.match(said):
@@ -108,6 +131,8 @@ def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per r
         return Follow(m.group("target").strip())
     if m := _OPEN.match(said):
         return Open(m.group("target").strip())
+    if confirming and (m := _LEADING.match(said)):
+        return Confirm(yes=bool(m.group("yes")))
     if _QUESTION.match(said) or said.endswith("?"):
         return Recall(question=said)
     return None
