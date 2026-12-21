@@ -32,6 +32,10 @@ class QuestionSource(Protocol):
         """Another question on the same subject, given the answer just heard; None if there isn't one."""
         ...
 
+    def answered(self, asked: Ask) -> None:
+        """This question was answered: don't ask it again."""
+        ...
+
     def rest(self, subject: str) -> None:
         """Don't ask about this subject for a while (it was skipped)."""
         ...
@@ -53,6 +57,7 @@ class Interview:
 
     def answered(self, answer: str) -> Ask | None:
         """The next question: a follow-up, or one on a new subject; None when there is nothing left to ask."""
+        self.source.answered(self.question)
         if self._follow_ups < FOLLOW_UPS and (more := self.source.follow_up(self.question, answer)):
             self._follow_ups += 1
             return self._ask(more)

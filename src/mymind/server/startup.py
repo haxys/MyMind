@@ -21,6 +21,7 @@ from ..nlu.llm import LlmClient, LlmError, make_llm
 from ..nlu.llm import check as check_llm
 from ..nlu.parser import Parser
 from ..nlu.rules import summary_of
+from ..questions import VaultQuestions
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
 from .deps import Services
@@ -63,7 +64,7 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         memory,
         parser,
         cfg.embedding.min_similarity,
-        questions=parts.questions,
+        questions=parts.questions or VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
     )
     pipeline = Pipeline(memory, stt, tts, assistant, keep_audio=cfg.audio.keep)

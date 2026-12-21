@@ -33,6 +33,9 @@ class Subjects:
     def follow_up(self, asked, answer):
         return Ask(asked.subject, f"What else about {asked.subject}?")
 
+    def answered(self, asked):
+        pass
+
     def rest(self, subject):
         self.subjects.remove(subject)
 
