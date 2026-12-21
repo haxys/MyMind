@@ -423,11 +423,15 @@ is caught at start-up, not mid-sentence. What the model writes follows the langu
 "Your notes don't say" answers of §9, and interview follow-ups are asked for "in the language they spoke". Your own
 words are never translated: a card keeps what you said.
 
-**A language is supported when it has a reply file.** Only English ships. `mymind translate-replies <language>`
-drafts the reply file (and a phrase file) with the local model, once, for someone who speaks it to check; the
-check that placeholders survived runs on the draft. Settings offer only languages with a reply file. Drafting at
-runtime instead (translating each reply as it's spoken) was rejected: it adds a model call to every reply, and
-mistranslations would be different each time and never reviewed.
+**A language is answered in when it has a reply file.** Only English ships. `mymind translate-replies <language>`
+drafts one with the local model, once, into `replies/` in the state folder (where your own reply files go, ahead of
+the shipped ones), for someone who speaks the language to check. Each reply is translated on its own and must keep
+its placeholders, or it stays English and is listed at the top of the draft; plural forms are the ones the language
+has. It drafts no phrase file: a small model writing regular expressions would do more harm than good, and the
+model understands the language without one. A device can be set to any language; until its reply file exists, it
+is understood in its language and answered in English. Drafting at runtime instead (translating each reply as it's
+spoken) was rejected: it adds a model call to every reply, and mistranslations would differ each time and never be
+reviewed.
 
 **Voices.** Each language needs a voice: `[tts] voices = { de = "Anna" }` maps a language to a macOS voice or a
 Piper `.onnx` file (Piper has voices for about 30 languages); a language without one uses `tts.voice`.

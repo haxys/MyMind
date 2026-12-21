@@ -379,6 +379,31 @@ def _eval_answers(
     return 0
 
 
+def cmd_translate_replies(args: argparse.Namespace) -> int:
+    from .nlu.llm import OpenAICompatClient
+    from .saying import REPLIES
+    from .translate import TranslateError, draft_replies
+
+    cfg = _cfg(args)
+    out = Path(args.out) if args.out else cfg.state_dir / REPLIES / f"{args.language}.yaml"
+    if out.exists() and not args.force:
+        print(f"{out} is already there (maybe checked by someone already); --force replaces it", file=sys.stderr)
+        return 1
+    client = OpenAICompatClient(args.base_url or cfg.llm.base_url, args.model or cfg.llm.model, timeout_s=60)
+    print(f"Translating MyMind's replies into {args.language!r} with {client.name}; this takes a few minutes…")
+    try:
+        draft = draft_replies(args.language, client)
+    except TranslateError as e:
+        print(f"No draft: {e}", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(draft.text, encoding="utf-8")
+    print(f"Wrote {out}. Have someone who speaks the language check it; the server uses it after a restart.")
+    if draft.to_check:
+        print(f"Left in English (the model couldn't keep their placeholders): {', '.join(draft.to_check)}")
+    return 0
+
+
 def cmd_bench_parser(args: argparse.Namespace) -> int:
     from .nlu.bench import HEADER, load_cases, run_bench
     from .nlu.llm import LlmError, OpenAICompatClient
@@ -514,6 +539,14 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--answers", action="store_true", help="also have the language model answer, and score that")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_eval)
+
+    p = sub.add_parser("translate-replies", help="draft MyMind's replies in another language, with the local model")
+    p.add_argument("language", help="a language code: de, fr, es…")
+    p.add_argument("--model", help="model name (default: the configured model)")
+    p.add_argument("--base-url", help="OpenAI-compatible server (default: from config)")
+    p.add_argument("--out", help="where to write the draft (default: replies/<language>.yaml in the state folder)")
+    p.add_argument("--force", action="store_true", help="replace a reply file that's already there")
+    p.set_defaults(fn=cmd_translate_replies)
 
     p = sub.add_parser("bench-parser", help="compare models on understanding what you say (accuracy and speed)")
     p.add_argument("--model", action="append", help="model name, repeatable (default: the configured model)")

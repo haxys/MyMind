@@ -95,6 +95,18 @@ def test_a_reply_with_forms_needs_an_other_form():
         german(cards={"one": "{n} Karte"})
 
 
+def test_your_own_reply_file_is_used(tmp_path):
+    entries = {**english_entries(), "saved": "Gespeichert: {title}"}
+    (tmp_path / "de.yaml").write_text(yaml.safe_dump(entries, allow_unicode=True), encoding="utf-8")
+    assert replies_for("de", tmp_path)("saved", title="Arrival.") == "Gespeichert: Arrival."
+    assert "de" in languages(tmp_path)
+
+
+def test_a_broken_reply_file_of_yours_is_answered_in_english(tmp_path):
+    (tmp_path / "fr.yaml").write_text("saved: Enregistré", encoding="utf-8")
+    assert replies_for("fr", tmp_path) is ENGLISH
+
+
 def test_a_language_without_a_reply_file_is_answered_in_english():
     assert replies_for("xx") is ENGLISH
     assert "en" in languages()

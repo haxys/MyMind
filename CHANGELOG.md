@@ -5,6 +5,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **`mymind translate-replies <language>`** drafts MyMind's replies in another language with the local model, for
+  someone who speaks it to check; your reply files live in `replies/` in the state folder.
 - **Voices and dates per language:** `[tts] voices` gives each language its own voice; a time phrase in another
   language ("vorgestern") dates a memory; titles, tags and answers from the model follow the language spoken.
 - **Delete a card or page:** "delete this", "remove it" or "delete the page for Annabel", after a yes; "undo"
