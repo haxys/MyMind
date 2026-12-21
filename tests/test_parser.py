@@ -115,15 +115,22 @@ def test_sloppy_model_output_is_cleaned_up():
 
 
 class _Handler(BaseHTTPRequestHandler):
+    """Ollama's OpenAI-compatible endpoint. A thinking model thinks unless told not to, and with too few tokens left
+    over its answer comes back empty."""
+
     reply: ClassVar[dict | str] = {}
     status = 200
+    thinks = False
     received: ClassVar[list[dict]] = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _Handler.received.append({"path": self.path, "body": body})
         content = self.reply if isinstance(self.reply, str) else json.dumps(self.reply)
-        payload = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+        message, finish = {"content": content}, "stop"
+        if self.thinks and body.get("reasoning_effort") != "none":
+            message, finish = {"content": "", "reasoning": "Thinking Process: ..."}, "length"
+        payload = json.dumps({"choices": [{"message": message, "finish_reason": finish}]}).encode()
         self.send_response(self.status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -136,7 +143,7 @@ class _Handler(BaseHTTPRequestHandler):
 @pytest.fixture
 def llm_server():
     _Handler.received = []
-    _Handler.status = 200
+    _Handler.status, _Handler.thinks = 200, False
     server = HTTPServer(("127.0.0.1", 0), _Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/v1"
@@ -153,6 +160,17 @@ def test_client_asks_for_schema_constrained_json(llm_server):
     assert sent["body"]["model"] == "qwen2.5:7b-instruct"
     assert sent["body"]["response_format"]["json_schema"]["schema"] == schema
     assert sent["body"]["temperature"] == 0
+
+
+def test_a_thinking_model_answers_instead_of_thinking(llm_server):
+    _Handler.reply, _Handler.thinks = MOVIE, True
+    assert OpenAICompatClient(llm_server, "qwen3.5:2b").complete_json("s", "u", {}) == MOVIE
+
+
+def test_an_empty_answer_says_so(llm_server):
+    _Handler.reply = ""
+    with pytest.raises(LlmError, match="empty answer"):
+        OpenAICompatClient(llm_server, "m").complete_json("s", "u", {})
 
 
 @pytest.mark.parametrize(("status", "reply"), [(500, {}), (200, "not json")])

@@ -107,6 +107,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - The client's log no longer has a line for every request it makes to the server.
 
 ### Fixed
+- Models that think before answering (such as qwen3.5) now answer the parser directly instead of running out of
+  room while thinking and answering nothing. A model that answers nothing says so, rather than "not reachable".
 - The server answers as soon as it starts; the speech model (a download, the first time) loads in the background.
 - Ctrl-C stops a `mymind` or `mymind-client` command with a word instead of a traceback.
 - Starting at login that the system refuses (as on a Mac with no one at its screen) now says so, and why.

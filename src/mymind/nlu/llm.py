@@ -37,13 +37,19 @@ class OpenAICompatClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0,
             "max_tokens": self.max_tokens,
+            "reasoning_effort": "none",  # a thinking model would spend max_tokens thinking and answer nothing
             "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         }
         try:
             r = httpx.post(self.url, json=body, timeout=self.timeout_s)
             r.raise_for_status()
-            content = r.json()["choices"][0]["message"]["content"]
+            choice = r.json()["choices"][0]
+            content = choice["message"]["content"]
+            if not content:
+                raise LlmError(f"{self.model}: empty answer (finish_reason: {choice.get('finish_reason')})")
             data = json.loads(content)
+        except httpx.TransportError as e:
+            raise LlmError(f"{self.model}: not reachable at {self.url} ({e})") from e
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:
             raise LlmError(f"{self.model}: {e}") from e
         if not isinstance(data, dict):

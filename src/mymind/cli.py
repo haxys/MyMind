@@ -396,7 +396,7 @@ def cmd_bench_parser(args: argparse.Namespace) -> int:
         try:  # load the model first, so loading time isn't counted as parsing time
             client.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
         except LlmError as e:
-            print(f"{model:<28} not reachable: {e}")
+            print(f"{model:<28} no answer: {e}")
             ok = False
             continue
         reports.append(run_bench(Parser(client), cases, model))
