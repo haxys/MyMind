@@ -8,7 +8,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - **"Ask me something":** an interview that fills gaps in your notes (how you met someone you mention often, the
   story behind a place, when something happened). Answers become new linked cards with their question; "skip",
   "stop" and "that wasn't an answer" steer it, and it ends quietly after `[interview] wait_s` (2 minutes) without a
-  reply. Answered questions aren't asked again; skipped subjects rest for a month.
+  reply. Answered questions aren't asked again; skipped subjects rest for a month. `mymind bench-parser` scores
+  how well a model tells answers from other things.
 - **`mymind uninstall`** stops MyMind, removes its starts at login or boot and its launcher, and uninstalls it;
   settings go only if you say so, and notes never.
 - **`mymind update`** installs MyMind again from where it came from (or `--from` a folder or git URL) and restarts
