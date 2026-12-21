@@ -77,7 +77,7 @@ class IntentSpec:
         return (*(s.name for s in self.slots), *self.phrase_slots)
 
 
-TARGET = Slot("target", "what to open, follow, link to or delete, as said")
+TARGET = Slot("target", "what to open, follow, link to or delete, as said; null for the note being talked about")
 TITLE = Slot("new_title", "the new title, as said")
 NAME = Slot("name", "the name, as said")
 KIND = Slot("kind", "what the page is about", said=False, choices=PAGE_KINDS)

@@ -1,7 +1,8 @@
 # Utterances for `mymind bench-parser`. Each has the intent a person would mean, and for memories the card type,
 # the time phrase as said (null if none), and the people and places mentioned. Where two answers are both fair
 # readings, a list accepts either.
-# intents: remember | recall | open | link | delete | undo | confirm | other
+# intents: remember | recall | open | link | delete | undo | correct | page | interview | confirm | other | answer
+# `language` (default en): what it's said in; `confirming: true`: a yes-or-no question is waiting.
 
 # --- remember, said with a trigger word (rules catch these; the model fills in the details)
 - {said: "Remember that Sam recommended the book Piranesi.", intent: remember, type: recommendation, when: null, people: [Sam], places: []}
@@ -70,3 +71,46 @@
 - {asked: "How did you meet Theo?", said: "Remember to call the dentist on Monday.", intent: remember, type: [task, event], when: on Monday, people: [], places: []}
 - {asked: "What do you and Priya like doing together?", said: "I need to renew my passport before the Kyoto trip.", intent: remember, type: task, when: null, people: [], places: [Kyoto]}
 - {asked: "What's a favorite memory of Grandma Rose?", said: "Open Annabel.", intent: open}
+
+# --- commands in words no English phrase knows: only the model can tell (design §8.1)
+- {said: "Take me back to the one before.", intent: open}
+- {said: "I'd like a page about my bike.", intent: page}
+- {said: "Quiz me about my life.", intent: interview}
+- {said: "Scrap the last thing I did.", intent: undo}
+- {said: "The title should be Paella night.", intent: correct}
+- {asked: "How did you meet Theo?", said: "Let's do a different one.", intent: interview}
+- {asked: "How did you meet Theo?", said: "I'm done with questions for today.", intent: interview}
+
+# --- German: no phrase file, so the model reads all of these
+- {language: de, said: "Gestern habe ich mit Theo im Blue Door Kaffee getrunken.", intent: remember, type: event, when: Gestern, people: [Theo], places: [Blue Door]}
+- {language: de, said: "Merk dir, dass Sam mir das Buch Piranesi empfohlen hat.", intent: remember, type: recommendation, when: null, people: [Sam], places: []}
+- {language: de, said: "Vorgestern hat Mia mir erzählt, dass sie gegen Cashews allergisch ist.", intent: remember, type: fact, when: Vorgestern, people: [Mia], places: []}
+- {language: de, said: "Ich muss meinen Reisepass vor der Reise nach Kyoto verlängern.", intent: remember, type: task, when: null, people: [], places: [Kyoto]}
+- {language: de, said: "Welchen Film habe ich mit Annabel gesehen?", intent: recall}
+- {language: de, said: "Wer hat mir Piranesi empfohlen?", intent: recall}
+- {language: de, said: "Zeig mir Annabel.", intent: open}
+- {language: de, said: "Geh zurück.", intent: open}
+- {language: de, said: "Mach das rückgängig.", intent: undo}
+- {language: de, said: "Lösch diese Notiz.", intent: delete}
+- {language: de, said: "Leg eine Seite für den Gemüsegarten an.", intent: page}
+- {language: de, said: "Stell mir ein paar Fragen.", intent: interview}
+- {language: de, said: "Ähm, warte kurz.", intent: other}
+- {language: de, confirming: true, said: "Ja, gerne.", intent: confirm}
+- {language: de, confirming: true, said: "Nein, lieber nicht.", intent: confirm}
+- {language: de, asked: "Wie hast du Theo kennengelernt?", said: "In der Kletterhalle, er hat einen Freund von mir gesichert.", intent: answer}
+- {language: de, asked: "Wie hast du Theo kennengelernt?", said: "Wer hat mir Piranesi empfohlen?", intent: recall}
+
+# --- Spanish: no phrase file either
+- {language: es, said: "Ayer tomé un café con Theo en Blue Door.", intent: remember, type: event, when: Ayer, people: [Theo], places: [Blue Door]}
+- {language: es, said: "Recuerda que Sam me recomendó el libro Piranesi.", intent: remember, type: recommendation, when: null, people: [Sam], places: []}
+- {language: es, said: "Tengo que renovar el pasaporte antes del viaje a Kioto.", intent: remember, type: task, when: null, people: [], places: [Kioto]}
+- {language: es, said: "¿Qué película vi con Annabel?", intent: recall}
+- {language: es, said: "¿Quién me recomendó Piranesi?", intent: recall}
+- {language: es, said: "Muéstrame a Annabel.", intent: open}
+- {language: es, said: "Vuelve atrás.", intent: open}
+- {language: es, said: "Deshaz eso.", intent: undo}
+- {language: es, said: "Borra esta nota.", intent: delete}
+- {language: es, said: "Hazme algunas preguntas.", intent: interview}
+- {language: es, said: "Eh, espera un segundo.", intent: other}
+- {language: es, confirming: true, said: "Sí, claro.", intent: confirm}
+- {language: es, asked: "¿Cómo conociste a Theo?", said: "En el rocódromo, estaba asegurando a un amigo mío.", intent: answer}

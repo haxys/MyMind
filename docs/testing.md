@@ -193,11 +193,13 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 48 realistic utterances through the same parser the server uses, and scores intent,
-card type, date and names, plus time per utterance (median and 95th percentile). 13 of them are said right after
+`mymind bench-parser` runs 87 realistic utterances through the same parser the server uses, and scores intent,
+card type, date and names, plus time per utterance (median and 95th percentile). 17 of them are said right after
 an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual (a
-question, a note, "open…"). The first row is the no-model baseline, where everything the rules don't recognise is
-taken for the answer. Pull the candidates, then compare:
+question, a note, "open…"). 30 are in German and Spanish, which have no phrase file, so the model reads every one;
+the line under each row breaks intent accuracy down by language and by who understood it (a phrase, or the model).
+The first row is the no-model baseline, where everything no phrase recognises is taken for the answer. Pull the
+candidates, then compare:
 
 ```bash
 ollama pull qwen2.5:7b-instruct

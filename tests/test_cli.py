@@ -115,7 +115,7 @@ def test_bench_parser_rules_only_baseline(capsys, state, vault):
     run(capsys, "--state", state, "init", "--vault", vault)
     code, out = run(capsys, "--state", state, "bench-parser", "--rules-only", "-v")
     assert code == 0
-    assert "rules only (no model)" in out.out
+    assert "phrases only (no model)" in out.out
     assert "with mistakes" in out.out
 
 

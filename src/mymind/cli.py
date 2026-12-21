@@ -413,8 +413,9 @@ def cmd_bench_parser(args: argparse.Namespace) -> int:
     cases = load_cases()
     base_url = args.base_url or cfg.llm.base_url
     print(f"{len(cases)} utterances; models at {base_url}\n{HEADER}")
-    reports = [run_bench(Parser(None), cases, "rules only (no model)")]
+    reports = [run_bench(Parser(None), cases, "phrases only (no model)")]
     print(reports[0].row())
+    print(reports[0].breakdown())
     ok = True
     for model in [] if args.rules_only else args.model or [cfg.llm.model]:
         client = OpenAICompatClient(base_url, model, timeout_s=60)
@@ -426,6 +427,7 @@ def cmd_bench_parser(args: argparse.Namespace) -> int:
             continue
         reports.append(run_bench(Parser(client), cases, model))
         print(reports[-1].row())
+        print(reports[-1].breakdown())
     if args.verbose:
         for r in reports:
             print(f"\n{r.model}: {len(r.failures)} utterance(s) with mistakes")
@@ -551,7 +553,7 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p = sub.add_parser("bench-parser", help="compare models on understanding what you say (accuracy and speed)")
     p.add_argument("--model", action="append", help="model name, repeatable (default: the configured model)")
     p.add_argument("--base-url", help="OpenAI-compatible server (default: from config)")
-    p.add_argument("--rules-only", action="store_true", help="only the no-model baseline")
+    p.add_argument("--rules-only", "--phrases-only", action="store_true", help="only the no-model baseline")
     p.add_argument("-v", "--verbose", action="store_true", help="list each mistake")
     p.set_defaults(fn=cmd_bench_parser)
 

@@ -38,6 +38,7 @@ from .intents import (
     Wrong,
 )
 from .parser import Parser
+from .registry import Situation
 from .when import resolve_when
 
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -94,6 +95,20 @@ class BenchReport:
     answer_right: int = 0
     latencies_ms: list[float] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
+    by_language: dict[str, tuple[int, int]] = field(default_factory=dict)  # language -> (intent right, cases)
+    by_path: dict[str, tuple[int, int]] = field(default_factory=dict)  # "phrase" or "model" -> (right, cases)
+
+    def _count(self, table: dict[str, tuple[int, int]], key: str, right: bool) -> None:
+        got, of = table.get(key, (0, 0))
+        table[key] = (got + right, of + 1)
+
+    def breakdown(self) -> str:
+        """Intent accuracy by language, and by whether a phrase or the model understood it."""
+
+        def cells(table: dict[str, tuple[int, int]]) -> str:
+            return ", ".join(f"{k} {right / n:.0%} ({n})" for k, (right, n) in table.items())
+
+        return f"{'':<28} by language: {cells(self.by_language)}; understood by: {cells(self.by_path)}"
 
     @property
     def intent_accuracy(self) -> float:
@@ -165,8 +180,9 @@ def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
     else:
         problems.append(f"type {r.type} (expected {case['type']})")
     plan = r.type == "task" or "task" in types  # read both sides the same way
-    got_day = resolve_when(r.when, SPOKEN, future=plan)
-    if any(got_day == resolve_when(w, SPOKEN, future=plan) for w in _options(case["when"])):
+    language = case.get("language", "en")
+    got_day = resolve_when(r.when, SPOKEN, future=plan, language=language)
+    if any(got_day == resolve_when(w, SPOKEN, future=plan, language=language) for w in _options(case["when"])):
         report.when_right += 1
     else:
         problems.append(f"when {r.when!r} (expected {case['when']!r})")
@@ -182,10 +198,18 @@ def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
 def run_bench(parser: Parser, cases: list[dict[str, Any]], model: str) -> BenchReport:
     report = BenchReport(model)
     for case in cases:
+        language, confirming, asked = case.get("language", "en"), bool(case.get("confirming")), case.get("asked")
+        situation = Situation(confirming=confirming, interviewing=asked is not None)
+        phrased = asked is None and parser.phrasebook(language).match(case["said"], situation) is not None
         t0 = time.perf_counter()
-        got = parser.parse(case["said"], answering=case.get("asked"))
+        got = parser.parse(case["said"], answering=asked, confirming=confirming, language=language)
         report.latencies_ms.append((time.perf_counter() - t0) * 1000)
         report.cases += 1
-        if problems := _score(report, case, got):
-            report.failures.append(f"{case['said']!r}: {'; '.join(problems)}")
+        right = report.intent_right
+        problems = _score(report, case, got)
+        report._count(report.by_language, language, report.intent_right > right)
+        report._count(report.by_path, "phrase" if phrased else "model", report.intent_right > right)
+        if problems:
+            label_ = f"[{language}] " if language != "en" else ""
+            report.failures.append(f"{label_}{case['said']!r}: {'; '.join(problems)}")
     return report

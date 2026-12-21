@@ -149,3 +149,38 @@ def test_telling_interview_answers_from_other_things_is_scored():
 def test_the_built_in_cases_include_interview_answers():
     cases = [c for c in load_cases() if "asked" in c]
     assert {c["intent"] for c in cases} >= {"answer", "recall", "remember"}
+
+
+def test_accuracy_is_broken_down_by_language_and_by_who_understood():
+    cases = [
+        {"said": "Undo.", "intent": "undo"},  # a phrase
+        {"said": "Scrap the last thing I did.", "intent": "undo"},  # only the model
+        {"said": "Mach das rückgängig.", "intent": "undo", "language": "de"},  # no German phrases: the model
+    ]
+    script = {"Scrap the last thing I did.": {"intent": "undo"}, "Mach das rückgängig.": {"intent": "other"}}
+    report = run_bench(Parser(ScriptedLlm(script)), cases, "scripted")
+    assert report.by_language == {"en": (2, 2), "de": (0, 1)}  # (right, cases)
+    assert report.by_path == {"phrase": (1, 1), "model": (1, 2)}
+    assert "de 0% (1)" in report.breakdown()
+
+
+def test_a_yes_while_a_question_waits_is_scored_as_one():
+    cases = [{"said": "Ja, gerne.", "intent": "confirm", "language": "de", "confirming": True}]
+    report = run_bench(Parser(ScriptedLlm({"Ja, gerne.": {"intent": "agree"}})), cases, "scripted")
+    assert report.intent_accuracy == 1.0
+
+
+def test_a_memory_in_another_language_is_dated_in_it():
+    cases = [
+        {"said": "Gestern war ich mit Theo klettern.", "language": "de", "intent": "remember", "type": "event",
+         "when": "Gestern", "people": ["Theo"], "places": []},
+    ]  # fmt: skip
+    script = {"Gestern war ich mit Theo klettern.": {"intent": "remember", "type": "event", "when": "gestern",
+                                                      "people": ["Theo"], "places": []}}  # fmt: skip
+    report = run_bench(Parser(ScriptedLlm(script)), cases, "scripted")
+    assert report.when_accuracy == 1.0
+
+
+def test_the_cases_cover_other_languages():
+    languages = {c.get("language", "en") for c in load_cases()}
+    assert {"en", "de", "es"} <= languages
