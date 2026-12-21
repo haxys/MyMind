@@ -122,9 +122,11 @@ class FakeLlm:
         self.answers = answers  # whether what was said answers the interview's question
         self.error = error
         self.asked: list[str] = []
+        self.offered: list[str] = []  # the intents the model was last offered to choose from
 
     def complete_json(self, system, user, schema):
         self.asked.append(user)
+        self.offered = schema.get("properties", {}).get("intent", {}).get("enum", self.offered)
         if self.error:
             raise LlmError("model not running")
         if "found" in schema.get("properties", {}):

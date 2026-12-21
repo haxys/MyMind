@@ -71,7 +71,7 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
         case StartInterview() | Skip() | StopInterview() | NotAnAnswer():
             return "interview"
         case Unsupported(kind=kind):
-            return kind
+            return "correct" if kind in ("rename", "fix", "wrong") else kind
         case Unknown():
             return "other"
 

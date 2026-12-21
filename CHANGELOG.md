@@ -5,6 +5,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Commands in your own words:** when no phrase matches, the model now chooses from every command MyMind has
+  ("back", "follow…", pages, "my name is…", the interview's "skip" and "stop"…), not just remember, recall
+  and open. Undo, linking and corrections still need their phrase for now.
 - **Pages by asking:** "add a person named…", "add a place called…", "create a page for…". A page for anything that
   isn't a person, place or project is a new kind, a **topic** (`topics/`).
 - **Who you are:** "my name is…" or "call me…" marks your person page `me: true`, and answers are told that name is

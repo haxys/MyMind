@@ -1,4 +1,5 @@
-"""Utterance -> intent. Rules first (instant); the model only when rules can't tell, or to fill in a memory's details.
+"""Utterance -> intent. Rules first (instant); otherwise the model chooses from every intent that can apply now
+(design §8.1). The model also fills in a memory's details.
 
 Without a model (not installed, not running, or failing) rules still work: that's degradation tier 0 (design §12).
 """
@@ -6,19 +7,18 @@ Without a model (not installed, not running, or failing) rules still work: that'
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import replace
 from typing import Any
 
 from ..core.card import CARD_TYPES
-from .intents import AddPage, Intent, InterviewAnswer, Open, Recall, Remember, Unknown, Unsupported
+from .intents import AddPage, Intent, InterviewAnswer, Recall, Remember, Unknown, Unsupported
 from .llm import LlmClient, LlmError
+from .registry import SPECS, Situation, said, schema_and_menu, slots_of
 from .rules import parse_rules
 from .when import find_when
 
 log = logging.getLogger(__name__)
 
-CONTROL_INTENTS = ("open", "link", "undo")
 _STRINGS = {"type": "array", "items": {"type": "string"}}
 _FIELDS: dict[str, Any] = {
     "title": {"type": "string"},
@@ -29,11 +29,6 @@ _FIELDS: dict[str, Any] = {
     "tags": _STRINGS,
 }
 ENRICH_SCHEMA: dict[str, Any] = {"type": "object", "properties": _FIELDS, "required": list(_FIELDS)}
-PARSE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {"intent": {"type": "string", "enum": ["remember", "recall", *CONTROL_INTENTS, "other"]}, **_FIELDS},
-    "required": ["intent", *_FIELDS],
-}
 
 _DETAILS = """For a memory, also give:
 - title: at most 8 words, in the speaker's terms, no final full stop.
@@ -42,16 +37,14 @@ _DETAILS = """For a memory, also give:
 - people, places: names exactly as said, only those mentioned. Never invent any.
 - tags: up to 3 short lowercase topic words."""
 
-PARSE_PROMPT = f"""You read one thing a person said to their personal memory assistant and classify it.
+
+def parse_prompt(menu: str) -> str:
+    return f"""You read one thing a person said to their personal memory assistant and classify it.
 intent is one of:
-- remember: they are telling something to keep (an event, thought, fact, plan, recommendation).
-- recall: they are asking about something from the past.
-- open: they ask to show or open a person, place or note.
-- link: they connect two things ("that reminds me of ...", "link this to ...").
-- undo: they want to undo the last change.
-- other: anything else.
+{menu}
 {_DETAILS}
 Reply with JSON only."""
+
 
 ANSWERS_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -102,13 +95,9 @@ def _names(value: Any) -> tuple[str, ...]:
     return tuple(seen.values())
 
 
-def _said(phrase: str, text: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(phrase)}", text, re.IGNORECASE) is not None
-
-
 def _when(phrase: str | None, text: str) -> str | None:
     """The model's time phrase if it was actually said; otherwise whatever time phrase the words contain."""
-    return phrase if phrase and _said(phrase, text) else find_when(text)
+    return phrase if phrase and said(phrase, text) else find_when(text)
 
 
 def _remember(text: str, data: dict[str, Any]) -> Remember:
@@ -119,8 +108,8 @@ def _remember(text: str, data: dict[str, Any]) -> Remember:
         title=_text(data.get("title")),
         type=kind if kind in CARD_TYPES else None,
         when=_when(_text(data.get("when")), text),
-        people=tuple(n for n in _names(data.get("people")) if _said(n, text)),
-        places=tuple(n for n in _names(data.get("places")) if _said(n, text)),
+        people=tuple(n for n in _names(data.get("people")) if said(n, text)),
+        places=tuple(n for n in _names(data.get("places")) if said(n, text)),
         tags=tuple(t.lower() for t in _names(data.get("tags")))[:3],
     )
 
@@ -141,7 +130,8 @@ class Parser:
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering) or intent
         if intent is None:
-            intent = self._classify(text)  # a memory comes back with its details filled in
+            situation = Situation(confirming=confirming, interviewing=answering is not None)
+            intent = self._classify(text, situation)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
             intent = self._enrich(intent)
         elif isinstance(intent, AddPage) and intent.kind is None:
@@ -186,17 +176,14 @@ class Parser:
             return None
         return InterviewAnswer(_remember(text, data))
 
-    def _classify(self, text: str) -> Intent:
-        data = self._ask(PARSE_PROMPT, text, PARSE_SCHEMA)
-        if data is None:
+    def _classify(self, text: str, situation: Situation) -> Intent:
+        schema, menu = schema_and_menu(situation, _FIELDS)
+        data = self._ask(parse_prompt(menu), text, schema)
+        spec = SPECS.get(str((data or {}).get("intent")))
+        if data is None or spec is None or spec.name not in schema["properties"]["intent"]["enum"]:
             return Unknown(text)
-        kind = data.get("intent")
-        if kind == "remember":
+        if spec.build is None:
             return _remember(text, data)
-        if kind == "recall":
-            return Recall(question=text)
-        if kind == "open":
-            return Open(text)
-        if kind in CONTROL_INTENTS:  # linking and undoing only ever on a rule's word
-            return Unsupported(str(kind))
-        return Unknown(text)
+        if spec.changes:  # changing what's saved only ever on a rule's word
+            return Unsupported(spec.name)
+        return spec.build(text, slots_of(spec, text, data)) or Unknown(text)

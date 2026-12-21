@@ -371,13 +371,14 @@ use them, and each new feature needs both a pattern and an edit to the model's m
 - its name and a one-line description of what a person means by it; the model chooses by the description;
 - its slots ("target", "title", "wrong"/"right", "name"…), each kept only if it was actually said, as today with
   names and time phrases;
-- when it can apply: always, only while a yes-or-no question waits (yes, no), only during an interview (skip, stop,
-  "that wasn't an answer"), or only when a card is being talked about (link, rename, fix, "that's wrong", follow);
+- when it can apply: always, only while a yes-or-no question waits (yes, no), or only during an interview (skip,
+  stop, "that wasn't an answer"). Commands about the card being talked about (link, rename, fix, follow) are always
+  offered, so "rename it…" with nothing open gets "open a card first" rather than being saved as a note;
 - whether it changes what's saved in a way you'd want to see first (undo, "that's wrong", link, rename, fix);
 - how it becomes an `Intent` value.
 
 The model's prompt and JSON schema are built from the registry, and offer only the intents that can apply right
-now, so the menu stays short (about a dozen choices outside an interview). Adding a feature is one registry entry
+now, so the menu stays short (14 choices outside an interview). Adding a feature is one registry entry
 and its handler; a phrase is optional.
 
 **Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped). Each entry is
