@@ -16,6 +16,7 @@ from mymind.nlu.intents import (
     Unknown,
 )
 from mymind.nlu.parser import Parser
+from mymind.nlu.phrasebook import PhraseBook
 from mymind.testdata.seed import FRIEND, NEIGHBOR
 
 # Said in words no rule knows, so only the model can tell what they mean.
@@ -102,3 +103,16 @@ def test_every_command_is_on_offer_outside_an_interview():
     assert set(llm.offered) == {
         "remember", "recall", "delete", "undo", "start_interview", "other",
     }  # fmt: skip
+
+
+def test_while_a_yes_or_no_waits_neither_delete_nor_an_interview_is_offered():
+    llm = FakeLlm({"intent": "delete", "target": "it"})
+    assert Parser(llm).parse("I'd rather not, leave it", confirming=True) == Unknown("I'd rather not, leave it")
+    assert not {"delete", "start_interview"} & set(llm.offered)
+
+
+@pytest.mark.parametrize("said", ["Wer hat mir Piranesi empfohlen?", "¿Quién me recomendó Piranesi?"])
+def test_a_question_in_any_language_is_a_question_without_asking_the_model(said):
+    llm = FakeLlm({"intent": "remember"})
+    assert Parser(llm, phrasebook=lambda _l: PhraseBook()).parse(said, language="de") == Recall(said)
+    assert llm.asked == []

@@ -66,7 +66,9 @@ class IntentSpec:
 
 
 TARGET = Slot("target", "the note or page to delete, as named")
-CHOICE = Slot("choice", "their answer", said=False, choices=("yes", "no"))
+CHOICE = Slot(
+    "choice", "yes if they agree; no if they decline, hesitate or would rather not", said=False, choices=("yes", "no")
+)
 
 
 def _const(intent: Intent) -> Callable[[str, Slots], Intent]:
@@ -96,18 +98,21 @@ def _in_interview(s: Situation) -> bool:
 
 
 REGISTRY: tuple[IntentSpec, ...] = (
-    IntentSpec("remember", "they are telling something to keep (an event, thought, fact, plan, recommendation)",
+    IntentSpec("remember", "they tell something to keep: an event, thought, fact, plan or recommendation, or something "
+               "about themselves (their name, work, likes)",
                _remember, phrase_slots=("text", "type", "link_to_focus", "link_reason")),
-    IntentSpec("recall", "they ask about something from the past, or to be shown or told about something",
+    IntentSpec("recall", "they ask a question about what they remembered, or to be told about something",
                lambda text, _s: Recall(question=text)),
-    IntentSpec("delete", "they ask to delete, remove or erase a note or page they name",
-               _delete, (TARGET,)),  # always asked about first, like a link
-    IntentSpec("undo", "they want to undo the last change, or say it was wrong", _const(Undo()), changes=True),
+    IntentSpec("delete", "they ask to delete a note or page, naming which one", _delete, (TARGET,),
+               applies=lambda s: not s.confirming),  # always asked about first, like a link
+    IntentSpec("undo", "they want to undo or scrap what they just did, or say it was wrong", _const(Undo()),
+               changes=True),
     IntentSpec("start_interview", "they ask to be asked questions about their life", _const(StartInterview()),
-               applies=lambda s: not s.interviewing),
-    IntentSpec("skip", "they want a different question", _const(Skip()), applies=_in_interview),
+               applies=lambda s: not (s.interviewing or s.confirming)),
+    IntentSpec("skip", "they want to skip this question or have a different one", _const(Skip()),
+               applies=_in_interview),
     IntentSpec("stop_interview", "they want the questions to stop", _const(StopInterview()), applies=_in_interview),
-    IntentSpec("yes_or_no", "they answer the yes-or-no question just asked, in any words",
+    IntentSpec("yes_or_no", "they answer the yes-or-no question just asked, in any words (\"sure\", \"better not\")",
                lambda _t, s: Confirm(yes=s["choice"] == "yes") if s.get("choice") else None, (CHOICE,),
                applies=lambda s: s.confirming),
     IntentSpec("other", "anything else", lambda text, _s: Unknown(text)),

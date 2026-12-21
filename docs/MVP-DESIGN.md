@@ -474,6 +474,9 @@ hidden context, and the model's menu shrinks to match.
 **What the model chooses from:** remember, recall, undo, delete (a note you name), "ask me something" and "other";
 while a yes-or-no question waits, also *yes or no* (one choice with a yes/no slot, instead of two); during an
 interview, also skip and stop. Six choices most of the time, instead of 15.
+While a yes-or-no question waits, delete and "ask me something" aren't offered: in the first benchmark the 3B model
+read "I'd rather not" as delete. And in any language, words ending in a question mark are a question, with no
+phrase file or model needed.
 
 **What goes:**
 - *Open, follow, back, link, rename, fix and "make a page"* leave voice. The web UI does all of them. "Show me X" is

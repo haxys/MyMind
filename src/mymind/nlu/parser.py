@@ -38,8 +38,9 @@ _DETAILS = """For a memory, also give:
 - when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
 - people, places: names exactly as said, only those mentioned. Never invent any.
 - tags: up to 3 short lowercase topic words.
-- about_me: true only if it tells something about the speaker themselves (their name, family, work, likes, health,
-  history); false for events and for things about other people.
+- about_me: true if it tells something lasting about the speaker themselves: their name, family, work, likes,
+  health or history ("I'm allergic to cats", "my name is Sam", "I work as a nurse"). False for events, plans and
+  things about other people.
 Write the title and tags in the language they spoke."""
 
 
@@ -107,6 +108,11 @@ def _remember(text: str, data: dict[str, Any], language: str) -> Remember:
     )
 
 
+def _asked(text: str) -> Recall | None:
+    """A question in any language, by its question mark: no phrase file or model is needed to tell."""
+    return Recall(question=text) if text.rstrip().endswith(("?", "？", "؟")) else None
+
+
 def _maybe_answer(intent: Intent, text: str) -> bool:
     """A phrase took it for a question, but it may be an answer that starts like one ("When we moved in, …")."""
     return isinstance(intent, Recall) and not text.rstrip().endswith("?")
@@ -124,7 +130,7 @@ class Parser:
         """`answering`: the interview question waiting for an answer, if any. What no phrase recognises is then
         the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting."""
         situation = Situation(confirming=confirming, interviewing=answering is not None)
-        intent = self.phrasebook(language).match(text, situation)
+        intent = self.phrasebook(language).match(text, situation) or _asked(text)
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering, language) or intent
         if intent is None:
