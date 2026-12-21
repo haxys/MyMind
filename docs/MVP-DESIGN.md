@@ -325,7 +325,7 @@ you meant. Which intents exist, and how the model chooses between them, is set o
   "link_reason": "reminded me" }
 
 // control (§8.2: navigation and editing are in the web UI)
-{ "intent": "yes_or_no", "choice": "yes" }
+{ "intent": "agree" }   // or "decline", while a yes-or-no question waits
 { "intent": "delete", "target": "the dentist note" }
 { "intent": "undo" }
 ```
@@ -382,8 +382,8 @@ the type to idea) and its condition (for example, a leading "yes, …" counts on
 for `stt.language` is loaded; with the language left to auto-detect, the shipped files are. Regular expressions
 rather than a template language: only a few people will write these files, and the patterns already need
 alternation, optional words and case rules that a template language would have to reinvent. A broken file (an
-unknown intent or slot, a bad pattern) is refused when it's loaded. Yes and no are one intent, `yes_or_no`, with
-a `choice` slot (§8.2).
+unknown intent or slot, a bad pattern) is refused when it's loaded. The yes and no intents are named `agree` and
+`decline`, because YAML reads a bare `yes` as true.
 
 **Order:** the phrase file first (instant), then the model. So in English nothing gets slower for the phrasings that
 work today; anything the phrases miss, in any language, goes to the model, which now knows every intent. With no
@@ -472,11 +472,11 @@ editing and linking are easier in the web UI, where you can see what you're chan
 hidden context, and the model's menu shrinks to match.
 
 **What the model chooses from:** remember, recall, undo, delete (a note you name), "ask me something" and "other";
-while a yes-or-no question waits, also *yes or no* (one choice with a yes/no slot, instead of two); during an
-interview, also skip and stop. Six choices most of the time, instead of 15.
-While a yes-or-no question waits, delete and "ask me something" aren't offered: in the first benchmark the 3B model
-read "I'd rather not" as delete. And in any language, words ending in a question mark are a question, with no
-phrase file or model needed.
+during an interview, also skip and stop. Six choices most of the time, instead of 15. While a yes-or-no question
+waits, the menu is remember, recall, yes, no and other: in the benchmark the 3B model read "I'd rather not" and
+"better leave it" as delete or undo. Yes and no stay two choices: merged into one with a yes/no field, the 3B model
+answered "no" to plain yeses ("fo sho", "ja, gerne"). In any language, words ending in a question mark are a
+question, with no phrase file or model needed. Each description carries a short example in English.
 
 **What goes:**
 - *Open, follow, back, link, rename, fix and "make a page"* leave voice. The web UI does all of them. "Show me X" is

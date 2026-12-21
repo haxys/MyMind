@@ -75,26 +75,20 @@ def test_an_intent_not_on_offer_is_unknown():
     assert Parser(FakeLlm({"intent": "skip"})).parse(ODD) == Unknown(ODD)
 
 
-def test_yes_or_no_is_offered_only_while_a_question_waits():
+def test_yes_and_no_are_offered_only_while_a_question_waits():
     llm = FakeLlm({"intent": "recall"})
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob")
-    assert "yes_or_no" not in llm.offered
+    assert not {"agree", "decline"} & set(llm.offered)
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob", confirming=True)
-    assert "yes_or_no" in llm.offered
+    assert {"agree", "decline"} <= set(llm.offered)
 
 
 @pytest.mark.parametrize(
-    ("said", "choice", "intent"),
-    [("fo sho", "yes", Confirm(yes=True)), ("yes, thank you kindly", "yes", Confirm(yes=True)),
-     ("I'd rather you didn't", "no", Confirm(yes=False))],
-)  # fmt: skip
-def test_the_model_answers_a_waiting_question_with_one_choice(said, choice, intent):
-    llm = FakeLlm({"intent": "yes_or_no", "choice": choice})
-    assert Parser(llm).parse(said, confirming=True) == intent
-
-
-def test_a_yes_or_no_without_a_choice_is_not_understood():
-    assert Parser(FakeLlm({"intent": "yes_or_no"})).parse(ODD, confirming=True) == Unknown(ODD)
+    ("said", "answer", "intent"),
+    [("fo sho", "agree", Confirm(yes=True)), ("I'd rather you didn't", "decline", Confirm(yes=False))],
+)
+def test_the_model_answers_a_waiting_question_in_any_words(said, answer, intent):
+    assert Parser(FakeLlm({"intent": answer})).parse(said, confirming=True) == intent
 
 
 def test_every_command_is_on_offer_outside_an_interview():
@@ -105,10 +99,10 @@ def test_every_command_is_on_offer_outside_an_interview():
     }  # fmt: skip
 
 
-def test_while_a_yes_or_no_waits_neither_delete_nor_an_interview_is_offered():
+def test_while_a_yes_or_no_waits_only_an_answer_a_note_or_a_question_is_offered():
     llm = FakeLlm({"intent": "delete", "target": "it"})
     assert Parser(llm).parse("I'd rather not, leave it", confirming=True) == Unknown("I'd rather not, leave it")
-    assert not {"delete", "start_interview"} & set(llm.offered)
+    assert set(llm.offered) == {"remember", "recall", "agree", "decline", "other"}
 
 
 @pytest.mark.parametrize("said", ["Wer hat mir Piranesi empfohlen?", "¿Quién me recomendó Piranesi?"])

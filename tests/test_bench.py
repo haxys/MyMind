@@ -166,13 +166,13 @@ def test_accuracy_is_broken_down_by_language_and_by_who_understood():
 
 def test_a_yes_while_a_question_waits_is_scored_as_one():
     cases = [{"said": "Ja, gerne.", "intent": "yes", "language": "de", "confirming": True}]
-    report = run_bench(Parser(ScriptedLlm({"Ja, gerne.": {"intent": "yes_or_no", "choice": "yes"}})), cases, "scripted")
+    report = run_bench(Parser(ScriptedLlm({"Ja, gerne.": {"intent": "agree"}})), cases, "scripted")
     assert report.intent_accuracy == 1.0
 
 
 def test_a_no_taken_for_a_yes_is_wrong():
     cases = [{"said": "I'd rather not.", "intent": "no", "confirming": True}]
-    report = run_bench(Parser(ScriptedLlm({"I'd rather not.": {"intent": "yes_or_no", "choice": "yes"}})), cases, "x")
+    report = run_bench(Parser(ScriptedLlm({"I'd rather not.": {"intent": "agree"}})), cases, "x")
     assert report.intent_accuracy == 0.0
 
 

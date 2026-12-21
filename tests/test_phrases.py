@@ -160,9 +160,8 @@ GERMAN = """
   patterns: ['^(?:merk dir|notiere)(?:,?\\s+dass)?\\s+(?P<text>\\S.*)$']
 - intent: undo
   words: [rückgängig, mach das rückgängig]
-- intent: yes_or_no
+- intent: agree
   words: [ja, genau]
-  set: {choice: "yes"}
   when: confirming
 """
 
