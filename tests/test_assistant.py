@@ -413,3 +413,13 @@ def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
         {"found": True, "answer": f"You saw Dune with [[{NEIGHBOR}]].", "sources": [1]},
     )
     assert reply.text == f"You saw Dune with {NEIGHBOR}."
+
+
+def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
+    a = assistant(memory, title="Bought a kite")
+    say(a, "I bought a kite.")
+    assert set(a.llm.temperatures) == {0.0}  # understanding what was said: the same every time
+    llm = FakeLlm(reply={"found": True, "answer": "You bought a kite.", "sources": [1]})
+    reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
+    assert reply.text == "You bought a kite."
+    assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom

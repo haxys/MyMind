@@ -105,7 +105,9 @@ def cmd_ask(args: argparse.Namespace) -> int:
         eng.scan()
         search = _embed_all(eng)
         llm = None if args.no_model else make_llm(cfg.llm)
-        assistant = Assistant(eng, Parser(llm), cfg.embedding.min_similarity)
+        assistant = Assistant(
+            eng, Parser(llm), cfg.embedding.min_similarity, answer_temperature=cfg.llm.answer_temperature
+        )
         reply = assistant.answer(" ".join(args.question), datetime.now().astimezone())
     finally:
         eng.close()

@@ -600,6 +600,7 @@ listen = "0.0.0.0:8443"        # or a specific LAN interface
 [llm]
 base_url = "http://localhost:11434/v1"
 model    = "llama3.2:3b"
+answer_temperature = 0.5          # how freely answers are worded; understanding speech is always at 0
 
 [stt]
 backend = "whispercpp"         # whispercpp | mlx | faster-whisper

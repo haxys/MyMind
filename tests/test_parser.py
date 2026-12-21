@@ -151,6 +151,12 @@ def test_client_asks_for_schema_constrained_json(llm_server):
     assert sent["body"]["temperature"] == 0
 
 
+def test_client_sends_the_temperature_asked_for(llm_server):
+    _Handler.reply = MOVIE
+    OpenAICompatClient(llm_server, "m").complete_json("s", "u", {}, temperature=0.5)
+    assert _Handler.received[0]["body"]["temperature"] == 0.5
+
+
 def test_a_thinking_model_answers_instead_of_thinking(llm_server):
     _Handler.reply, _Handler.thinks = MOVIE, True
     assert OpenAICompatClient(llm_server, "qwen3.5:2b").complete_json("s", "u", {}) == MOVIE

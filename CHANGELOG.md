@@ -4,6 +4,10 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Changed
+- **Answers are worded more freely:** the model answers questions at `[llm] answer_temperature` (default 0.5), so
+  the same question isn't always answered in the same words. Understanding what you say stays strict (0).
+
 ### Fixed
 - **Spoken answers no longer include `[[wikilinks]]`:** a linked name is said as its words (`[[Page|shown]]` as
   "shown"), so text-to-speech no longer drops it.
