@@ -144,7 +144,8 @@ class Assistant:
 
     def handle(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
         when = spoken_at or datetime.now().astimezone()
-        intent = self.parser.parse(text, answering=self._waiting_for_answer(device, when))
+        answering, confirming = self._waiting_for_answer(device, when)
+        intent = self.parser.parse(text, answering=answering, confirming=confirming)
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             if isinstance(intent, Skip) and session.questions:
@@ -158,16 +159,17 @@ class Assistant:
                 reply = Reply(OPEN_FIRST)
             return self._interviewing(reply, when, session)
 
-    def _waiting_for_answer(self, device: str, when: datetime) -> str | None:
-        """The interview question this device's next words may answer (none while a yes or no is waiting)."""
+    def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool]:
+        """The interview question this device's next words may answer (none while a yes or no is waiting), and
+        whether a yes or no is waiting."""
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             if session.interview and session.interview.gone_quiet(when, self.interview_wait):
                 log.info("interview on %s ended: no reply", device)
                 session.interview = None
-            if session.interview is None or session.questions:
-                return None
-            return session.interview.question.text
+            if session.questions:
+                return None, True
+            return (session.interview.question.text if session.interview else None), False
 
     def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
         match intent:

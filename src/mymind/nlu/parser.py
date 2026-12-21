@@ -121,10 +121,10 @@ class Parser:
     def __init__(self, llm: LlmClient | None):
         self.llm = llm
 
-    def parse(self, text: str, answering: str | None = None) -> Intent:
+    def parse(self, text: str, answering: str | None = None, *, confirming: bool = False) -> Intent:
         """`answering`: the interview question waiting for an answer, if any. What the rules don't recognise is then
-        the answer, unless the model says it isn't."""
-        intent = parse_rules(text)
+        the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting."""
+        intent = parse_rules(text, confirming=confirming)
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering) or intent
         if intent is None:

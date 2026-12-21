@@ -75,6 +75,27 @@ def test_no_page_if_you_say_no_but_the_card_keeps_the_name(memory):
     assert card(memory, "Coffee with Zanele")[0].meta["people"] == ["[[Zanele]]"]
 
 
+@pytest.mark.parametrize("said", ["Yes, please.", "Yes, create a page for Zanele.", "Yeah, go ahead.", "Sure, thanks!"])
+def test_a_yes_with_more_words_still_answers_the_question(memory, said):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    assert say(a, said) == "Created a page for Zanele."
+    assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
+
+
+@pytest.mark.parametrize("said", ["No, thanks.", "Nope, not now."])
+def test_a_no_with_more_words_still_answers_the_question(memory, said):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    assert say(a, said) == "OK, no page."
+    assert memory.index.resolve("Zanele") == []
+
+
+def test_a_yes_with_more_words_is_not_an_answer_when_nothing_was_asked(memory):
+    a = assistant(memory, title="Yes to the bake sale", people=[])
+    assert say(a, "Yes, please, sign me up for the bake sale.") == "Saved: Yes to the bake sale."
+
+
 def test_a_misheard_name_is_checked_and_fixed_on_the_card(memory):
     a = assistant(memory, title=f"Lunch with {MISHEARD}", people=[MISHEARD])
     assert say(a, f"Remember I had lunch with {MISHEARD}.") == f"Saved: Lunch with {MISHEARD}. Did you mean {FRIEND}?"

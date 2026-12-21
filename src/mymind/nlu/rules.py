@@ -30,6 +30,8 @@ _REMEMBER = re.compile(
 )
 _YES = {"yes", "yeah", "yep", "yup", "sure", "correct", "ok", "okay", "go ahead", "do it", "please do", "yes please"}
 _NO = {"no", "nope", "nah", "no thanks", "cancel", "never mind", "nevermind", "don't", "do not"}
+# While a yes or no waits, a reply that starts with one of these answers it ("Yes, please." "No, not now.")
+_LEADING = re.compile(r"^(?:(?P<yes>yes|yeah|yep|yup|sure)|(?P<no>no|nope|nah))\b(?!')", re.IGNORECASE)
 _QUESTION = re.compile(
     r"^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b", re.IGNORECASE
 )
@@ -86,8 +88,8 @@ def summary_of(said: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per rule
-    """The intent if a rule recognises it, else None (the model decides)."""
+def parse_rules(text: str, *, confirming: bool = False) -> Intent | None:  # noqa: PLR0911 - one return per rule
+    """The intent if a rule recognises it, else None (the model decides). `confirming`: a yes or no is waiting."""
     said = text.strip()
     if m := _REMEMBER.match(said):
         return Remember(text=m.group("text").strip())
@@ -108,6 +110,8 @@ def parse_rules(text: str) -> Intent | None:  # noqa: PLR0911 - one return per r
         return Follow(m.group("target").strip())
     if m := _OPEN.match(said):
         return Open(m.group("target").strip())
+    if confirming and (m := _LEADING.match(said)):
+        return Confirm(yes=bool(m.group("yes")))
     if _QUESTION.match(said) or said.endswith("?"):
         return Recall(question=said)
     return None

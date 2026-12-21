@@ -113,6 +113,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - The client's log no longer has a line for every request it makes to the server.
 
 ### Fixed
+- A yes or no with more words ("Yes, please.", "No, thanks.") now answers a waiting question, such as
+  whether to create a page for a new name, instead of being taken for a question about your notes.
 - macOS: a shortcut without Accessibility permission no longer fails silently. Setup, the tray menu and
   `mymind-client shortcut` say which program to switch on, and the shortcut works as soon as you do, with no restart.
 - Models that think before answering (such as qwen3.5) now answer the parser directly instead of running out of
