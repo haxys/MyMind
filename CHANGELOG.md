@@ -4,6 +4,10 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Fixed
+- **Spoken answers no longer include `[[wikilinks]]`:** a linked name is said as its words (`[[Page|shown]]` as
+  "shown"), so text-to-speech no longer drops it.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

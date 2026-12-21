@@ -1,5 +1,7 @@
+import pytest
+
 from mymind.core.card import Card, CardDraft, EntityKind, EntityRef, Link, LinkKind
-from mymind.core.markdown import parse_card, render_card
+from mymind.core.markdown import parse_card, render_card, unlink
 from mymind.core.naming import safe_filename, slugify
 from mymind.testdata.seed import FRIEND
 
@@ -69,3 +71,16 @@ def test_sections_of_your_own_survive_a_rewrite():
     assert "## My Notes\nThe tram was the 28." in render_card(card)
     assert "### Later\nWent back in 2025." in render_card(card)
     assert (again.title, again.summary, again.raw, again.links) == (card.title, card.summary, card.raw, card.links)
+
+
+@pytest.mark.parametrize(
+    ("text", "plain"),
+    [
+        ("Watched Dune with [[Alice]] and [[Bob]].", "Watched Dune with Alice and Bob."),
+        ("Lunch with [[Charlie Brown|Charlie]].", "Lunch with Charlie."),  # the text shown, not the page
+        ("See [[Lisbon#Food]] for more.", "See Lisbon for more."),
+        ("No links here.", "No links here."),
+    ],
+)
+def test_wikilinks_become_plain_words(text, plain):
+    assert unlink(text) == plain
