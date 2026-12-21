@@ -385,3 +385,21 @@ def test_a_running_tray_can_be_asked_to_quit(make_app):
         ctl.stop()
     assert not RunningTray(a.cfg).running()
     RunningTray(a.cfg).quit()  # nothing to quit: no error
+
+
+def test_during_an_interview_the_icon_waits_for_the_answer_then_stops_waiting(cfg, make_app):
+    from test_interview import Subjects
+
+    cfg.interview.wait_s = 0.5
+    server = TlsServer(cfg, stt=ScriptedSTT("Ask me something."), questions=Subjects("the garden")).start()
+    try:
+        pem = fetch_server_cert(server.url)
+        a = make_app(server.url, pair(server.url, Devices(cfg.state_dir).new_code(), "laptop", pem), pem)
+        a.shortcut_down()
+        a.recorder.feed(1.0)
+        a.shortcut_down()
+        assert a.last_reply == "Tell me about the garden."
+        assert a.state == State.CONFIRM
+        assert wait_for(lambda: a.state == State.IDLE, timeout=3)  # no answer: the interview ended quietly
+    finally:
+        server.stop()

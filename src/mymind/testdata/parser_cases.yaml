@@ -51,3 +51,18 @@
 # --- other
 - {said: "Hmm, hang on a second.", intent: other}
 - {said: "Testing, testing, one two three.", intent: other}
+
+# --- said right after an interview question ("asked"): the answer, or something else to handle as usual
+- {asked: "How did you meet Theo?", said: "At the climbing gym, he was belaying a friend of mine.", intent: answer}
+- {asked: "How did you meet Theo?", said: "When I joined Summit, he showed me the ropes.", intent: answer}
+- {asked: "What's the story behind Alfama?", said: "We got lost there on our first night in Lisbon.", intent: answer}
+- {asked: "What's the story behind Alfama?", said: "Mostly that I could never find my way out of it.", intent: answer}
+- {asked: "When did this happen: Saw the northern lights?", said: "The winter before last, in Tromsø.", intent: answer}
+- {asked: "What's a favorite memory of Grandma Rose?", said: "Baking lemon cake with her every Sunday.", intent: answer}
+- {asked: "What do you and Priya like doing together?", said: "Running, and camping with Ravi.", intent: answer}
+- {asked: "When were you last there?", said: "Two summers ago.", intent: answer}
+- {asked: "How did you meet Theo?", said: "What movie did I watch with Annabel?", intent: recall}
+- {asked: "What's the story behind Alfama?", said: "Who recommended Piranesi?", intent: recall}
+- {asked: "How did you meet Theo?", said: "Remember to call the dentist on Monday.", intent: remember, type: [task, event], when: on Monday, people: [], places: []}
+- {asked: "What do you and Priya like doing together?", said: "I need to renew my passport before the Kyoto trip.", intent: remember, type: task, when: null, people: [], places: [Kyoto]}
+- {asked: "What's a favorite memory of Grandma Rose?", said: "Open Annabel.", intent: open}

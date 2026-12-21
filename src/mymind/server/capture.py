@@ -5,7 +5,7 @@ client: {"type":"start","sample_rate":16000,"format":"pcm_s16le","spoken_at":ISO
 client: binary PCM chunks, streamed while the user speaks
 client: {"type":"end"}                      (or {"type":"cancel"})
 server: {"type":"transcript","text":…}
-server: {"type":"reply","text":…,"asks":true|false,"matches":[…]}
+server: {"type":"reply","text":…,"asks":true|false,"waits_s":seconds|null,"matches":[…]}
 server: {"type":"audio","sample_rate":…,"format":"pcm_s16le","bytes":n}, then n bytes   (per sentence)
 server: {"type":"done","timings":{…},"audio_saved":path|null}
 """
@@ -116,7 +116,14 @@ class CaptureSession:
                     raise ProtocolError(f"unexpected message type {other!r}")
 
     async def _reply(self, turn: Turn, ended_at: float, *, speak: bool) -> None:
-        await self.ws.send_json({"type": "reply", "text": turn.reply, "asks": turn.asks, "matches": turn.matches})
+        reply = {
+            "type": "reply",
+            "text": turn.reply,
+            "asks": turn.asks,
+            "waits_s": turn.waits_s,
+            "matches": turn.matches,
+        }
+        await self.ws.send_json(reply)
         started = time.perf_counter()
         first_audio_at: float | None = None
         sentences = self.pipeline.speak(turn.reply) if speak else iter(())

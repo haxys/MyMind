@@ -193,9 +193,11 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 35 realistic utterances through the same parser the server uses, and scores intent,
-card type, date and names, plus time per utterance (median and 95th percentile). The first row is the no-model
-baseline. Pull the candidates, then compare:
+`mymind bench-parser` runs 48 realistic utterances through the same parser the server uses, and scores intent,
+card type, date and names, plus time per utterance (median and 95th percentile). 13 of them are said right after
+an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual (a
+question, a note, "open…"). The first row is the no-model baseline, where everything the rules don't recognise is
+taken for the answer. Pull the candidates, then compare:
 
 ```bash
 ollama pull qwen2.5:7b-instruct
@@ -266,3 +268,23 @@ With a client paired, say each and check the spoken reply and the note in the we
    summary from the transcript" replaces your summary (the history keeps it).
 4. "Open Annabel", "follow Lisbon", "back", "that reminds me of …" (answer yes) and "undo" each do what the
    README says.
+
+## Interview check
+
+With a client paired and the language model running, on a vault with a few people and places (the seeded test
+vault works), say each and check the spoken reply and the notes in the web UI:
+
+1. "Ask me something." A question about a gap, such as "How did you meet Theo?"; the tray icon is blue with a "?".
+2. Answer it in a sentence. "Saved as your answer about meeting Theo.", then a follow-up on Theo. The new card has
+   your words, a `## Question` section, and Theo under people; Theo's page lists it.
+3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
+4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
+   blue, and the next answer is still taken as the answer to the open question.
+5. Say something unrelated without a trigger word ("The boiler code is E4."). It's saved as an ordinary note if the
+   model judges it isn't an answer; if it was taken for the answer, "That wasn't an answer" makes it an ordinary note
+   (no question, not under the person) and the question is asked again.
+6. "Skip." A question on another subject. Start a new interview later: the skipped subject isn't asked about.
+7. "Undo" right after an answer removes its card.
+8. "That's enough." "OK.", and the icon goes back to idle.
+9. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
+   what you say next is handled as usual.

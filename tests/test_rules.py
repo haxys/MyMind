@@ -2,7 +2,22 @@
 
 import pytest
 
-from mymind.nlu.intents import Back, Confirm, Fix, Follow, Link, Open, Recall, Remember, Rename, Undo
+from mymind.nlu.intents import (
+    Back,
+    Confirm,
+    Fix,
+    Follow,
+    Link,
+    NotAnAnswer,
+    Open,
+    Recall,
+    Remember,
+    Rename,
+    Skip,
+    StartInterview,
+    StopInterview,
+    Undo,
+)
 from mymind.nlu.rules import parse_rules
 from mymind.testdata.seed import FRIEND, NEIGHBOR
 
@@ -28,7 +43,7 @@ def test_yes(said):
     assert parse_rules(said) == Confirm(yes=True)
 
 
-@pytest.mark.parametrize("said", ["No.", "nope", "No thanks", "cancel", "never mind", "skip it"])
+@pytest.mark.parametrize("said", ["No.", "nope", "No thanks", "cancel", "never mind"])
 def test_no(said):
     assert parse_rules(said) == Confirm(yes=False)
 
@@ -49,6 +64,30 @@ def test_no(said):
     ],
 )
 def test_navigation_linking_and_undo_are_recognised(said, intent):
+    assert parse_rules(said) == intent
+
+
+@pytest.mark.parametrize(
+    ("said", "intent"),
+    [
+        ("Ask me something.", StartInterview()),
+        ("ask me a question", StartInterview()),
+        ("Can you ask me some questions?", StartInterview()),
+        ("Interview me!", StartInterview()),
+        ("Skip.", Skip()),
+        ("skip it", Skip()),
+        ("Next.", Skip()),
+        ("next question", Skip()),
+        ("Stop.", StopInterview()),
+        ("That's enough.", StopInterview()),
+        ("That\u2019s enough for now", StopInterview()),
+        ("Not now.", StopInterview()),
+        ("That wasn't an answer.", NotAnAnswer()),
+        ("that was not an answer", NotAnAnswer()),
+        ("That's not an answer!", NotAnAnswer()),
+    ],
+)
+def test_the_interview_is_started_skipped_and_stopped_by_rules(said, intent):
     assert parse_rules(said) == intent
 
 

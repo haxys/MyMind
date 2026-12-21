@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from .core.card import EntityKind
+from .interview import Ask, Interview
 
 
 @dataclass(frozen=True)
@@ -52,11 +53,22 @@ class AddLink:
 Question = NewName | GuessName | AddLink
 
 
+@dataclass(frozen=True)
+class FiledAnswer:
+    """The card an interview answer was saved as, for "that wasn't an answer"."""
+
+    card: str
+    asked: Ask
+
+
 @dataclass
 class Session:
     questions: deque[Question] = field(default_factory=deque)
     focus: str | None = None  # the card most recently talked about: "that", "this", "follow…", "link this…"
     before: list[str] = field(default_factory=list)  # earlier focuses, for "back"
+    interview: Interview | None = None  # "ask me something": the interview going on, if any
+    asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
+    last_answer: FiledAnswer | None = None
 
     def go(self, card: str) -> None:
         if self.focus and self.focus != card:

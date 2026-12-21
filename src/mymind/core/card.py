@@ -152,6 +152,7 @@ class CardDraft:
     places: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
+    extra: str = ""  # further "## " sections (an interview answer's question)
     source: str = "voice"
     device: str | None = None
 
@@ -167,4 +168,6 @@ class CardDraft:
             "source": self.source,
             "device": self.device,
         }
-        return Card(meta=meta, title=self.title, summary=self.summary, raw=self.raw, links=list(self.links))
+        return Card(
+            meta=meta, title=self.title, summary=self.summary, raw=self.raw, links=list(self.links), extra=self.extra
+        )

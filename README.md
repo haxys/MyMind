@@ -90,7 +90,7 @@ one logged in; that asks for an administrator's password once (on macOS it's a L
 Linux, your systemd user service with lingering on). Run it again at any time: it keeps your settings and changes
 only what you choose differently. `--yes` takes every default.
 
-By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull llama3.1:8b` and
+By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull llama3.2:3b` and
 `ollama pull nomic-embed-text`, then `uv run mymind serve` (or `uv run mymind service install` to start it at login, `--at-boot` to start it with
 the computer).
 
@@ -225,6 +225,13 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   is then deleted. Questions can't be answered until then.
 - **Undo:** "Undo" takes back your device's latest change (a card, a link, a name fix, a new page), one step at a
   time. It won't overwrite an edit made since; the web UI's history can still restore any version.
+- **Be interviewed:** "Ask me something" (or "interview me") starts questions about what your notes are missing:
+  how you met someone you mention often, the story behind a place, when something happened. Each answer is saved
+  as a new card in your own words, with the question, linked to what it's about, and the next question follows (two
+  more on the same subject, then another). Something else said in between is handled as usual, and the question
+  stays open. "Skip" or "next" moves on and leaves that subject alone for a month; "stop", "that's enough" or "not
+  now" ends it, as does two minutes without a reply. "That wasn't an answer" turns the last answer into an ordinary
+  note and asks again. MyMind never starts an interview by itself.
 - **Notes on people and places:** what you write on a person's or place's page ("We got together in June 2015") is
   found like any card when you ask about them.
 - **Web UI:** open `https://<server>:8443/` in a browser. The certificate is the server's own, so the browser warns

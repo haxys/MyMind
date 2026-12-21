@@ -348,9 +348,10 @@ The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars
   ("the other day" for a timeless fact). A plan's bare weekday ("call the dentist on Monday") means the coming one.
 - **Undo is never triggered by the model alone**, only by a rule or a confirmation: in the benchmark a 7B model read
   "Hmm, hang on a second" as undo.
-- Default model: `llama3.1:8b` (revised in milestone 6). The 7–8B candidates parsed as accurately as `llama3.2:3b`
-  but took 2–3 s instead of ~1.3 s; the 3B model, though, answered questions by repeating the note instead of
-  answering, and the owner prefers the better answer to the second saved.
+- Default model: `llama3.2:3b` (revised again in milestone 9). The 7–8B candidates parsed as accurately but
+  took 2–3 s instead of ~1.3 s. Milestone 6 chose `llama3.1:8b` because the 3B model answered questions by
+  repeating the note; in daily use the 8B model's delay mattered more, so 3B is back, and 8B stays an option for a
+  faster server.
 
 ## 9. Retrieval
 
@@ -438,7 +439,7 @@ listen = "0.0.0.0:8443"        # or a specific LAN interface
 
 [llm]
 base_url = "http://localhost:11434/v1"
-model    = "llama3.1:8b"
+model    = "llama3.2:3b"
 
 [stt]
 backend = "whispercpp"         # whispercpp | mlx | faster-whisper
@@ -713,6 +714,15 @@ the hardware checks in [testing](testing.md), are for the server.
    - **Your control:** "skip" (or "next") moves to another question, and that subject isn't asked about again for a
      while. "Stop", "that's enough" or "not now" ends the interview at any point. With no reply for a couple of
      minutes it ends quietly, and the tray shows it's no longer waiting.
+   - **As built:** the gaps are people named on two or more cards whose notes don't say how you met (family, by
+     name or a page starting "Cousin…", is asked for a memory instead), places with fewer than two cards, and events
+     that don't say when they happened; the three kinds take turns. Each subject has a first question and two fixed
+     follow-ups. A question counts as asked once answered, so one left by "stop" or silence comes back later;
+     answered questions and resting subjects (30 days) are kept in `interview.json` in the state folder. What a rule
+     recognises ("open…", "undo", a question ending in "?") is never taken for an answer; other words go to one
+     model call that both judges the answer and fills in the card's details, and without a working model they are
+     the answer. The quiet end is timed with the device's own clock, and replies carry `waits_s` so the tray stops
+     waiting when the server does. "Skip" still means "no" while a name or link waits for a yes or no.
 
 Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
 

@@ -106,3 +106,46 @@ def test_equivalent_answers_are_not_counted_as_mistakes():
     llm = ScriptedLlm({"call the dentist on Monday at the office.": answer})
     report = run_bench(Parser(llm), cases, "fair")
     assert report.failures == []
+
+
+INTERVIEW = [
+    {"asked": "How did you meet Theo?", "said": "At the climbing gym, years ago.", "intent": "answer"},
+    {
+        "asked": "How did you meet Theo?",
+        "said": "The boiler code is E4.",
+        "intent": "remember",
+        "type": "fact",
+        "when": None,
+        "people": [],
+        "places": [],
+    },
+]
+
+
+def test_telling_interview_answers_from_other_things_is_scored():
+    def judged(answers):
+        def reply(user):
+            return {"answers": answers(user), "intent": "remember", "title": "x", "type": "fact", "when": None,
+                    "people": [], "places": [], "tags": []}  # fmt: skip
+
+        return reply
+
+    class Judge(FakeLlm):
+        def __init__(self, answers):
+            super().__init__()
+            self.reply = judged(answers)
+
+        def complete_json(self, system, user, schema):
+            return self.reply(user)
+
+    right = run_bench(Parser(Judge(lambda user: "climbing" in user)), INTERVIEW, "right")
+    assert right.answer_accuracy == 1.0
+    assert right.failures == []
+    wrong = run_bench(Parser(Judge(lambda user: True)), INTERVIEW, "takes everything")
+    assert wrong.answer_accuracy == 0.5
+    assert "answers" in wrong.row()
+
+
+def test_the_built_in_cases_include_interview_answers():
+    cases = [c for c in load_cases() if "asked" in c]
+    assert {c["intent"] for c in cases} >= {"answer", "recall", "remember"}

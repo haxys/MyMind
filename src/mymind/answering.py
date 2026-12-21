@@ -54,7 +54,8 @@ class Reply:
     card: str | None = None  # vault path of the card this reply is about
     matches: tuple[Found, ...] = ()  # for a question: the cards found, best first
     how: str = ""  # for a question: how the answer was made (shown by `mymind ask` and the answer eval)
-    asks: bool = False  # it ends with a yes-or-no question: the next thing said is the answer
+    asks: bool = False  # it ends with a question (yes-or-no, or an interview's): the next thing said answers it
+    waits_s: float | None = None  # how long the question stays open (an interview's); None: until you next speak
 
 
 class Answers:

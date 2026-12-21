@@ -19,11 +19,16 @@ from .intents import (
     Fix,
     Follow,
     Intent,
+    InterviewAnswer,
     Link,
+    NotAnAnswer,
     Open,
     Recall,
     Remember,
     Rename,
+    Skip,
+    StartInterview,
+    StopInterview,
     Undo,
     Unknown,
     Unsupported,
@@ -56,6 +61,10 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "undo"
         case Rename() | Fix():
             return "correct"
+        case InterviewAnswer():
+            return "answer"
+        case StartInterview() | Skip() | StopInterview() | NotAnAnswer():
+            return "interview"
         case Unsupported(kind=kind):
             return kind
         case Unknown():
@@ -73,12 +82,18 @@ class BenchReport:
     names_tp: int = 0
     names_fp: int = 0
     names_fn: int = 0
+    answer_cases: int = 0  # said after an interview question: is it the answer or something else?
+    answer_right: int = 0
     latencies_ms: list[float] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
 
     @property
     def intent_accuracy(self) -> float:
         return self.intent_right / self.cases if self.cases else 0.0
+
+    @property
+    def answer_accuracy(self) -> float:
+        return self.answer_right / self.answer_cases if self.answer_cases else 0.0
 
     @property
     def type_accuracy(self) -> float:
@@ -102,12 +117,14 @@ class BenchReport:
     def row(self) -> str:
         return (
             f"{self.model:<28} intent {self.intent_accuracy:4.0%}  type {self.type_accuracy:4.0%}  "
-            f"when {self.when_accuracy:4.0%}  names F1 {self.name_f1:4.0%}  "
+            f"when {self.when_accuracy:4.0%}  names F1 {self.name_f1:4.0%}  answers {self.answer_accuracy:4.0%}  "
             f"median {statistics.median(self.latencies_ms or [0]):5.0f} ms  p95 {self._ms(0.95):5.0f} ms"
         )
 
 
-HEADER = "model                        accuracy (intent, card type, date, names) and time per utterance"
+HEADER = (
+    "model                        accuracy (intent, card type, date, names, interview answers) and time per utterance"
+)
 
 
 def _names(values: Any) -> set[str]:
@@ -122,7 +139,11 @@ def _options(value: Any) -> list[Any]:
 
 def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
     problems = []
-    if label(got) == case["intent"]:
+    right = label(got) == case["intent"]
+    if "asked" in case:
+        report.answer_cases += 1
+        report.answer_right += (label(got) == "answer") == (case["intent"] == "answer")  # taken for one, or not
+    if right:
         report.intent_right += 1
     else:
         problems.append(f"intent {label(got)} (expected {case['intent']})")
@@ -154,7 +175,7 @@ def run_bench(parser: Parser, cases: list[dict[str, Any]], model: str) -> BenchR
     report = BenchReport(model)
     for case in cases:
         t0 = time.perf_counter()
-        got = parser.parse(case["said"])
+        got = parser.parse(case["said"], answering=case.get("asked"))
         report.latencies_ms.append((time.perf_counter() - t0) * 1000)
         report.cases += 1
         if problems := _score(report, case, got):

@@ -25,14 +25,15 @@ from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS notes(
     id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
-    created TEXT, occurred TEXT, summary TEXT, raw TEXT, mtime REAL, hash TEXT
+    created TEXT, occurred TEXT, summary TEXT, raw TEXT, mtime REAL, hash TEXT,
+    dated INTEGER NOT NULL  -- the note says when it happened (else `occurred` is when it was written)
 );
 CREATE INDEX IF NOT EXISTS notes_occurred ON notes(occurred);
 CREATE TABLE IF NOT EXISTS note_keys(note_id TEXT NOT NULL, key TEXT NOT NULL);
@@ -262,11 +263,24 @@ class Index:
             self._delete_id(note_id)  # a rename keeps the id but changes the path
 
             created = _iso_datetime(card.meta.get("created"))
-            occurred = _iso_date(card.meta.get("occurred")) or _iso_date(card.meta.get("date")) or _iso_date(created)
+            said = _iso_date(card.meta.get("occurred")) or _iso_date(card.meta.get("date"))
+            occurred = said or _iso_date(created)
             self.db.execute(
-                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, mtime, hash)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (note_id, relpath, title, note_type, created, occurred, card.summary, card.raw, mtime, hash_),
+                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, mtime, hash, dated)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    note_id,
+                    relpath,
+                    title,
+                    note_type,
+                    created,
+                    occurred,
+                    card.summary,
+                    card.raw,
+                    mtime,
+                    hash_,
+                    bool(said),
+                ),
             )
             keys = _Keys()
             keys.add(title, stem, note_id, *card.aliases)
@@ -400,6 +414,35 @@ class Index:
             if norm_key(name) not in page_keys:
                 found.setdefault(norm_key(name), KnownEntity(name, kind, frozenset({norm_key(name)}), has_page=False))
         return list(found.values())
+
+    def mentions(self, kind: str) -> dict[str, set[str]]:
+        """Each person, place or project of this kind (by its page's title, else the name used) and the ids of the
+        notes that list it or link to it. Aliases count as the same one; a page nothing mentions has no ids."""
+        with self._lock:
+            pages = self.db.execute(
+                "SELECT n.id, n.title, k.key FROM notes n JOIN note_keys k ON k.note_id = n.id WHERE n.type = ?",
+                (kind,),
+            ).fetchall()
+            used = self.db.execute("SELECT note_id, name, key FROM note_entities WHERE kind = ?", (kind,)).fetchall()
+            linked = self.db.execute("SELECT src_id, target_key FROM links").fetchall()
+        name_for = {key: title for _, title, key in pages}
+        found: dict[str, set[str]] = {title: set() for _, title, _ in pages}
+        page_ids = {note_id for note_id, _, _ in pages}
+        for note_id, used_name, key in used:
+            name = name_for.setdefault(key, used_name)  # an unpaged name: the first spelling seen
+            found.setdefault(name, set()).add(note_id)
+        for src_id, key in linked:
+            if key in name_for and src_id not in page_ids:
+                found[name_for[key]].add(src_id)
+        return found
+
+    def undated(self, type: str) -> list[NoteRow]:
+        """Notes of this type that don't say when they happened; the newest written first."""
+        with self._lock:
+            rows = self.db.execute(
+                "SELECT * FROM notes WHERE type = ? AND NOT dated ORDER BY created DESC, title", (type,)
+            ).fetchall()
+        return [self._row(r) for r in rows]
 
     def backlinks(self, note_id: str) -> list[dict[str, Any]]:
         """Notes that link to this one, plus cards that list it (as a person/place/project) in frontmatter."""

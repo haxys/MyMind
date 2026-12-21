@@ -116,9 +116,10 @@ class FakeLlm:
 
     name = "fake"
 
-    def __init__(self, answer=None, error=False, reply=None):
+    def __init__(self, answer=None, error=False, reply=None, answers=True):
         self.answer = answer or {}  # to parsing
         self.reply = reply  # to answering a question from notes; None: an unusable reply
+        self.answers = answers  # whether what was said answers the interview's question
         self.error = error
         self.asked: list[str] = []
 
@@ -128,6 +129,8 @@ class FakeLlm:
             raise LlmError("model not running")
         if "found" in schema.get("properties", {}):
             return _within(schema, self.reply) if self.reply else {}
+        if "answers" in schema.get("properties", {}):
+            return {**self.answer, "answers": self.answers}
         return self.answer
 
 

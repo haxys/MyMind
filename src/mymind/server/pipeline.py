@@ -27,7 +27,8 @@ class Turn:
     device: str
     transcript: str = ""
     reply: str = ""
-    asks: bool = False  # the reply asks a yes-or-no question
+    asks: bool = False  # the reply asks a question: the next thing said answers it
+    waits_s: float | None = None  # how long that question stays open (an interview's); None: until the next capture
     matches: list[dict[str, Any]] = field(default_factory=list)  # for a question: the cards found, best first
     audio_path: str | None = None
     timings: dict[str, float] = field(default_factory=dict)
@@ -80,7 +81,8 @@ class Pipeline:
 
         t1 = time.perf_counter()
         reply = self.respond(turn.transcript, device, spoken_at)
-        turn.reply, turn.asks, turn.matches = reply.text, reply.asks, [asdict(m) for m in reply.matches]
+        turn.reply, turn.asks, turn.waits_s = reply.text, reply.asks, reply.waits_s
+        turn.matches = [asdict(m) for m in reply.matches]
         turn.timings["respond_ms"] = round((time.perf_counter() - t1) * 1000, 1)
         return turn
 
