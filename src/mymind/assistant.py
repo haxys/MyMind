@@ -23,13 +23,14 @@ from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.naming import norm_key
 from .core.service import MemoryService, UndoError
-from .dialogue import AddLink, DoChange, FiledAnswer, GuessName, NewName, Question, Session
+from .dialogue import AddLink, DeleteNote, DoChange, FiledAnswer, GuessName, NewName, Question, Session
 from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
 from .nlu.intents import (
     AddPage,
     Back,
     Confirm,
+    Delete,
     Fix,
     Follow,
     Guessed,
@@ -217,6 +218,8 @@ class Assistant:
                 return self._take_answer(intent, text, device, when, session)
             case NotAnAnswer():
                 return self._not_an_answer(device, session)
+            case Delete(target=target):
+                return self._delete(target, when, session)
             case Guessed(intent=change):
                 return self._guessed(change, device, session)
             case Unknown():
@@ -376,6 +379,21 @@ class Assistant:
         session.questions.append(DoChange(card, change, question))
         return Reply(question, card, asks=True)
 
+    # ------------------------------------------------------------ delete
+    def _delete(self, target: str | None, when: datetime, session: Session) -> Reply:
+        """Ask before deleting the note being talked about, or the one named."""
+        note = self._focus(session) if target is None else self.navigator.find(target, when)
+        if note is None:
+            return Reply(NOT_FOUND.format(target=sentence_end(target or "")))
+        question = f"Delete {note.title}?"
+        if is_page(note):
+            question = f"Delete the page for {note.title}?"
+            if n := len(self.navigator.cards_about(note)):
+                cards = "1 card mentions" if n == 1 else f"{n} cards mention"
+                question = f"{question} {cards} {note.title}; they'll keep the name."
+        session.questions.append(DeleteNote(note.path, note.title, question))
+        return Reply(question, note.path, asks=True)
+
     # ------------------------------------------------------------ pages
     def _add_page(self, name: str, kind: EntityKind, device: str, session: Session) -> Reply:
         name = as_title(name)
@@ -511,6 +529,12 @@ class Assistant:
                 return self._act(q.change, "", device, when, session)
             case DoChange():
                 said = "OK, I left it."
+            case DeleteNote() if yes:
+                self.memory.delete(q.card, f"delete: {q.title} [{device}]")
+                session.forget(q.card)
+                return self._with_next(f'Deleted {q.title}. Say "undo" to bring it back.', session, session.focus)
+            case DeleteNote():
+                said = "OK, I kept it."
         return self._with_next(said, session, q.card)
 
     @staticmethod

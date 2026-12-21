@@ -5,6 +5,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Delete a card or page:** "delete this", "remove it" or "delete the page for Annabel", after a yes; "undo"
+  brings it back. The web UI has a Delete button, with an Undo. A deleted page's name stays on the cards that
+  mention it.
 - **Commands in your own words:** when no phrase matches, the model now chooses from every command MyMind has
   ("back", "follow…", pages, "my name is…", the interview's "skip" and "stop"…), not just remember, recall
   and open. Undo, "that's wrong", renaming and fixing a word, when the model reads them into unusual words, are

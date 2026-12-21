@@ -17,6 +17,7 @@ from .intents import (
     AddPage,
     Back,
     Confirm,
+    Delete,
     Fix,
     Follow,
     Guessed,
@@ -48,7 +49,7 @@ def load_cases() -> list[dict[str, Any]]:
     return cases
 
 
-def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
+def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per intent
     match intent:
         case Remember():
             return "remember"
@@ -60,6 +61,8 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "open"
         case Link():
             return "link"
+        case Delete():
+            return "delete"
         case Undo():
             return "undo"
         case AddPage() | IAm():

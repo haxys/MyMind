@@ -15,6 +15,7 @@ from .intents import (
     AddPage,
     Back,
     Confirm,
+    Delete,
     Fix,
     Follow,
     IAm,
@@ -76,7 +77,7 @@ class IntentSpec:
         return (*(s.name for s in self.slots), *self.phrase_slots)
 
 
-TARGET = Slot("target", "what to open, follow or link to, as said")
+TARGET = Slot("target", "what to open, follow, link to or delete, as said")
 TITLE = Slot("new_title", "the new title, as said")
 NAME = Slot("name", "the name, as said")
 KIND = Slot("kind", "what the page is about", said=False, choices=PAGE_KINDS)
@@ -126,6 +127,15 @@ def _link(_text: str, slots: Slots) -> Intent | None:
     return Link(target, slots.get("reason")) if target else None
 
 
+_THIS = re.compile(r"(?:this|that|it)(?:\s+(?:one|card|note|page|entry))?", re.IGNORECASE)
+
+
+def _delete(_text: str, slots: Slots) -> Intent:
+    """ "Delete this", "delete that card": the one being talked about (no target)."""
+    target = slots.get("target")
+    return Delete(None if not target or _THIS.fullmatch(target) else target)
+
+
 def _in_interview(s: Situation) -> bool:
     return s.interviewing
 
@@ -141,6 +151,8 @@ REGISTRY: tuple[IntentSpec, ...] = (
     IntentSpec("back", "they ask to go back to the note before", _const(Back())),
     IntentSpec("link", "they connect the note being talked about to another thing",
                _link, (TARGET, REASON)),
+    IntentSpec("delete", "they ask to delete, remove or erase a note or page (the one talked about, or one named)",
+               _delete, (TARGET,)),  # always asked about first, like a link
     IntentSpec("undo", "they want to undo the last change", _const(Undo()), changes=True),
     IntentSpec("rename", "they give the note being talked about a new title", _needs("new_title")(Rename), (TITLE,),
                changes=True),

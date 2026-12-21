@@ -130,6 +130,13 @@ class NotAnAnswer:
 
 
 @dataclass(frozen=True)
+class Delete:
+    """Delete a card or page: the one being talked about (no target), or the one named. Always asked about first."""
+
+    target: str | None
+
+
+@dataclass(frozen=True)
 class Guessed:
     """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
@@ -160,6 +167,7 @@ Intent = (
     | StopInterview
     | InterviewAnswer
     | NotAnAnswer
+    | Delete
     | Guessed
     | Unknown
 )

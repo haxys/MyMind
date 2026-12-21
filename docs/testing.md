@@ -272,7 +272,10 @@ With a client paired, say each and check the spoken reply and the note in the we
 6. "Create a page for sourdough baking.": a topic page. "Add a person named Bongani.": a person page. Neither saves a
    card.
 7. "Remember I went to my birthday party." then "That's wrong.": "OK, I took that back: …", and the card is gone.
-8. "My name is …" (yours): "Got it, you're …", and your person page has `me: true`. Save "Bongani is Zanele's
+8. "Remember the gate code is 1234." then "Delete this.": "Delete …?". "No" keeps it; "Delete this." again, then
+   "yes": "Deleted …", and it's gone from the web UI. "Undo" brings it back. "Delete the page for Zanele." names how
+   many cards mention Zanele; "no".
+9. "My name is …" (yours): "Got it, you're …", and your person page has `me: true`. Save "Bongani is Zanele's
    partner." and ask "Who is Bongani?": the answer doesn't call you Zanele.
 
 ## Interview check

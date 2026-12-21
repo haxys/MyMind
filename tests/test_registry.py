@@ -112,6 +112,6 @@ def test_every_command_is_on_offer_outside_an_interview():
     llm = FakeLlm({"intent": "recall"})
     assert Parser(llm).parse(ODD) == Recall(ODD)
     assert set(llm.offered) == {
-        "remember", "recall", "open", "follow", "back", "link", "undo", "rename", "fix", "wrong", "add_page",
+        "remember", "recall", "open", "follow", "back", "link", "delete", "undo", "rename", "fix", "wrong", "add_page",
         "i_am", "start_interview", "other",
     }  # fmt: skip

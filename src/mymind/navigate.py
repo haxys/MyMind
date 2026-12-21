@@ -13,7 +13,10 @@ from .core.service import MemoryService, NoteLink
 from .nlu.when import find_when
 from .recall import Searcher
 
-_FILLER = re.compile(r"^(?:the|my|a|an|that|this)\s+|\s+(?:one|card|note|page)$", re.IGNORECASE)
+_FILLER = re.compile(
+    r"^(?:the|my|a|an|that|this)\s+|^(?:card|note|page)\s+(?:for|about|on|called|named)\s+|(?:'s)?\s+(?:one|card|note|page)$",
+    re.IGNORECASE,
+)  # "the page for Annabel", "Annabel's page", "the note about Arrival"
 SAME_LINK = 80  # how alike a spoken name and a link must be (rapidfuzz, 0-100)
 
 

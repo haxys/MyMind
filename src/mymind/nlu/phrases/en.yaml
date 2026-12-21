@@ -52,6 +52,8 @@
   set: {link_to_focus: "true", link_reason: reminded me}
 - intent: link
   patterns: ['^link (?:this|that|it)(?:\s+(?:to|with))?\s+(?P<target>\S.*?)(?:\s*,?\s+(?:because|as|since)\s+(?P<reason>\S.*?))?[.!?]*$']
+- intent: delete
+  patterns: ['^(?:please\s+)?(?:delete|remove|erase)\s+(?!.*\bfrom\b)(?P<target>\S.*?)(?:,?\s+please)?[.!]*$']
 - intent: follow
   patterns: ['^follow(?:\s+the\s+link\s+to)?\s+(?P<target>\S.*?)[.!?]*$']
 - intent: open

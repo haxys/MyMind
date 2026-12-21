@@ -3,7 +3,8 @@
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ["login", "ask", "notes", "note", "devices", "settings"];
-let open = null; // the note being edited: {path, version} (version null for a new note)
+let open = null; // the note being edited: {path, title, version} (version null for a new note)
+let deleted = null; // the note just deleted, for "Undo": {path, title, restore}
 
 async function api(method, url, body) {
   const res = await fetch(url, {
@@ -186,6 +187,7 @@ function editing(on) {
   $("note-view").hidden = on;
   $("note-edit").hidden = !on;
   $("edit").hidden = on || !open || open.old;
+  $("delete").hidden = on || !open || open.old;
 }
 
 async function openNote(path, version) {
@@ -193,7 +195,7 @@ async function openNote(path, version) {
   if (version) q.set("version", version.sha);
   const n = await api("GET", `/api/note?${q}`);
   const current = version ? await api("GET", `/api/note?${new URLSearchParams({ path })}`) : n;
-  open = { path: n.path, version: current.version, old: Boolean(version) };
+  open = { path: n.path, title: current.title, version: current.version, old: Boolean(version) };
   $("note-path").textContent = n.path;
   $("note-text").value = current.text;
   const links = showMeta(n);
@@ -208,6 +210,7 @@ async function openNote(path, version) {
     backs.append(li);
   }
   $("saved").textContent = "";
+  $("deleted").hidden = true;
   $("stale").hidden = Boolean(version) || !current.stale;
   $("viewing-old").hidden = !version;
   $("viewing-old").textContent = version
@@ -254,6 +257,25 @@ $("resummarize").addEventListener("click", run(async () => {
   await api("POST", "/api/resummarize", { path: open.path, version: open.version });
   await openNote(open.path);
   $("saved").textContent = "Summary rewritten.";
+}));
+
+$("delete").addEventListener("click", run(async () => {
+  if (!confirm(`Delete "${open.title}"? You can undo it, and it stays in the history.`)) return;
+  const q = new URLSearchParams({ path: open.path, version: open.version });
+  const r = await api("DELETE", `/api/note?${q}`);
+  deleted = { path: open.path, title: open.title, restore: r.restore };
+  $("deleted-text").textContent = `Deleted "${open.title}".`;
+  $("undelete").hidden = !r.restore;
+  $("deleted").hidden = false;
+  show("notes");
+  await search();
+}));
+
+$("undelete").addEventListener("click", run(async () => {
+  await api("POST", "/api/restore", { path: deleted.path, sha: deleted.restore });
+  $("deleted").hidden = true;
+  await openNote(deleted.path);
+  $("saved").textContent = "Brought back.";
 }));
 
 $("edit").addEventListener("click", () => { editing(true); $("note-text").focus(); });
