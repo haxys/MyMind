@@ -220,7 +220,7 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **Ask:** "What movie did I watch with Annabel the other day?" It finds the notes that fit (names and times in the
   question narrow the search), and the language model answers from them alone ("Arrival, on Thursday the 17th.").
   If nothing fits, or the notes found don't hold the answer, it says so rather than guess. Without the model, it
-  reads you the best note in your own words. `mymind-client say "…"` (and the
+  reads you the best note in your own words. `mymind ask "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.
 - **Link:** "That reminds me of…" saves a new card and offers to link it to the one you just heard about ("Link it to
@@ -256,12 +256,17 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   and the notes that link to them, edit or delete them (with an Undo), see each note's
   history and restore any version, pair or unpair devices, and change models, voice and the similarity cutoff
   without restarting (a new model is tried first; if it doesn't load or answer, nothing changes).
-- **Type instead of speaking:** `mymind-client say "remember that the spare key is under the blue pot"`.
+- **Type instead of speaking:** `mymind say "remember that the spare key is under the blue pot"` (or
+  `mymind-client say`), on any computer paired with the server, the server's own included. It's the same
+  conversation as push-to-talk on that computer, so `mymind say yes` answers a question it asked.
+- **Ask from a terminal:** `mymind ask "…"` answers a question, lists the notes it chose from and how it answered,
+  and never saves anything. On the server's computer it reads the vault there; anywhere else it asks the paired
+  server. `--local` or `--remote` chooses for it.
 - **Other triggers:** `mymind-client toggle` starts or stops listening, for desktop shortcuts on Linux (Wayland blocks
   global shortcuts), macOS Shortcuts or a Stream Deck.
 - **Not hearing you?** `mymind-client mic-test` says whether the mic sends silence (a mute key or privacy setting),
   is too quiet, or works; `mymind-client devices` lists microphones.
-- **On the server:** `mymind ask "…"` answers a question and shows why each note was found, `mymind find` searches
+- **On the server:** `mymind ask "…"` also shows which search found each note, `mymind find` searches
   by keyword and filters, `mymind history` shows every change (the notes folder is a
   git repository), and `mymind devices` lists paired devices.
 

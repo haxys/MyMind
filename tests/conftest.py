@@ -1,4 +1,5 @@
 import plistlib
+import re
 import socket
 import threading
 import time
@@ -104,6 +105,14 @@ def server(cfg):
     yield s
     if s._thread.is_alive():
         s.stop()
+
+
+def listening_on(server) -> Path:
+    """The server's config.toml names the port the test server really uses, as on the server's own computer;
+    returns its state folder."""
+    text = server.cfg.config_path.read_text()
+    server.cfg.config_path.write_text(re.sub(r"(?m)^port\s*=.*$", f"port = {server.port}", text))
+    return server.cfg.state_dir
 
 
 @pytest.fixture

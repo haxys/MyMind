@@ -41,6 +41,14 @@ If it doesn't hear you: `mymind-client mic-test`, then `mymind-client devices`.
 9. Change the server's address (another network port, or a new DHCP lease) while a client runs: within a couple
    of minutes the client is connected again, at the new address.
 
+### Asking from a terminal
+
+1. On a paired client: `mymind ask "…"` answers from the server's notes (the notes it chose from are listed, with no
+   `search:` line), and `mymind say "remember that …"` saves a card there. `mymind say undo` takes it back.
+2. On the server's computer: `mymind ask "…"` ends with a `search:` line (it read the vault there); with `--remote`
+   it asks the running server instead. `mymind say "…"` works even before push-to-talk there is paired.
+3. Stop the server: on the client, `mymind ask` and `mymind say` each say they can't reach it, in one line.
+
 ### Release walkthrough
 
 Before a release (a merge to `main`), one pass through install, use, update and uninstall, in order, ticking as

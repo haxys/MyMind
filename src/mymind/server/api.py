@@ -96,6 +96,13 @@ def text(req: TextRequest, device: DeviceDep, s: ServicesDep) -> dict[str, Any]:
     }
 
 
+@router.post("/api/ask")
+def ask(req: TextRequest, device: DeviceDep, s: ServicesDep) -> dict[str, Any]:
+    """A question, only answered: unlike /api/text, nothing said here is ever saved."""
+    reply = s.pipeline.ask(req.text.strip(), device)
+    return {"reply": reply.text, "matches": [asdict(m) for m in reply.matches], "how": reply.how}
+
+
 @router.websocket("/api/capture")
 async def capture(ws: WebSocket) -> None:
     devices: Devices = ws.app.state.devices

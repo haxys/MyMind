@@ -1,13 +1,12 @@
 """Pairing from the browser page the client serves, and from the terminal, against a real TLS server."""
 
 import argparse
-import re
 from pathlib import Path
 
 import httpx
 import pytest
 
-from conftest import TlsServer, wait_for
+from conftest import TlsServer, listening_on, wait_for
 from mymind.certs import fingerprint
 from mymind.client.cli import cmd_pair
 from mymind.client.config import ClientConfig
@@ -134,15 +133,8 @@ def test_a_fingerprint_that_doesnt_match_stops_pairing(tls_server, client_dir, c
 
 
 # ------------------------------------------------------------------ the server on this computer
-def _listening_on(server):
-    """The server's config.toml names the port the test server really uses."""
-    text = server.cfg.config_path.read_text()
-    server.cfg.config_path.write_text(re.sub(r"(?m)^port\s*=.*$", f"port = {server.port}", text))
-    return server.cfg.state_dir
-
-
 def test_a_client_on_the_servers_computer_pairs_with_no_code(server, client_dir):
-    state = _listening_on(server)
+    state = listening_on(server)
     paired = pair_on_this_machine(ClientConfig.load(), state, wait_s=0)
     assert paired.server == f"https://127.0.0.1:{server.port}"
     saved = ClientConfig.load()
@@ -155,14 +147,14 @@ def test_with_no_server_on_this_computer_nothing_happens(client_dir, tmp_path):
 
 
 def test_a_server_installed_here_but_not_running_isnt_paired_with(server, client_dir):
-    state = _listening_on(server)
+    state = listening_on(server)
     server.stop()
     assert pair_on_this_machine(ClientConfig.load(), state, wait_s=0) is None
     assert not ClientConfig.load().server
 
 
 def test_something_else_on_the_servers_port_isnt_trusted(server, client_dir, tmp_path):
-    state = _listening_on(server)
+    state = listening_on(server)
     other, _ = ensure_cert(tmp_path / "other")  # the certificate on file isn't the one answering
     (state / "tls" / "cert.pem").write_text(other.read_text())
     assert pair_on_this_machine(ClientConfig.load(), state, wait_s=0) is None
@@ -171,7 +163,7 @@ def test_something_else_on_the_servers_port_isnt_trusted(server, client_dir, tmp
 
 
 def test_mymind_client_pair_with_nothing_else_pairs_with_this_computer(server, client_dir, monkeypatch, capsys):
-    monkeypatch.setenv("MYMIND_STATE", str(_listening_on(server)))
+    monkeypatch.setenv("MYMIND_STATE", str(listening_on(server)))
     assert cmd_pair(argparse.Namespace(server=None, code=None, name="desk", fingerprint=None, yes=False)) == 0
     assert "server on this computer" in capsys.readouterr().out
     assert ClientConfig.load().device == "desk"
@@ -189,7 +181,7 @@ class StartsServer:
         cfg.stt, cfg.tts = SttConfig(backend="dummy"), TtsConfig(backend="dummy")
         cfg.llm, cfg.embedding = LlmConfig(backend="none"), EmbedConfig(backend="none")
         server = TlsServer(cfg)
-        _listening_on(server)
+        listening_on(server)
         self.running.append(server.start())
 
     def stop(self):
@@ -209,7 +201,7 @@ def _here_page(cfg, here):
 
 def test_just_this_computer_pairs_with_the_server_here(server, client_dir):
     cfg = ClientConfig.load()
-    page, browser = _here_page(cfg, ThisComputer(cfg, _listening_on(server)))
+    page, browser = _here_page(cfg, ThisComputer(cfg, listening_on(server)))
     try:
         r = _step(browser, page, "here")
         assert r.json()["server"] == f"https://127.0.0.1:{server.port}"
@@ -265,7 +257,7 @@ def test_the_page_notices_when_the_client_paired_by_itself_meanwhile(server, cli
     page, browser = _here_page(cfg, ThisComputer(cfg))
     try:
         assert _step(browser, page, "state").json() == {}
-        pair_on_this_machine(cfg, _listening_on(server), wait_s=0)  # what the client does in the background
+        pair_on_this_machine(cfg, listening_on(server), wait_s=0)  # what the client does in the background
         assert _step(browser, page, "state").json()["server"] == server.url
         assert page.done.is_set()
     finally:

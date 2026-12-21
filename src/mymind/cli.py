@@ -1,4 +1,4 @@
-"""`mymind`: the server-side command line (runs on the server)."""
+"""`mymind`: the command line. Most commands run on the server; `ask` and `say` work on any paired computer too."""
 
 from __future__ import annotations
 
@@ -89,7 +89,36 @@ def cmd_reindex(args: argparse.Namespace) -> int:
     return 0
 
 
+NO_SERVER_HERE = "no MyMind server is set up on this computer: leave out --local to ask the server you're paired with"
+
+
+def _asks_here(args: argparse.Namespace) -> bool:
+    """Whether `mymind ask` reads a vault on this computer (a server's, or one named) rather than asking the paired
+    server: on the server's own computer, or with an option only a vault here can use."""
+    from .local import server_here
+
+    if args.remote:
+        return False
+    return bool(args.local or args.keywords_only or args.no_model or args.vault) or server_here(args.state)
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
+    from .client.cli import ask_of, paired_server
+    from .client.config import ClientConfig
+    from .local import server_here
+
+    question = " ".join(args.question)
+    if not _asks_here(args):
+        server = paired_server(ClientConfig.load())
+        return ask_of(server, question) if server else 1
+    if not (args.vault or server_here(args.state)):
+        print(NO_SERVER_HERE, file=sys.stderr)
+        return 1
+    return _ask_here(args, question)
+
+
+def _ask_here(args: argparse.Namespace, question: str) -> int:
+    """Answer from the vault on this computer, and show how: which search found each card, and what answered."""
     from dataclasses import asdict
 
     from .assistant import Assistant
@@ -108,7 +137,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
         assistant = Assistant(
             eng, Parser(llm), cfg.embedding.min_similarity, answer_temperature=cfg.llm.answer_temperature
         )
-        reply = assistant.answer(" ".join(args.question), datetime.now().astimezone())
+        reply = assistant.answer(question, datetime.now().astimezone())
     finally:
         eng.close()
     print("\n".join([reply.text, *match_lines([asdict(m) for m in reply.matches])]))
@@ -116,6 +145,26 @@ def cmd_ask(args: argparse.Namespace) -> int:
     if reply.how:
         print(f"answered by {reply.how}")
     return 0 if reply.matches else 1
+
+
+def cmd_say(args: argparse.Namespace) -> int:
+    """Say something to the server, as if spoken. On the server's own computer, push-to-talk here is paired with it
+    first if it isn't yet, so the one conversation (and its yes-or-no questions, interview and undo) stays there."""
+    from .client.cli import paired_server, say_to
+    from .client.config import ClientConfig
+    from .local import pair_on_this_machine, server_here
+
+    cfg = ClientConfig.load()
+    server = paired_server(cfg, quiet=True)
+    if server is None and server_here(args.state):
+        if pair_on_this_machine(cfg, args.state, wait_s=0) is None:
+            print("the server on this computer isn't running: start it with `mymind serve`", file=sys.stderr)
+            return 1
+        server = paired_server(ClientConfig.load(), quiet=True)
+    if server is None:
+        paired_server(cfg)  # says how to pair
+        return 1
+    return say_to(server, " ".join(args.text))
 
 
 def cmd_find(args: argparse.Namespace) -> int:
@@ -481,24 +530,6 @@ def _vault_and_server_commands(sub: argparse._SubParsersAction[argparse.Argument
     p.add_argument("--vault")
     p.set_defaults(fn=cmd_reindex)
 
-    p = sub.add_parser("ask", help="ask a question, as if spoken, and see why each card was found")
-    p.add_argument("question", nargs="+")
-    p.add_argument("--keywords-only", action="store_true", help="without the embedding model")
-    p.add_argument("--no-model", action="store_true", help="answer without the language model")
-    p.add_argument("--vault")
-    p.set_defaults(fn=cmd_ask)
-
-    p = sub.add_parser("find", help="search the vault by keywords and filters")
-    p.add_argument("query", nargs="*")
-    p.add_argument("--type")
-    p.add_argument("--person", action="append")
-    p.add_argument("--place", action="append")
-    p.add_argument("--since", help="YYYY-MM-DD")
-    p.add_argument("--until", help="YYYY-MM-DD")
-    p.add_argument("-n", type=int, default=5)
-    p.add_argument("--vault")
-    p.set_defaults(fn=cmd_find)
-
     p = sub.add_parser("watch", help="reindex on edits until stopped (the server does this itself)")
     p.add_argument("--vault")
     p.set_defaults(fn=cmd_watch)
@@ -534,6 +565,37 @@ def _vault_and_server_commands(sub: argparse._SubParsersAction[argparse.Argument
     p = sub.add_parser("devices", help="list or revoke paired devices")
     p.add_argument("--revoke", metavar="NAME")
     p.set_defaults(fn=cmd_devices)
+
+
+def _question_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "ask",
+        help="ask a question and see why each card was found (nothing is saved): from this computer's vault on the "
+        "server, from the paired server anywhere else",
+    )
+    p.add_argument("question", nargs="+")
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--local", action="store_true", help="ask the vault on this computer")
+    where.add_argument("--remote", action="store_true", help="ask the paired server, even on its own computer")
+    p.add_argument("--keywords-only", action="store_true", help="without the embedding model (implies --local)")
+    p.add_argument("--no-model", action="store_true", help="answer without the language model (implies --local)")
+    p.add_argument("--vault", help="the vault to ask (implies --local)")
+    p.set_defaults(fn=cmd_ask)
+
+    p = sub.add_parser("say", help='type instead of speaking, to the server: mymind say "remember that …"')
+    p.add_argument("text", nargs="+")
+    p.set_defaults(fn=cmd_say)
+
+    p = sub.add_parser("find", help="search the vault by keywords and filters")
+    p.add_argument("query", nargs="*")
+    p.add_argument("--type")
+    p.add_argument("--person", action="append")
+    p.add_argument("--place", action="append")
+    p.add_argument("--since", help="YYYY-MM-DD")
+    p.add_argument("--until", help="YYYY-MM-DD")
+    p.add_argument("-n", type=int, default=5)
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_find)
 
 
 def _install_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -595,12 +657,13 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    ap = argparse.ArgumentParser(prog="mymind", description="MyMind server tools")
+    ap = argparse.ArgumentParser(prog="mymind", description="MyMind: the server and its tools")
     ap.add_argument("--state", type=Path, default=DEFAULT_STATE, help=f"state folder (default {DEFAULT_STATE})")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     _setup_command(sub)
     _vault_and_server_commands(sub)
+    _question_commands(sub)
     _install_commands(sub)
     _evaluation_commands(sub)
 
