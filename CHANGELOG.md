@@ -4,6 +4,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 - **`mymind translate-replies <language>`** drafts MyMind's replies in another language with the local model, for
   someone who speaks it to check; your reply files live in `replies/` in the state folder.
