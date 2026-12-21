@@ -301,7 +301,10 @@ file (transcript, summary, title, frontmatter, links)   ← you edit here, anywh
 
 ## 8. Intents (the parser's output contract)
 
-The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars). Rule-based patterns ("remember…", "open…", "back", "yes/no", "undo") run **first** and skip the LLM when they match.
+The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars). Phrase patterns for your
+language ("remember…", "open…", "back", "yes/no", "undo") are a fast path: when one matches, the LLM isn't asked what
+you meant. Which intents exist, and how the model chooses between them, is set out in §8.1 (milestone 10); until it
+lands, the patterns are English rules in code.
 
 ```jsonc
 // remember
@@ -356,6 +359,101 @@ The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars
   took 2–3 s instead of ~1.3 s. Milestone 6 chose `llama3.1:8b` because the 3B model answered questions by
   repeating the note; in daily use the 8B model's delay mattered more, so 3B is back, and 8B stays an option for a
   faster server.
+
+### 8.1 Understanding and answering in any language (milestone 10, planned)
+
+Until milestone 10, what you can say is fixed by a list of English patterns in code (`nlu/rules.py`), and the model
+only chooses between five things (remember, recall, open, link and undo) or "other". Every other command, from "back"
+to "interview me", exists only as an English pattern. That ties features to English words: another language can't
+use them, and each new feature needs both a pattern and an edit to the model's menu.
+
+**Each intent is declared once, in a registry** (`nlu/registry.py`). An entry gives:
+- its name and a one-line description of what a person means by it; the model chooses by the description;
+- its slots ("target", "title", "wrong"/"right", "name"…), each kept only if it was actually said, as today with
+  names and time phrases;
+- when it can apply: always, only while a yes-or-no question waits (yes, no), only during an interview (skip, stop,
+  "that wasn't an answer"), or only when a card is being talked about (link, rename, fix, "that's wrong", follow);
+- whether it changes what's saved in a way you'd want to see first (undo, "that's wrong", link, rename, fix);
+- how it becomes an `Intent` value.
+
+The model's prompt and JSON schema are built from the registry, and offer only the intents that can apply right
+now, so the menu stays short (about a dozen choices outside an interview). Adding a feature is one registry entry
+and its handler; a phrase is optional.
+
+**Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped). Each entry is
+an intent, one or more regular expressions whose named groups fill its slots, any fixed slot values ("Idea: …" sets
+the type to idea) and its condition (for example, a leading "yes, …" counts only while a question waits). The file
+for `stt.language` is loaded; with the language left to auto-detect, the shipped files are. Regular expressions
+rather than a template language: only a few people will write these files, and the patterns already need
+alternation, optional words and case rules that a template language would have to reinvent.
+
+**Order:** the phrase file first (instant), then the model. So in English nothing gets slower for the phrasings that
+work today; anything the phrases miss, in any language, goes to the model, which now knows every intent. With no
+model running, the phrase file is all there is (tier 0, §12); a language without one then understands nothing but
+saved notes. A memory's details are still filled in by the model either way, and a question's names and time
+phrase are still matched in code.
+
+**A model's guess at a change is confirmed, not refused.** Until now a command that undoes, removes or links
+something was acted on only when a rule matched, because a 7B model once read "Hmm, hang on a second" as undo.
+Instead, when the model (not a phrase) picks such an intent, MyMind asks first, naming what would change ("Undo
+saving the note about Arrival?"), and does nothing without a yes. A phrase match acts at once, as now. The
+`Unsupported` intent goes away.
+
+**Which language.** One setting, `language` (it replaces `stt.language`), set on the server and changeable per
+paired device, so two people in one home can each use their own. It picks the speech recognition language, the
+phrase file, the reply file and the voice. "Auto" is offered too: Whisper detects the language of each utterance
+and MyMind answers in it. It isn't the default, because detection is unreliable on one- or two-word commands
+("ja", "back"), which are most of what's said.
+
+**Replies in your language.** Every spoken reply moves out of code into a per-language reply file
+(`replies/en.yaml`), one entry per message with named placeholders ("I couldn't find {target}."), plural forms
+where a number is said, and lists and dates spoken by Babel (offline locale data: "Annabel, Theo and Mia", "last
+Tuesday"). Loading a reply file checks that it has every message and the same placeholders as English, so a gap
+is caught at start-up, not mid-sentence. What the model writes follows the language too: card titles and tags, the
+"Your notes don't say" answers of §9, and interview follow-ups are asked for "in the language they spoke". Your own
+words are never translated: a card keeps what you said.
+
+**A language is supported when it has a reply file.** Only English ships. `mymind translate-replies <language>`
+drafts the reply file (and a phrase file) with the local model, once, for someone who speaks it to check; the
+check that placeholders survived runs on the draft. Settings offer only languages with a reply file. Drafting at
+runtime instead (translating each reply as it's spoken) was rejected: it adds a model call to every reply, and
+mistranslations would be different each time and never reviewed.
+
+**Voices.** Each language needs a voice: `[tts.voices]` maps a language to a macOS voice or a Piper `.onnx` file
+(Piper has voices for about 30 languages). With no voice for the language, setup says so rather than reading
+another language with an English voice.
+
+**Time phrases and search.** The table of fuzzy time phrases ("the other day", "recently") moves into the phrase
+file; for languages without one, `dateparser` (which reads relative dates in about 200 locales) is given the
+language. Search's stop-word list becomes per language. The default embedding model, `nomic-embed-text`, is mostly
+English: setup suggests a multilingual one (`bge-m3`) for any other language. Changing it re-embeds every card, as
+it does today.
+
+**What stays English:** the model's own instructions (models follow English instructions best, whatever language
+you speak), the code, logs and the web UI's labels. The web UI can follow later, using the same reply files.
+
+**Costs:**
+- About 1.4 s more (on `llama3.2:3b`, the measured cost of one model call) for each command the phrase file doesn't
+  catch. In English that is only unusual phrasings; in a language with no phrase file it is every command, "yes"
+  and "back" included. A phrase file for that language removes it.
+- A longer prompt (every intent's description). Ollama reuses the cached system prompt, so this should cost little;
+  the benchmark will show it.
+- More choices for a 3B model to confuse. The context filter keeps the list short, and the parser benchmark gains
+  cases for the new intents and cases in other languages (at least German and Spanish), so accuracy is measured per
+  language and per path (phrase or model) before the default changes.
+
+- Babel becomes a dependency (pure Python and data, offline).
+- Each new language needs a reviewed reply file and a voice before it's offered; until someone writes them, only
+  English is supported. The software no longer stands in the way.
+
+**Build order** (test-first, each step pushed on its own): (1) the registry, with the model's prompt and schema built
+from it and the parser choosing from every intent; (2) the English phrase file, replacing `rules.py` with the same
+behaviour (its tests become the phrase file's tests); (3) confirming the model's guesses at changes; (4) the
+`language` setting, per device; (5) the English reply file, replacing the strings in code, with Babel for lists,
+dates and plurals; (6) voices, time phrases, stop words and the model's output language per language; (7)
+`mymind translate-replies`; (8) benchmark cases in other languages and a phrase/model breakdown; (9) docs. Steps 1–3
+change how commands are understood; 4–7 make answers follow the language. A German test language file (written
+by hand, in the tests only) proves the whole path without shipping German.
 
 ## 9. Retrieval
 
@@ -475,7 +573,7 @@ stop_on_silence  = false
 
 ## 12. Degradation tiers
 
-- **Tier 0, no LLM running:** rule-based intents ("remember…", "open X", "find X") plus full-text search still work (vector search too if only the language model is down; with Ollama down entirely, keyword search only). Cards save the transcript with a placeholder title, and summaries are filled in later when a model is available.
+- **Tier 0, no LLM running:** intents from the phrase file for your language (§8.1) ("remember…", "open X", "find X") plus full-text search still work (vector search too if only the language model is down; with Ollama down entirely, keyword search only). Cards save the transcript with a placeholder title, and summaries are filled in later when a model is available.
 - **Tier 1, local LLM:** full intent parsing, summaries and entity extraction. *This is the MVP target.*
 - **Tier 2, cloud LLM:** post-MVP, opt-in, with a clear indicator in the UI whenever it is in use.
 - **Server unreachable** (laptop away from home, or the server is off): push-to-talk still records. The client saves the clip locally, the icon shows "queued (n)", and a chirp confirms it was saved. When the server is reachable again, the queue is uploaded in order and processed as `remember` captures with their original timestamps. Recall isn't available while disconnected, and the client says so out loud instead of failing silently.
@@ -727,6 +825,9 @@ the hardware checks in [testing](testing.md), are for the server.
      model call that both judges the answer and fills in the card's details, and without a working model they are
      the answer. The quiet end is timed with the device's own clock, and replies carry `waits_s` so the tray stops
      waiting when the server does. "Skip" still means "no" while a name or link waits for a yes or no.
+10. **Any language (§8.1):** every intent declared once in a registry the model chooses from; English rules become
+    an optional phrase file; a model's guess at a change is confirmed before it's acted on; spoken replies, voices,
+    time phrases and search follow the language you speak, set per device.
 
 Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
 
@@ -747,7 +848,8 @@ Stretch: `mymind voices`, listing the voices available (macOS system voices and 
 - **Linux tray support varies.** GNOME needs the AppIndicator extension; KDE and most others work.
 - **The phone web app needs HTTPS for mic access.** Browsers allow the microphone only on secure origins. Options: install a local certificate authority on the phone (`mkcert`), or Tailscale's HTTPS certificates (needs internet once, to issue them). The tray clients avoid this because they aren't browsers.
 - **LAN security.** Voice and memories travel over the home network, so the server only accepts paired devices (a one-time code shown on the server), and all traffic is encrypted with TLS. Clients pin the server's certificate at pairing time.
-- **Small-model parsing reliability.** Mitigation: rules first, schema-constrained output, confirmations.
+- **Small-model parsing reliability.** Mitigation: phrase files first, schema-constrained output, a short menu of
+  intents that can apply right now, and confirmation before acting on a model's guess at a change (§8.1).
 - **SQLite extension loading** on the server's Python (see §13).
 - **Whisper making up text from silence or very short clips.** Mitigation: skip clips under about 0.3 s, use voice activity detection to trim, and drop known filler outputs.
 - **Away from home and offline, recall isn't available** (capture still works, §12). Accepted for the MVP; a read-only local copy of the vault on a laptop is a possible later feature.
