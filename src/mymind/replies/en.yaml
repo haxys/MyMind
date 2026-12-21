@@ -1,0 +1,122 @@
+# What MyMind says, in English (design §8.1). Another language's file has every entry here, with the same
+# {placeholders}; `mymind translate-replies` drafts one for someone who speaks the language to check.
+#
+# A plain entry is one sentence. An entry with forms (one, other…) is said with a number: the form is the one the
+# language uses for that number (Babel's plural rules), and {n} is the number. `ordinal` uses the ordinal rules
+# instead ("1st", "2nd"). `second_person` turns first person in your notes into second person in an answer.
+
+# --- saving
+saved: "Saved: {title}"
+reminded_me: reminded me
+not_sure: I'm not sure what you meant. To save something, start with "remember".
+didnt_catch: I didn't catch that.
+
+# --- open, follow, back, link
+not_found: I couldn't find {target}
+open_first: Open or ask about a card first.
+no_link: "{title} has no link to {target}."
+nothing_before: There's nothing to go back to.
+card_read: "{title} {said}"
+page_empty: "{title}: no cards yet."
+page_summary: "{title}: {cards}. Most recent, {latest}."
+page_summary_dated: "{title}: {cards}. Most recent, {latest}, on {date}."
+cards:
+  one: "{n} card"
+  other: "{n} cards"
+
+# --- undo and corrections
+undone: "Undone: {what}."
+taken_back: "OK, I took that back: {title}"
+how_to_fix: To fix a card, open it and say "it was this, not that", or say "undo" to take back your last change.
+ask_undo: Undo {what}?
+ask_take_back: Take back {title}?
+ask_rename: Rename {title} to {new_title}?
+ask_fix: Change {wrong} to {right} on {title}?
+renamed: "Renamed: {title}."
+doesnt_say: "{title} doesn't say {wrong}."
+fixed: "Fixed: {right}, not {wrong}."
+fixed_name: "Fixed: {name}."
+left_it: OK, I left it.
+
+# --- pages and you
+page_exists: There's already a page for {name}.
+page_created: Created a page for {name}.
+no_page: OK, no page.
+you_are: Got it, you're {name}.
+
+# --- questions waiting for a yes or no
+nothing_to_confirm: There's nothing to confirm.
+ask_new_person: "{name} is new. Create a page for them?"
+ask_new_thing: "{name} is new. Create a page for it?"
+ask_did_you_mean: Did you mean {name}?
+ask_link_new: Link it to {target}?
+ask_link_new_why: Link it to {target} as '{reason}'?
+ask_link: Link {title} to {target}?
+ask_link_why: Link {title} to {target} as '{reason}'?
+linked: Linked to {target}.
+not_linked: OK, not linked.
+
+# --- the interview
+nothing_to_ask: I don't have anything to ask right now.
+nothing_to_skip: There's no question to skip.
+all_asked: That's all I have to ask for now.
+no_answer: There's no answer to take back.
+refiled: OK, it's an ordinary note now.
+skipped: OK.
+saved_answer: Saved as your answer about {topic}.
+person_meet: How did you meet {name}?
+person_meet_topic: meeting {name}
+person_together: What do you and {name} like doing together?
+person_together_topic: what you and {name} do together
+person_moment: What's a moment with {name} you'd like to keep?
+person_moment_topic: a moment with {name}
+family_memory: What's a favorite memory of {name}?
+family_memory_topic: a memory of {name}
+family_taught: What's something {name} taught you?
+family_taught_topic: what {name} taught you
+family_remember: What would you like to remember about {name}?
+family_remember_topic: "{name}"
+place_story: What's the story behind {name}?
+place_story_topic: "{name}"
+place_last: When were you last there?
+place_last_topic: when you were last at {name}
+place_with: Who were you there with?
+place_with_topic: who you were at {name} with
+card_when: "When did this happen: {name}?"
+card_when_topic: when {name} happened
+card_who: Who was there?
+card_who_topic: who was there for {name}
+card_memorable: What made it memorable?
+card_memorable_topic: "{name}"
+
+# --- answers
+nothing_found: I couldn't find anything about that.
+not_in_notes: Your notes don't say.
+unsure: "I'm not sure that answers it, but the closest note says: {said}"
+dated: "{date}: {said}"
+
+# --- dates
+today: Today
+yesterday: Yesterday
+tomorrow: Tomorrow
+date_this_week: "{weekday} the {day}"
+date_this_year: "{month} {day}"
+date_other_year: "{month} {day}, {year}"
+ordinal:
+  one: "{n}st"
+  two: "{n}nd"
+  few: "{n}rd"
+  other: "{n}th"
+
+second_person:
+  i am: you are
+  i'm: you're
+  i was: you were
+  i've: you've
+  i'd: you'd
+  i'll: you'll
+  i: you
+  me: you
+  my: your
+  mine: yours
+  myself: yourself

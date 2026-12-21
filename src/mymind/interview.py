@@ -10,7 +10,10 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from .saying import Replies
 
 FOLLOW_UPS = 2  # questions after the first on one subject
 
@@ -20,10 +23,18 @@ class Ask:
     """A question about one subject (a person, a place or a card), and how its answer is filed."""
 
     subject: str  # what it's about, as a key: asked about again only once it's no longer resting
-    text: str
+    text: str  # the question, in English
     about: str = ""  # the name of the person or place, or the title of the card, the answer is linked to
     kind: str = ""  # "person", "place" or "card"
     topic: str = ""  # what the answer is about, said when it's filed: "meeting Annabel"
+    key: str = ""  # the question's reply entry, to ask it in the listener's language ({name} is `about`)
+
+    def said(self, say: Replies) -> str:
+        """The question in `say`'s language."""
+        return say(self.key, name=self.about) if self.key else self.text
+
+    def topic_said(self, say: Replies) -> str:
+        return say(f"{self.key}_topic", name=self.about) if self.key else (self.topic or self.about)
 
 
 class QuestionSource(Protocol):

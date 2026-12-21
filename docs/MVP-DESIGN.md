@@ -412,8 +412,10 @@ because detection is unreliable on one- or two-word commands ("ja", "back"), whi
 
 **Replies in your language.** Every spoken reply moves out of code into a per-language reply file
 (`replies/en.yaml`), one entry per message with named placeholders ("I couldn't find {target}."), plural forms
-where a number is said, and lists and dates spoken by Babel (offline locale data: "Annabel, Theo and Mia", "last
-Tuesday"). Loading a reply file checks that it has every message and the same placeholders as English, so a gap
+where a number is said (chosen by the language's plural rules), the language's way of saying a date ("Thursday the
+17th"; ordinals by its ordinal rules) and of turning "my" in your notes into "your". Weekday and month names, plural
+rules and lists come from Babel's offline locale data. Interview questions are reply entries too, and are kept as
+answered by their entry, so a question answered in one language isn't asked again in another. Loading a reply file checks that it has every message and the same placeholders as English, so a gap
 is caught at start-up, not mid-sentence. What the model writes follows the language too: card titles and tags, the
 "Your notes don't say" answers of §9, and interview follow-ups are asked for "in the language they spoke". Your own
 words are never translated: a card keeps what you said.

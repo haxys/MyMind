@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from .core.card import EntityKind
 from .interview import Ask, Interview
 from .nlu.intents import Fix, Rename, Undo, Wrong
+from .saying import ENGLISH, Replies, replies_for
 
 
 @dataclass(frozen=True)
@@ -18,9 +19,8 @@ class NewName:
     name: str
     kind: EntityKind
 
-    def ask(self) -> str:
-        pronoun = "them" if self.kind == EntityKind.PERSON else "it"
-        return f"{self.name} is new. Create a page for {pronoun}?"
+    def ask(self, say: Replies) -> str:
+        return say("ask_new_person" if self.kind == EntityKind.PERSON else "ask_new_thing", name=self.name)
 
 
 @dataclass(frozen=True)
@@ -32,8 +32,8 @@ class GuessName:
     guess: str
     kind: EntityKind
 
-    def ask(self) -> str:
-        return f"Did you mean {self.guess}?"
+    def ask(self, say: Replies) -> str:
+        return say("ask_did_you_mean", name=self.guess)
 
 
 @dataclass(frozen=True)
@@ -46,9 +46,9 @@ class AddLink:
     reason: str | None
     new: bool  # the card was just saved: "link it to…"
 
-    def ask(self) -> str:
-        why = f" as '{self.reason}'" if self.reason else ""
-        return f"Link it to {self.target}{why}?" if self.new else f"Link {self.title} to {self.target}{why}?"
+    def ask(self, say: Replies) -> str:
+        key = ("ask_link_new" if self.new else "ask_link") + ("_why" if self.reason else "")
+        return say(key, title=self.title, target=self.target, reason=self.reason)
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ class DoChange:
     change: Undo | Wrong | Rename | Fix  # carried out on a yes
     question: str
 
-    def ask(self) -> str:
+    def ask(self, _say: Replies) -> str:
         return self.question
 
 
@@ -83,6 +83,7 @@ class Session:
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
     just_saved: str | None = None  # the card saved by the last thing said, for "that's wrong"
+    say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in the device's language
 
     def go(self, card: str) -> None:
         if self.focus and self.focus != card:

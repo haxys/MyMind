@@ -11,6 +11,7 @@ dependencies = [
     "dulwich>=0.22",
     "numpy>=1.26",
     "soundfile>=0.12",
+    "babel>=2.14",
 ]
 
 [project.optional-dependencies]

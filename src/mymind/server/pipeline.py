@@ -100,7 +100,7 @@ class Pipeline:
 
     def respond(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
         if not text:
-            return Reply("I didn't catch that.")
+            return Reply(self.assistant.replies(self.language_of(device))("didnt_catch"))
         return self.assistant.handle(text, device, spoken_at, language=self.language_of(device))
 
     def use_speech(self, stt: STT | None = None, tts: TTS | None = None) -> None:
