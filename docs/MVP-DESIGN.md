@@ -305,8 +305,8 @@ misheard "delete" costs more than a yes. The text stays in the version history; 
 ## 8. Intents (the parser's output contract)
 
 The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars). Phrase patterns for your
-language ("remember…", "open…", "back", "yes/no", "undo") are a fast path: when one matches, the LLM isn't asked what
-you meant. Which intents exist, and how the model chooses between them, is set out in §8.1 (milestone 10).
+language ("remember…", "yes/no", "undo") are a fast path: when one matches, the LLM isn't asked what
+you meant. Which intents exist, and how the model chooses between them, is set out in §8.1 (milestone 10) and §8.2 (milestone 11).
 
 ```jsonc
 // remember
@@ -320,21 +320,13 @@ you meant. Which intents exist, and how the model chooses between them, is set o
                "when": "the other day" },
   "semantic_query": "watched a movie with Annabel" }
 
-// link (two existing things, or the focus and a reference)
-{ "intent": "link", "a": "@focus", "b": "Lisbon trip", "reason": "..." }
-
 // "that reminds me of…"  =  remember + link_to_focus
 { "intent": "remember", "text": "...", "link_to_focus": true,
   "link_reason": "reminded me" }
 
-// navigation and control
-{ "intent": "open",    "target": "Annabel" }
-{ "intent": "follow",  "target": "Lisbon" }  // a link on the focus card
-{ "intent": "back" }
-{ "intent": "confirm", "choice": "yes" | "no" | 2 }
-{ "intent": "correct", "field": "title", "value": "..." }  // "no, call it…"
-{ "intent": "correct", "field": "raw", "find": "Annabel", "replace": "Andy" }
-                                                          // "that was Andy, not Annabel"
+// control (§8.2: navigation and editing are in the web UI)
+{ "intent": "yes_or_no", "choice": "yes" }
+{ "intent": "delete", "target": "the dentist note" }
 { "intent": "undo" }
 ```
 
@@ -380,7 +372,7 @@ use them, and each new feature needs both a pattern and an edit to the model's m
 - how it becomes an `Intent` value.
 
 The model's prompt and JSON schema are built from the registry, and offer only the intents that can apply right
-now, so the menu stays short (15 choices outside an interview). Adding a feature is one registry entry
+now, so the menu stays short (15 choices outside an interview; six since §8.2). Adding a feature is one registry entry
 and its handler; a phrase is optional.
 
 **Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped; the format is
@@ -470,6 +462,53 @@ dates and plurals; (6) voices, time phrases, stop words and the model's output l
 `mymind translate-replies`; (8) benchmark cases in other languages and a phrase/model breakdown; (9) docs. Steps 1–3
 change how commands are understood; 4–7 make answers follow the language. A German test language file (written
 by hand, in the tests only) proves the whole path without shipping German.
+
+### 8.2 A short menu, with nothing hidden (milestone 11)
+
+Milestone 10 left the model choosing from 15 commands, and a third of them were about "the card being talked about"
+(open, follow, back, link, rename, fix, "delete this"). That context lives only in MyMind: after a night's sleep you
+can't know which card it still has in mind. Most of what's said to MyMind is quick notes and questions; browsing,
+editing and linking are easier in the web UI, where you can see what you're changing. So voice keeps what needs no
+hidden context, and the model's menu shrinks to match.
+
+**What the model chooses from:** remember, recall, undo, delete (a note you name), "ask me something" and "other";
+while a yes-or-no question waits, also *yes or no* (one choice with a yes/no slot, instead of two); during an
+interview, also skip and stop. Six choices most of the time, instead of 15.
+
+**What goes:**
+- *Open, follow, back, link, rename, fix and "make a page"* leave voice. The web UI does all of them. "Show me X" is
+  a question ("what do I know about X?"), answered from the notes like any other.
+- *"That's wrong"* and the interview's *"that wasn't an answer"* become undo: each meant "take back what you just
+  did". Undoing an interview answer asks its question again.
+- *"My name is…", "call me…", "…that's me"*: telling MyMind about yourself is remembering. The model marks a memory
+  as being about you (an `about_me` field on remember, not a menu choice), and the card is linked to your About Me
+  page: the person page marked `me: true`, made (titled "Me", in your language) the first time it's needed. Your
+  name is one fact among many. The web UI's **About me** opens that page to edit, title included; interview
+  answers about you land there the same way.
+- *"Delete this"*: delete needs a name ("delete the note about the dentist"), and is always asked first. "Delete
+  that", just after saving it, is undo.
+
+**Undo names what it takes back, unless it's fresh.** Undo still takes back your device's latest change, but if that
+change is more than five minutes old, MyMind first says what it would undo and waits for a yes. A model's guess at
+undo is asked first whatever its age, as before.
+
+**What stays from "the card being talked about":** "that reminds me…" still links a new note to what MyMind just
+said, because it's always offered as a question that names both cards.
+
+**Yes and no** need no list of every way to agree: the phrase file catches the common ones, and anything else said
+while a question waits goes to the model ("yes, thank you", "fo sho", "lieber nicht"). The benchmark has cases for
+it.
+
+**Considered and not chosen:** a two-step menu (first "new, change or undo", then a sub-menu). Each step is another
+model call (about 1.4 s on `llama3.2:3b`), a wrong first step can't be recovered by the second, and with six choices
+one step is already short. If voice editing returns, it can come back as one "change something" choice with its own
+second-step menu, so only those rarer commands pay for the second call. English-only phrase shortcuts for the
+removed commands were also left out: they'd work in one language only.
+
+**Build order** (test-first): (1) "that's wrong" and "that wasn't an answer" become undo; (2) undo asks first when
+the change isn't fresh; (3) one yes-or-no choice, and benchmark cases for the ways to say it; (4) About Me: the
+`about_me` field, the page, and the web UI's About me; (5) open, follow, back, link, rename, fix and "make a page"
+leave voice; (6) delete by name only; (7) docs and benchmark.
 
 ## 9. Retrieval
 
@@ -589,7 +628,7 @@ stop_on_silence  = false
 
 ## 12. Degradation tiers
 
-- **Tier 0, no LLM running:** intents from the phrase file for your language (§8.1) ("remember…", "open X", "find X") plus full-text search still work (vector search too if only the language model is down; with Ollama down entirely, keyword search only). Cards save the transcript with a placeholder title, and summaries are filled in later when a model is available.
+- **Tier 0, no LLM running:** intents from the phrase file for your language (§8.1) ("remember…", "find X", "undo") plus full-text search still work (vector search too if only the language model is down; with Ollama down entirely, keyword search only). Cards save the transcript with a placeholder title, and summaries are filled in later when a model is available.
 - **Tier 1, local LLM:** full intent parsing, summaries and entity extraction. *This is the MVP target.*
 - **Tier 2, cloud LLM:** post-MVP, opt-in, with a clear indicator in the UI whenever it is in use.
 - **Server unreachable** (laptop away from home, or the server is off): push-to-talk still records. The client saves the clip locally, the icon shows "queued (n)", and a chirp confirms it was saved. When the server is reachable again, the queue is uploaded in order and processed as `remember` captures with their original timestamps. Recall isn't available while disconnected, and the client says so out loud instead of failing silently.
@@ -844,6 +883,8 @@ the hardware checks in [testing](testing.md), are for the server.
 10. **Any language (§8.1):** every intent declared once in a registry the model chooses from; English rules become
     an optional phrase file; a model's guess at a change is confirmed before it's acted on; spoken replies, voices,
     time phrases and search follow the language you speak, set per device.
+11. **A short menu (§8.2):** voice keeps notes, questions, undo, delete by name and interviews; navigation and
+    editing move to the web UI; telling MyMind about yourself fills your About Me page.
 
 Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
 
