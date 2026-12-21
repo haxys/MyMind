@@ -32,6 +32,7 @@ class TrayControl(Protocol):
 
     def running(self) -> bool: ...
     def quit(self) -> None: ...
+    def shortcut_problem(self) -> str: ...
 
 
 def _within(seconds: float, done: Callable[[], bool]) -> bool:
@@ -71,6 +72,10 @@ class PushToTalk:
         if not running or not self.starts.status(job).current:  # (or another copy of MyMind runs)
             self.starts.install(job)
         return running or _within(self.start_s, self.tray.running)
+
+    def shortcut_problem(self) -> str:
+        """What stops the running tray's shortcut working (macOS: no permission yet), or ""."""
+        return self.tray.shortcut_problem()
 
     def add_launcher(self) -> Path:
         """With the other apps, to start it again after quitting it. Raises AutostartError if the system won't."""

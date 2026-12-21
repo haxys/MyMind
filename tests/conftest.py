@@ -306,11 +306,12 @@ class Shortcut:
 class Tray(Remembers):
     """Push-to-talk's start at login and the tray it runs: starting it runs it, if it can start."""
 
-    def __init__(self, running=False, can_start=True):
+    def __init__(self, running=False, can_start=True, shortcut_problem=""):
         super().__init__()
         self.is_running = running
         self.can_start = can_start
         self.quits = 0  # times a running tray was asked to quit
+        self.problem = shortcut_problem  # what the running tray says about its shortcut (macOS: no permission yet)
 
     def install(self, j):
         self.is_running = self.is_running or self.can_start
@@ -322,6 +323,9 @@ class Tray(Remembers):
     def quit(self):
         self.quits += self.is_running
         self.is_running = False
+
+    def shortcut_problem(self):
+        return self.problem if self.is_running else ""
 
 
 def push_to_talk(tray=None, launcher=None):

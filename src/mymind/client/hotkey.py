@@ -16,12 +16,15 @@ The OS APIs are injected, so the platform logic is unit-tested without the platf
 from __future__ import annotations
 
 import logging
+import os
 import platform
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Any
+from typing import Any, Protocol
 
 log = logging.getLogger(__name__)
 
@@ -261,6 +264,84 @@ def _pynput_name(key: Any) -> str | None:  # pragma: no cover - needs a display
     if isinstance(key, KeyCode) and key.char:
         return str(key.char).lower()
     return None
+
+
+# ------------------------------------------------------------------ permission to see the shortcut
+class Permission(Protocol):
+    """The OS's permission to see the shortcut (macOS: Accessibility), given to one program."""
+
+    program: str  # the program to allow, as System Settings shows it
+
+    def allowed(self, *, ask: bool = False) -> bool: ...
+
+
+class Restartable(Protocol):
+    def start(self) -> None: ...
+    def stop(self) -> None: ...
+
+
+def needs_permission(program: str) -> str:
+    return (
+        "The shortcut needs your permission: in System Settings > Privacy & Security > Accessibility, "
+        f"switch on {program}. It works as soon as you do."
+    )
+
+
+class ShortcutWatch:
+    """Keeps the shortcut working. Until the OS allows it, says so (asking the OS to prompt you, once); once allowed,
+    listens afresh, since a keyboard tap made before then sees nothing."""
+
+    def __init__(self, listener: Restartable, permission: Permission, report: Callable[[str], None]):
+        self.listener, self.permission, self.report = listener, permission, report
+        self._asked = self._blocked = False
+
+    def check(self) -> bool:
+        """True once the shortcut is allowed."""
+        allowed = self.permission.allowed(ask=not self._asked)
+        self._asked = True
+        if not allowed:
+            if not self._blocked:
+                log.warning(needs_permission(self.permission.program))
+            self._blocked = True
+            self.report(needs_permission(self.permission.program))
+        elif self._blocked:
+            self._blocked = False
+            self.listener.stop()
+            self.listener.start()
+            self.report("")
+        return allowed
+
+    def keep_checking(self, every_s: float = 2.0) -> None:
+        """Check until allowed, in the background."""
+
+        def run() -> None:
+            while not self.check():
+                threading.Event().wait(every_s)
+
+        threading.Thread(target=run, name="mymind-shortcut-permission", daemon=True).start()
+
+
+class MacAccessibility:  # pragma: no cover - macOS only; see the hardware checklist
+    """macOS Accessibility, for the Python running MyMind (the file itself: System Settings lists files, not links)."""
+
+    SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+
+    def __init__(self) -> None:
+        self.program = os.path.realpath(sys.executable)
+
+    def allowed(self, *, ask: bool = False) -> bool:
+        import HIServices  # pyobjc, installed with pynput on macOS
+
+        options = {HIServices.kAXTrustedCheckOptionPrompt: ask}
+        return bool(HIServices.AXIsProcessTrustedWithOptions(options))
+
+    def open_settings(self) -> None:
+        subprocess.run(["open", self.SETTINGS], check=False)  # noqa: S603, S607 - macOS's own `open`
+
+
+def permission_here() -> MacAccessibility | None:  # pragma: no cover - depends on the OS
+    """The permission this OS needs for the shortcut, if any (Windows and Linux need none)."""
+    return MacAccessibility() if platform.system() == "Darwin" else None
 
 
 class HotkeyListener:  # pragma: no cover - wiring to the real OS hook; see the hardware checklist

@@ -348,6 +348,25 @@ def test_a_tray_that_stopped_without_cleaning_up_doesnt_block_the_next(make_app,
     assert not tray_running(a.cfg)
 
 
+def test_a_running_client_says_whether_its_shortcut_works(make_app, capsys):
+    from mymind.client.cli import main
+    from mymind.client.control import RunningTray
+
+    a = make_app("", "", "")
+    ctl = ControlServer(a)
+    ctl.start()
+    try:
+        problem = "The shortcut needs your permission: in System Settings > … switch on /opt/py/bin/python3.13."
+        a.report_shortcut(problem)
+        assert RunningTray(a.cfg).shortcut_problem() == problem
+        assert main(["shortcut"]) == 0
+        assert problem in capsys.readouterr().out
+        a.report_shortcut("")
+        assert RunningTray(a.cfg).shortcut_problem() == ""
+    finally:
+        ctl.stop()
+
+
 def test_a_running_tray_can_be_asked_to_quit(make_app):
     import threading
 

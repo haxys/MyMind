@@ -139,8 +139,9 @@ changes later (home routers hand them out), a paired client finds it again by it
 later, choose **Pair with a server…** from the tray menu. In a terminal, `mymind-client pair` (this computer) or
 `mymind-client pair <server> <code>` does the same.
 
-- macOS asks for **Microphone** and **Accessibility** (or Input Monitoring) permission for your terminal. The
-  shortcut can't work without the second one. Restart the client after granting it.
+- macOS asks for **Microphone** and **Accessibility** permission. The shortcut can't work without Accessibility;
+  until it's allowed, setup and the tray menu ("The shortcut needs your permission") say which program to switch
+  on, and the shortcut works as soon as you do. `mymind-client shortcut` checks it.
 - Settings (shortcut, tap or hold mode, timeout, microphone) are in `client.toml`; `mymind-client --help` shows where.
 
 ## Backups
@@ -190,9 +191,8 @@ install`. Opening it while the client runs does nothing, so there's never a seco
 
 - It runs the copy of MyMind you installed it from: don't move or delete that folder, or run `service install`
   again after you do.
-- **macOS:** started this way, the client asks for its permissions as Python, not as your terminal. If the shortcut
-  doesn't work, add the `runs:` program that `service install` printed under Accessibility (or Input Monitoring) in
-  System Settings, then log out and in.
+- **macOS:** started this way, the client asks for its permissions as Python, not as your terminal. Setup and the
+  tray menu say which program to switch on under Accessibility; after a Python update, they ask again.
 - It starts at **login**, not at boot. For a server that should come back after a power cut, turn on automatic
   login for its account; on Linux, `loginctl enable-linger` starts the server at boot without one.
 

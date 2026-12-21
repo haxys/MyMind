@@ -10,6 +10,7 @@ from mymind.client.hotkey import (
     DarwinInterceptor,
     GenericDetector,
     Shortcut,
+    ShortcutWatch,
     WindowsInterceptor,
 )
 
@@ -162,3 +163,65 @@ def test_generic_detector_tracks_the_chord_by_key_names():
     g.release("shift")  # hold mode: letting go of a modifier ends it
     g.release("space")
     assert r.events == ["down", "up"]
+
+
+# ------------------------------------------------------------------ permission to see the shortcut
+class Permission:
+    """The OS's permission (macOS Accessibility), which you give in System Settings while MyMind runs."""
+
+    program = "/opt/py/bin/python3.13"
+
+    def __init__(self, allowed=False):
+        self.given = allowed
+        self.asked = 0  # times the OS was asked to prompt you
+
+    def allowed(self, *, ask=False):
+        self.asked += ask and not self.given
+        return self.given
+
+
+class Listener:
+    """A keyboard tap sees the shortcut only if it was made while allowed."""
+
+    def __init__(self, permission):
+        self.permission, self.works = permission, False
+
+    def start(self):
+        self.works = self.permission.given
+
+    def stop(self):
+        self.works = False
+
+
+def watch(permission):
+    listener, said = Listener(permission), []
+    listener.start()
+    return ShortcutWatch(listener, permission, said.append), listener, said
+
+
+def test_a_shortcut_not_allowed_says_which_program_to_allow_and_asks_only_once():
+    permission = Permission()
+    w, listener, said = watch(permission)
+    assert not w.check()
+    assert not w.check()
+    assert not listener.works
+    assert permission.program in said[-1]
+    assert "Accessibility" in said[-1]
+    assert permission.asked == 1
+
+
+def test_the_shortcut_works_as_soon_as_it_is_allowed_with_no_restart():
+    permission = Permission()
+    w, listener, said = watch(permission)
+    w.check()
+    permission.given = True
+    assert w.check()
+    assert listener.works
+    assert said[-1] == ""  # the problem is gone
+
+
+def test_an_allowed_shortcut_says_nothing():
+    w, listener, said = watch(Permission(allowed=True))
+    assert w.check()
+    assert listener.works
+    assert said == []

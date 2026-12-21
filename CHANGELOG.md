@@ -107,6 +107,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - The client's log no longer has a line for every request it makes to the server.
 
 ### Fixed
+- macOS: a shortcut without Accessibility permission no longer fails silently. Setup, the tray menu and
+  `mymind-client shortcut` say which program to switch on, and the shortcut works as soon as you do, with no restart.
 - Models that think before answering (such as qwen3.5) now answer the parser directly instead of running out of
   room while thinking and answering nothing. A model that answers nothing says so, rather than "not reachable".
 - The server answers as soon as it starts; the speech model (a download, the first time) loads in the background.

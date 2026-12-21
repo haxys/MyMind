@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from ..autostart import Autostart
     from ..local import ThisComputer
     from .app import ClientApp
+    from .hotkey import HotkeyListener, Permission
     from .launcher import Launcher
     from .tray import Tray
 
@@ -153,6 +154,20 @@ def _client_app(cfg: ClientConfig) -> tuple[ClientApp, ThisComputer]:
     return ClientApp(cfg, token, cert, pair_here=here.pair, find_server=find), here
 
 
+def _start_shortcut(hotkeys: HotkeyListener, permission: Permission | None, app: ClientApp) -> None:
+    """Listen for the shortcut; where the OS must allow that (macOS), say so until it does, then listen afresh."""
+    from .hotkey import ShortcutWatch
+
+    try:
+        hotkeys.start()
+    except Exception as e:  # noqa: BLE001 - e.g. Wayland; the app still works via the menu
+        logging.error("could not register %s: %s. Use `mymind-client toggle` or the menu.", hotkeys.shortcut, e)
+    if permission is not None:
+        watch = ShortcutWatch(hotkeys, permission, app.report_shortcut)
+        if not watch.check():
+            watch.keep_checking()
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from .control import tray_running
 
@@ -161,7 +176,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print("MyMind is already running: its icon is in the menu bar (or the tray).")
         return 0
     from .control import ControlServer
-    from .hotkey import HotkeyListener, Shortcut
+    from .hotkey import HotkeyListener, Shortcut, permission_here
 
     if args.log:
         from ..autostart import log_to
@@ -185,15 +200,14 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     control = ControlServer(app, quit=quit_asked)
 
+    permission = permission_here()
+
     def setup() -> None:
+        _start_shortcut(hotkeys, permission, app)  # (before the control socket opens, so setup asking hears)
         control.start()
         app.watch()
         if not app.paired:  # the first start: say how to pair, without making you wait
             PairingPage(cfg, lambda p: app.use_server(p.server, p.token, p.cert_pem), here=here).show()
-        try:
-            hotkeys.start()
-        except Exception as e:  # noqa: BLE001 - e.g. no permission, or Wayland; the app still works via the menu
-            logging.error("could not register %s: %s. Use `mymind-client toggle` or the menu.", shortcut, e)
 
     def quit_() -> None:
         app.stop_watching()
@@ -215,7 +229,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     def mode_changed(_mode: str) -> None:
         cfg.save()
 
-    tray = Tray(app, quit_, mode_changed)
+    tray = Tray(app, quit_, mode_changed, open_settings=permission.open_settings if permission else None)
     tray.run(setup)
     return 0
 
