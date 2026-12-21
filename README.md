@@ -90,7 +90,7 @@ one logged in; that asks for an administrator's password once (on macOS it's a L
 Linux, your systemd user service with lingering on). Run it again at any time: it keeps your settings and changes
 only what you choose differently. `--yes` takes every default.
 
-By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull llama3.1:8b` and
+By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull llama3.2:3b` and
 `ollama pull nomic-embed-text`, then `uv run mymind serve` (or `uv run mymind service install` to start it at login, `--at-boot` to start it with
 the computer).
 

@@ -19,7 +19,7 @@ from mymind.setup import Parts, Setup
 from mymind.speech.extras import install_command, suggested_stt
 
 BACKENDS = {"pywhispercpp": "whispercpp", "mlx_whisper": "mlx", "faster_whisper": "faster-whisper"}
-LLM, EMBED = "llama3.1:8b", "nomic-embed-text"
+LLM, EMBED = "llama3.2:3b", "nomic-embed-text"
 
 
 class Ollama:

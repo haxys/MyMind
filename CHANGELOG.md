@@ -59,8 +59,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   client when you log in, in the background, logging to a file (`status` and `uninstall` too). macOS LaunchAgent,
   Linux systemd user service or desktop autostart, Windows Run key; no admin rights. `serve` and `run` take
   `--log FILE`.
-- Default language model: `llama3.1:8b`. It answers questions in its own words where `llama3.2:3b` repeated the
-  note back; understanding what you say takes about 2 s instead of 1.3 s.
+- Default language model: `llama3.2:3b`. Understanding what you say takes about 1.3 s, where `llama3.1:8b` took
+  about 2 s; the 8B model can answer questions more in its own words, so set it in `[llm] model` if speed matters
+  less.
 - Answers may work out what plainly follows from a note (a middle name from a full name).
 - Answers draw on different notes: a near-copy of a note already read adds its date ("the same again: …") instead
   of crowding out other notes.

@@ -74,7 +74,7 @@ class TtsConfig(_Section):
 class LlmConfig(_Section):
     backend: str = "openai"  # openai (any OpenAI-compatible server: Ollama, LM Studio, llama.cpp) | none
     base_url: str = "http://localhost:11434/v1"  # Ollama's default
-    model: str = "llama3.1:8b"  # answers in its own words where 3B echoed the note; ~2 s to parse (see docs/testing.md)
+    model: str = "llama3.2:3b"  # ~1.3 s to parse, where 8B took ~2 s (see docs/testing.md)
     timeout_s: float = 10.0
 
 
@@ -147,7 +147,7 @@ voice   = ""            # say: e.g. "Samantha"; piper: path to a .onnx voice
 [llm]
 backend  = "openai"     # any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | none (rules only)
 base_url = "http://localhost:11434/v1"
-model    = "llama3.1:8b"   # compare candidates with `mymind bench-parser` and `mymind eval --answers`
+model    = "llama3.2:3b"   # compare candidates with `mymind bench-parser` and `mymind eval --answers`
 
 [embedding]                # finds cards by meaning, not just by their words
 backend  = "openai"     # any OpenAI-compatible server (Ollama) | none (keyword search only)
