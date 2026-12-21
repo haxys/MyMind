@@ -63,40 +63,42 @@ def test_a_deletion_is_undone_like_any_other_change(memory):
     assert rel in {h.note.path for h in memory.find("paella")}
 
 
-# ---------------------------------------------------------------- by voice
+# ---------------------------------------------------------------- by voice, by name only (design §8.2)
+PAELLA = "Rafael's paella"
+
+
 @pytest.mark.parametrize("said", ["Delete this.", "delete that card", "Remove it.", "Erase this note please"])
-def test_delete_this_asks_about_the_card_being_talked_about(memory, mymind, said):
+def test_delete_this_asks_for_a_name_and_deletes_nothing(memory, mymind, said):
     saved = mymind(KEY).card
     reply = mymind(said)
-    assert reply.asks
-    assert reply.text.startswith("Delete ")
-    assert "spare key" in reply.text.lower()
-    assert memory.vault.abs(saved).exists()  # nothing happens before the yes
-    assert mymind("yes").text.startswith("Deleted")
-    assert gone(memory, saved)
-
-
-def test_no_keeps_it(memory, mymind):
-    saved = mymind(KEY).card
-    mymind("Delete this.")
-    assert mymind("no").text == "OK, I kept it."
-    assert memory.vault.abs(saved).exists()
-
-
-def test_saying_something_else_keeps_it(memory, mymind):
-    saved = mymind(KEY).card
-    mymind("Delete this.")
-    mymind("Open Rafael.")
-    mymind("yes")
+    assert not reply.asks
+    assert "undo" in reply.text.lower()
     assert memory.vault.abs(saved).exists()
 
 
 def test_a_note_can_be_deleted_by_name(memory, mymind):
-    rel = path_of(memory, "Rafael's paella")
-    reply = mymind("Delete Rafael's paella.")
-    assert reply.text == "Delete Rafael's paella?"
-    mymind("yes")
+    rel = path_of(memory, PAELLA)
+    reply = mymind(f"Delete {PAELLA}.")
+    assert reply.asks
+    assert reply.text == f"Delete {PAELLA}?"
+    assert memory.vault.abs(rel).exists()  # nothing happens before the yes
+    assert mymind("yes").text.startswith("Deleted")
     assert gone(memory, rel)
+
+
+def test_no_keeps_it(memory, mymind):
+    rel = path_of(memory, PAELLA)
+    mymind(f"Delete {PAELLA}.")
+    assert mymind("no").text == "OK, I kept it."
+    assert memory.vault.abs(rel).exists()
+
+
+def test_saying_something_else_keeps_it(memory, mymind):
+    rel = path_of(memory, PAELLA)
+    mymind(f"Delete {PAELLA}.")
+    mymind("Who made paella?")
+    mymind("yes")
+    assert memory.vault.abs(rel).exists()
 
 
 def test_deleting_a_page_says_which_cards_still_name_it(memory, mymind):
@@ -110,23 +112,11 @@ def test_deleting_a_page_says_which_cards_still_name_it(memory, mymind):
 
 
 def test_undo_brings_a_deleted_card_back(memory, mymind):
-    saved = mymind(KEY).card
-    mymind("Delete this.")
+    rel = path_of(memory, PAELLA)
+    mymind(f"Delete {PAELLA}.")
     mymind("yes")
     assert mymind("Undo.").text.startswith("Undone")
-    assert memory.vault.abs(saved).exists()
-
-
-def test_after_a_delete_this_means_the_card_before(memory, mymind):
-    mymind("Open Rafael.")
-    mymind(KEY)
-    mymind("Delete this.")
-    mymind("yes")
-    assert "Rafael" in mymind("Delete this.").text
-
-
-def test_delete_this_with_nothing_open_says_to_open_a_card(mymind):
-    assert "open" in mymind("Delete this.").text.lower()
+    assert memory.vault.abs(rel).exists()
 
 
 def test_a_name_that_matches_nothing_says_so(mymind):
@@ -136,13 +126,19 @@ def test_a_name_that_matches_nothing_says_so(mymind):
 
 
 def test_a_delete_the_model_heard_is_asked_about_too(memory, mymind, llm):
+    rel = path_of(memory, PAELLA)
+    llm.answer = {"intent": "delete", "target": PAELLA}
+    reply = mymind(f"Get rid of {PAELLA} for good")
+    assert reply.asks
+    mymind("yes")
+    assert gone(memory, rel)
+
+
+def test_a_delete_the_model_heard_without_a_name_deletes_nothing(memory, mymind, llm):
     saved = mymind(KEY).card
     llm.answer = {"intent": "delete", "target": None}
-    reply = mymind("Get rid of that one for good")
-    assert reply.asks
-    assert "spare key" in reply.text.lower()
-    mymind("yes")
-    assert gone(memory, saved)
+    assert not mymind("Get rid of that one for good").asks
+    assert memory.vault.abs(saved).exists()
 
 
 def test_forget_it_is_not_a_delete(memory, mymind):

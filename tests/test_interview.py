@@ -129,8 +129,8 @@ def test_skip_answers_no_while_a_name_waits_for_a_yes_or_no(memory):
 def test_something_else_said_is_handled_as_usual_and_the_question_stays_open(memory):
     a = assistant(memory, "the garden", "the bakery")
     say(a, "Ask me something.")
-    reply = say(a, "Back.", after=timedelta(minutes=1))
-    assert reply.text == "There's nothing to go back to."
+    reply = say(a, "Delete this.", after=timedelta(minutes=1))
+    assert reply.text.startswith("Say which note to delete")
     assert reply.asks  # still waiting for the answer
     assert say(a, "skip", after=timedelta(minutes=2, seconds=30)).text == "OK. Tell me about the bakery."
 
@@ -167,7 +167,7 @@ def test_a_question_asked_during_an_interview_is_answered_from_the_vault(memory)
 def test_what_the_rules_recognise_is_never_taken_for_an_answer(memory):
     a = assistant(memory, "the garden", "the bakery")
     say(a, "Ask me something.")
-    assert say(a, "Back.").text == "There's nothing to go back to."
+    assert say(a, "Delete this.").text.startswith("Say which note to delete")
     assert say(a, "skip").text == "OK. Tell me about the bakery."  # the garden question was still open
 
 

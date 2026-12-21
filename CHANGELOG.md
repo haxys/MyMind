@@ -9,7 +9,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   someone who speaks it to check; your reply files live in `replies/` in the state folder.
 - **Voices and dates per language:** `[tts] voices` gives each language its own voice; a time phrase in another
   language ("vorgestern") dates a memory; titles, tags and answers from the model follow the language spoken.
-- **Delete a card or page:** "delete this", "remove it" or "delete the page for Annabel", after a yes; "undo"
+- **Delete a card or page** by name ("delete Rafael's paella", "delete the page for Annabel"), after a yes; "undo"
   brings it back. The web UI has a Delete button, with an Undo. A deleted page's name stays on the cards that
   mention it.
 - **Replies in your language:** everything MyMind says now comes from a reply file per language
@@ -18,19 +18,16 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - **A language per device:** the Devices tab gives each paired device the language it speaks (blank: the server's
   `stt.language`). Speech is recognised, and phrases matched, in that language. Whisper's `.en` models only hear
   English, so settings refuse another language with one.
-- **Commands in your own words:** when no phrase matches, the model now chooses from every command MyMind has
-  ("back", "follow…", pages, "my name is…", the interview's "skip" and "stop"…), not just remember, recall
-  and open. Undo, "that's wrong", renaming and fixing a word, when the model reads them into unusual words, are
-  asked about first ("Undo …?") and only done on a yes. The English phrases themselves now live
-  in a data file (`nlu/phrases/en.yaml`), the first step to understanding other languages.
-- **Pages by asking:** "add a person named…", "add a place called…", "create a page for…". A page for anything that
-  isn't a person, place or project is a new kind, a **topic** (`topics/`).
-- **Who you are:** "my name is…" or "call me…" marks your person page `me: true`, and answers are told that name is
-  you, so a note about someone else isn't read back as about you.
-- **"That's wrong"** right after a save takes it back.
+- **Commands in your own words, from a short menu:** when no phrase matches, the model chooses from the few
+  commands that need no hidden context: remember, ask, undo, delete by name, "ask me something", and, while a
+  question waits, yes or no in any words ("fo sho"). An undo the model reads into unusual words is asked about
+  first. The English phrases live in a data file (`nlu/phrases/en.yaml`), the first step to other languages.
+- **About Me:** tell MyMind about yourself ("I'm allergic to cats", "my name is…") and the note is linked to your
+  About Me page (a person page marked `me: true`, made the first time); the web UI's **About me** opens it. Its
+  title is the name answers take to be you, so a note about someone else isn't read back as about you.
 - **"Ask me something":** an interview that fills gaps in your notes (how you met someone you mention often, the
-  story behind a place, when something happened). Answers become new linked cards with their question; "skip",
-  "stop" and "that wasn't an answer" steer it, and it ends quietly after `[interview] wait_s` (2 minutes) without a
+  story behind a place, when something happened). Answers become new linked cards with their question; "skip"
+  and "stop" steer it, "undo" takes back an answer and asks again, and it ends quietly after `[interview] wait_s` (2 minutes) without a
   reply. Answered questions aren't asked again; skipped subjects rest for a month. `mymind bench-parser` scores
   how well a model tells answers from other things.
 - **`mymind uninstall`** stops MyMind, removes its starts at login or boot and its launcher, and uninstalls it;
@@ -88,15 +85,12 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - Answers may work out what plainly follows from a note (a middle name from a full name).
 - Answers draw on different notes: a near-copy of a note already read adds its date ("the same again: …") instead
   of crowding out other notes.
-- **Get around by voice:** "open …" (a card, or a person's or place's page summed up), "follow …" (a link on the
-  card just talked about) and "back".
-- **Link by voice:** "that reminds me of…" saves a card and offers to link it to the one just talked about; "link
-  this to … because …" links the open card. Both ask first.
-- **Correct by voice:** "no, call it …" renames the card just talked about; "that was Andy, not Annabel" fixes
-  a misheard word in its transcript, summary, title and people or places, and offers a page for a new name.
+- **Link by voice:** "that reminds me of…" saves a card and offers to link it to the one just talked about.
+  Browsing, other links and corrections are done in the web UI.
 - A card's summary follows its transcript: correct the transcript anywhere (web UI, Obsidian) and a summary you
   haven't touched is remade. One you have edited is kept, and the web UI offers to rewrite it.
-- **Undo** takes back your device's latest change, one step at a time, unless the note was edited since.
+- **Undo** (or "that's wrong") takes back your device's latest change, one step at a time, unless the note was
+  edited since. A change more than five minutes old is named and asked about first.
 - Text on person and place pages is searched and embedded like any note. Cards still come first when a page only
   shares a word with the question.
 - **Web UI** at `https://<server>:8443/`: ask or remember by typing, with each answer's notes and their similarity;

@@ -35,59 +35,8 @@ class Confirm:
 
 
 @dataclass(frozen=True)
-class Open:
-    """Open a card or a person's, place's or project's page, by name or by what it is about."""
-
-    target: str
-
-
-@dataclass(frozen=True)
-class Follow:
-    """Go to one of the links on the card that is open."""
-
-    target: str
-
-
-@dataclass(frozen=True)
-class Back:
-    """Go back to the card before."""
-
-
-@dataclass(frozen=True)
-class Link:
-    """Link the open card to another one, with a reason if one was given."""
-
-    target: str
-    reason: str | None = None
-
-
-@dataclass(frozen=True)
 class Undo:
     """Take back this device's latest change ("undo", "that's wrong", "that wasn't an answer")."""
-
-
-@dataclass(frozen=True)
-class Rename:
-    """Give the card just talked about a new title ("no, call it…")."""
-
-    title: str
-
-
-@dataclass(frozen=True)
-class Fix:
-    """A word on the card just talked about was wrong ("that was Andy, not Annabel")."""
-
-    wrong: str
-    right: str
-
-
-@dataclass(frozen=True)
-class AddPage:
-    """Make a page ("add a person named…", "create a page for…"). `kind`: person, place, project or topic; None
-    until the model (or, without one, "topic") decides."""
-
-    name: str
-    kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -114,7 +63,7 @@ class InterviewAnswer:
 
 @dataclass(frozen=True)
 class Delete:
-    """Delete a card or page: the one being talked about (no target), or the one named. Always asked about first."""
+    """Delete the card or page named (None: no name was given). Always asked about first."""
 
     target: str | None
 
@@ -123,7 +72,7 @@ class Delete:
 class Guessed:
     """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    intent: Undo | Rename | Fix
+    intent: Undo
 
 
 @dataclass(frozen=True)
@@ -135,14 +84,7 @@ Intent = (
     Remember
     | Recall
     | Confirm
-    | Open
-    | Follow
-    | Back
-    | Link
     | Undo
-    | Rename
-    | Fix
-    | AddPage
     | StartInterview
     | Skip
     | StopInterview

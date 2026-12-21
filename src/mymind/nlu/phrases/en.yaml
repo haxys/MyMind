@@ -26,8 +26,6 @@
   words: ["no", nope, nah, no thanks, cancel, never mind, nevermind, don't, do not]
 - intent: undo
   words: [undo, undo that]
-- intent: back
-  words: [back, go back]
 - intent: start_interview
   patterns: ['^(?:(?:please|can you|could you|will you|would you)\s+)?(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?[.!?]*$']
 - intent: skip
@@ -38,25 +36,13 @@
   words: [stop, stop asking, stop the interview, that's enough, that's enough for now, enough, enough for now, not now,
           not right now]
 
-- intent: add_page
-  patterns: ['^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+(?P<name>\S.*?)(?:,?\s+please)?[.!]*$']
 - intent: undo
   patterns: ['^(?:no,?\s+)?(?:that''s|that is|that was|it''s|it is)\s+(?:wrong|not right|incorrect)\b']
-- intent: rename
-  patterns: ['^(?:no,?\s+)?(?:call it|rename it(?:\s+to)?|change the title to|title it)\s+(?P<new_title>\S.*?)[.!]*$']
-- intent: fix
-  patterns: ['^(?:no,?\s+)?(?:(?:that|it) was|i said)\s+(?P<right>\S.*?),?\s+not\s+(?P<wrong>\S.*?)[.!]*$']
 - intent: remember
   patterns: ['^(?:that|this|it) reminds me\b']
   set: {link_to_focus: "true", link_reason: reminded me}
-- intent: link
-  patterns: ['^link (?:this|that|it)(?:\s+(?:to|with))?\s+(?P<target>\S.*?)(?:\s*,?\s+(?:because|as|since)\s+(?P<reason>\S.*?))?[.!?]*$']
 - intent: delete
   patterns: ['^(?:please\s+)?(?:delete|remove|erase)\s+(?!.*\bfrom\b)(?P<target>\S.*?)(?:,?\s+please)?[.!]*$']
-- intent: follow
-  patterns: ['^follow(?:\s+the\s+link\s+to)?\s+(?P<target>\S.*?)[.!?]*$']
-- intent: open
-  patterns: ['^(?:open|show me|show)\s+(?P<target>\S.*?)[.!?]*$']
 
 # While a yes or no waits, a reply that starts with one answers it ("Yes, please." "No, not now.")
 - intent: yes_or_no

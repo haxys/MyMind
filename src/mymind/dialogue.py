@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from .core.card import EntityKind
 from .interview import Ask, Interview
-from .nlu.intents import Fix, Rename, Undo
+from .nlu.intents import Undo
 from .saying import ENGLISH, Replies, replies_for
 
 
@@ -38,25 +38,24 @@ class GuessName:
 
 @dataclass(frozen=True)
 class AddLink:
-    """Link a card to another one (the card just talked about, or one named in "link this to…")."""
+    """Link the card just saved to the one just talked about ("that reminds me…")."""
 
     card: str
     title: str  # the card being linked, for the question
     target: str  # the title of the card it links to
     reason: str | None
-    new: bool  # the card was just saved: "link it to…"
 
     def ask(self, say: Replies) -> str:
-        key = ("ask_link_new" if self.new else "ask_link") + ("_why" if self.reason else "")
+        key = "ask_link" + ("_why" if self.reason else "")
         return say(key, title=self.title, target=self.target, reason=self.reason)
 
 
 @dataclass(frozen=True)
 class DoChange:
-    """A change the model read into what was said (undo, rename, fix), made only after a yes."""
+    """An undo that is asked about first: the model's guess, or a change that isn't fresh (design §8.2)."""
 
     card: str | None
-    change: Undo | Rename | Fix  # carried out on a yes
+    change: Undo  # carried out on a yes
     question: str
 
     def ask(self, _say: Replies) -> str:
@@ -89,8 +88,7 @@ class FiledAnswer:
 @dataclass
 class Session:
     questions: deque[Question] = field(default_factory=deque)
-    focus: str | None = None  # the card most recently talked about: "that", "this", "follow…", "link this…"
-    before: list[str] = field(default_factory=list)  # earlier focuses, for "back"
+    focus: str | None = None  # the card most recently talked about, for "that reminds me…"
     interview: Interview | None = None  # "ask me something": the interview going on, if any
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
@@ -99,12 +97,9 @@ class Session:
     # reply file for it)
 
     def go(self, card: str) -> None:
-        if self.focus and self.focus != card:
-            self.before.append(self.focus)
         self.focus = card
 
     def forget(self, card: str) -> None:
-        """A card is gone: "this" and "back" no longer lead to it."""
-        self.before = [c for c in self.before if c != card]
+        """A card is gone: "that reminds me…" no longer leads to it."""
         if self.focus == card:
-            self.focus = self.before.pop() if self.before else None
+            self.focus = None

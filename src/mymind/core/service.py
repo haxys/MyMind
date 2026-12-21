@@ -6,7 +6,6 @@ Everything that changes the vault goes through here, so a write is always indexe
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -237,27 +236,6 @@ class MemoryService:
         """Make the summary again from the transcript, replacing yours."""
         summarize = self.summarize or (lambda raw: raw)
         return self.edit_card(rel, lambda card: replace(card, summary=summarize(card.raw)).stamped(), message)
-
-    def correct(self, rel: str, wrong: str, right: str, message: str) -> list[EntityKind]:
-        """Replace a misheard word on a card: in its transcript, summary and title, and as a person, place or project
-        on it. Returns the kinds of entity it was. Raises ValueError if the card doesn't have the word."""
-        card = parse_card(self.vault.read(rel))
-        pattern = re.compile(rf"(?<!\w){re.escape(wrong)}(?!\w)", re.IGNORECASE)
-        kinds = [ref.kind for ref in card.entity_refs() if norm_key(ref.name) == norm_key(wrong)]
-        if not kinds and not any(pattern.search(t) for t in (card.raw, card.summary, card.title)):
-            raise ValueError(f"{rel} doesn't say {wrong}")
-
-        def change(c: Card) -> Card:
-            fixed = replace(
-                c.rename_entity(wrong, right, kinds),
-                raw=pattern.sub(right, c.raw),
-                summary=pattern.sub(right, c.summary),
-                title=pattern.sub(right, c.title),
-            )
-            return fixed.stamped() if c.summary_is_generated() else fixed  # your own summary is never claimed
-
-        self.edit_card(rel, change, message)
-        return kinds
 
     def delete(self, rel: str, message: str) -> None:
         """Delete a note from the vault and the index, as one history entry (so `undo` brings it back)."""

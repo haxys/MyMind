@@ -367,61 +367,6 @@ def test_the_model_reads_different_notes_not_copies_of_one(memory):
     assert "title: Quarry picnic" in sent  # so a different note has room to be read
 
 
-# ---------------------------------------------------------------- making a page by asking for one
-@pytest.mark.parametrize(
-    ("said", "name", "kind"),
-    [
-        ("Add a new person named Zanele.", "Zanele", "person"),
-        ("Add a person called Zanele", "Zanele", "person"),
-        ("Add a place called Nando's.", "Nando's", "place"),
-        ("Create a project named Treehouse.", "Treehouse", "project"),
-    ],
-)
-def test_asking_for_a_kind_of_page_makes_one_without_saving_a_card(memory, said, name, kind):
-    a = assistant(memory, title="A birthday party nobody mentioned", kind="place")  # the model isn't asked
-    assert say(a, said) == f"Created a page for {name}."
-    assert [p.type for p in memory.index.resolve(name)] == [kind]
-    assert not [h for h in memory.find("birthday party") if h.note.title == "A birthday party nobody mentioned"]
-
-
-@pytest.mark.parametrize(
-    ("said", "name", "model_says", "kind"),
-    [
-        ("Create a page for Zanele.", "Zanele", "person", "person"),
-        ("Make a new page for sourdough baking, please.", "Sourdough baking", "topic", "topic"),
-        ("Add a page about sourdough baking", "Sourdough baking", None, "topic"),  # the model unsure: a topic
-    ],
-)
-def test_a_page_with_no_kind_is_a_person_place_or_project_only_if_clearly_one(memory, said, name, model_says, kind):
-    a = Assistant(memory, Parser(FakeLlm({"kind": model_says} if model_says else {})))
-    assert say(a, said) == f"Created a page for {name}."
-    assert [p.type for p in memory.index.resolve(name)] == [kind]
-
-
-def test_without_a_model_a_page_with_no_kind_is_a_topic(memory):
-    a = Assistant(memory, Parser(None))
-    assert say(a, "Create a page for Zanele.") == "Created a page for Zanele."
-    assert [p.type for p in memory.index.resolve("Zanele")] == ["topic"]
-
-
-def test_asking_for_a_page_that_exists_says_so(memory):
-    a = assistant(memory)
-    assert say(a, f"Make a page for {FRIEND}.") == f"There's already a page for {FRIEND}."
-    assert len(memory.index.resolve(FRIEND)) == 1
-
-
-def test_what_it_couldnt_find_is_said_with_one_full_stop(memory):
-    a = Assistant(memory, Parser(FakeLlm({"intent": "open"})))
-    assert say(a, "Bring up the zebra spreadsheet.") == "I couldn't find Bring up the zebra spreadsheet."
-
-
-def test_asking_for_the_page_it_just_offered_answers_its_question(memory):
-    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
-    say(a, "Remember I had coffee with Zanele.")
-    assert say(a, "Create a page for Zanele, please.") == "Created a page for Zanele."
-    assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
-
-
 # ---------------------------------------------------------------- about you (design §8.2)
 def me_pages(memory):
     return [n.title for n in memory.index.recent(type="person") if parse_card(memory.vault.read(n.path)).meta.get("me")]

@@ -14,7 +14,7 @@ CASES = [
         "people": [FRIEND],
         "places": [],
     },
-    {"said": "Connect Lisbon with Alfama", "intent": "link"},
+    {"said": "Bin the boiler note", "intent": "delete"},
     {"said": "yes", "intent": "yes"},
 ]
 
@@ -40,7 +40,7 @@ RIGHT = {
         "places": [],
         "tags": [],
     },
-    "Connect Lisbon with Alfama": {"intent": "link", "target": "Alfama"},
+    "Bin the boiler note": {"intent": "delete", "target": "the boiler note"},
 }
 
 
@@ -62,7 +62,7 @@ def test_mistakes_lower_the_scores_and_are_listed():
             "when": None,
             "people": [FRIEND, "Arrival"],  # a film is not a person
         },
-        "Connect Lisbon with Alfama": {"intent": "remember"},
+        "Bin the boiler note": {"intent": "remember"},
     }
     report = run_bench(Parser(ScriptedLlm(wrong)), CASES, "sloppy")
     assert report.intent_accuracy == 2 / 3

@@ -14,20 +14,13 @@ from typing import Any
 import yaml
 
 from .intents import (
-    AddPage,
-    Back,
     Confirm,
     Delete,
-    Fix,
-    Follow,
     Guessed,
     Intent,
     InterviewAnswer,
-    Link,
-    Open,
     Recall,
     Remember,
-    Rename,
     Skip,
     StartInterview,
     StopInterview,
@@ -47,7 +40,7 @@ def load_cases() -> list[dict[str, Any]]:
     return cases
 
 
-def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per intent
+def label(intent: Intent) -> str:  # noqa: PLR0911 - one branch per intent
     match intent:
         case Remember():
             return "remember"
@@ -55,18 +48,10 @@ def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per int
             return "recall"
         case Confirm(yes=yes):
             return "yes" if yes else "no"
-        case Open() | Follow() | Back():
-            return "open"
-        case Link():
-            return "link"
         case Delete():
             return "delete"
         case Undo():
             return "undo"
-        case AddPage():
-            return "page"
-        case Rename() | Fix():
-            return "correct"
         case InterviewAnswer():
             return "answer"
         case StartInterview() | Skip() | StopInterview():

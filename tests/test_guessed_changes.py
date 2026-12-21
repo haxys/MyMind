@@ -60,31 +60,9 @@ def test_saying_something_else_drops_the_guess(memory, mymind, llm):
     saved = mymind(KEY).card
     llm.answer = {"intent": "undo"}
     mymind(ODD)
-    mymind("Open Rafael.")
+    mymind("Who made paella?")
     mymind("yes")
     assert memory.vault.abs(saved).exists()
-
-
-def test_a_guessed_rename_is_asked_about_first(memory, mymind, llm):
-    saved = mymind(KEY).card
-    llm.answer = {"intent": "rename", "new_title": "Key spot"}
-    said = "Key spot is a better name for it"
-    reply = mymind(said)
-    assert reply.asks
-    assert "Key spot" in reply.text
-    assert "Key spot" not in memory.vault.read(saved)
-    mymind("yes")
-    assert "# Key spot" in memory.vault.read(saved)
-
-
-def test_a_guessed_fix_is_asked_about_first(memory, mymind, llm):
-    saved = mymind(KEY).card
-    llm.answer = {"intent": "fix", "wrong": "blue", "right": "green"}
-    reply = mymind("swap blue for green there")
-    assert reply.asks
-    assert "blue pot" in memory.vault.read(saved)
-    mymind("yes")
-    assert "green pot" in memory.vault.read(saved)
 
 
 def test_a_phrase_still_acts_at_once(memory, mymind, llm):

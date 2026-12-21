@@ -15,32 +15,24 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from .answering import Answers, Reply
 from .core.card import CardDraft, EntityKind
 from .core.card import Link as CardLink
 from .core.index import NoteRow
-from .core.naming import norm_key
 from .core.service import MemoryService, UndoError
 from .dialogue import AddLink, DeleteNote, DoChange, FiledAnswer, GuessName, NewName, Question, Session
 from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
 from .nlu.intents import (
-    AddPage,
-    Back,
     Confirm,
     Delete,
-    Fix,
-    Follow,
     Guessed,
     Intent,
     InterviewAnswer,
-    Link,
-    Open,
     Recall,
     Remember,
-    Rename,
     Skip,
     StartInterview,
     StopInterview,
@@ -51,7 +43,7 @@ from .nlu.llm import LlmClient
 from .nlu.names import Match, NameMatch, NameResolver, names_in
 from .nlu.parser import Parser
 from .nlu.when import resolve_when
-from .phrasing import as_sentence, as_title, placeholder_title, sentence_end, spoken_answer
+from .phrasing import as_sentence, placeholder_title, sentence_end
 from .recall import Searcher
 from .saying import Replies, replies_for
 
@@ -72,16 +64,6 @@ def answer_to(draft: CardDraft, asked: Ask, say: Replies) -> CardDraft:
             return replace(draft, extra=extra, places=list(dict.fromkeys([*draft.places, asked.about])))
         case _:
             return replace(draft, extra=extra, links=[*draft.links, CardLink(asked.about, asked.topic or None)])
-
-
-def _offered(session: Session, name: str) -> bool:
-    """A page for `name` is the question waiting for a yes or no."""
-    q = session.questions[0] if session.questions else None
-    return isinstance(q, NewName) and norm_key(q.name) == norm_key(as_title(name))
-
-
-class _NoFocusError(Exception):
-    """Nothing has been talked about yet, so "this" means nothing."""
 
 
 class Assistant:
@@ -135,15 +117,10 @@ class Assistant:
             session.language, session.say = language, self.replies(language)
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
-            if isinstance(intent, AddPage) and _offered(session, intent.name):
-                intent = Confirm(yes=True)  # "create a page for Zanele", just offered: yes
             if not isinstance(intent, Confirm) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
-            try:
-                reply = self._act(intent, text, device, when, session)
-            except _NoFocusError:
-                reply = Reply(session.say("open_first"))
+            reply = self._act(intent, text, device, when, session)
             return self._interviewing(reply, when, session)
 
     def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool]:
@@ -158,7 +135,7 @@ class Assistant:
                 return None, True
             return (session.interview.question.said(session.say) if session.interview else None), False
 
-    def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
+    def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911 - one branch per intent
         match intent:
             case Remember():
                 return self._remember(intent, text, device, when, session)
@@ -166,22 +143,8 @@ class Assistant:
                 return self._recall(intent, when, session)
             case Confirm(yes=yes):
                 return self._answer(yes, device, when, session)
-            case Open(target=target):
-                return self._open(target, when, session)
-            case Follow(target=target):
-                return self._follow(target, when, session)
-            case Back():
-                return self._back(when, session)
-            case Link(target=target, reason=reason):
-                return self._link(target, reason, when, session)
             case Undo():
                 return self._undo(device, session, when)
-            case Rename(title=title):
-                return self._rename(title, device, session)
-            case Fix(wrong=wrong, right=right):
-                return self._fix(wrong, right, device, session)
-            case AddPage(name=name, kind=kind):
-                return self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
             case StartInterview() | Skip() | StopInterview():
                 return self._steer_interview(intent, session)
             case InterviewAnswer():
@@ -200,7 +163,7 @@ class Assistant:
         rel = self._save(self._about_you(draft, intent, device, session), when, session)
         if linked_to and (other := self._note(linked_to)):
             reason = intent.link_reason or session.say("reminded_me")
-            session.questions.append(AddLink(rel, draft.title, other.title, reason, new=True))
+            session.questions.append(AddLink(rel, draft.title, other.title, reason))
         session.questions.extend(self._questions(rel, matches))
         return self._with_next(session.say("saved", title=sentence_end(draft.title)), session, rel)
 
@@ -259,59 +222,9 @@ class Assistant:
         return reply
 
     # ------------------------------------------------------------ open, follow, back, link, undo
-    def _focus(self, session: Session) -> NoteRow:
-        """The card just talked about, for "this" and "that"."""
-        focus = self._note(session.focus) if session.focus else None
-        if focus is None:
-            raise _NoFocusError
-        return focus
-
     def _note(self, rel: str) -> NoteRow | None:
         note_id = self.memory.index.id_for_path(rel)
         return self.memory.index.get(note_id) if note_id else None
-
-    def _show(self, note: NoteRow, today: date, say: Replies) -> str:
-        """A card read out (title and what you said), or a page summed up (how many cards, and the latest)."""
-        if not is_page(note):
-            return say("card_read", title=sentence_end(note.title), said=spoken_answer(note, today, say))
-        cards = self.navigator.cards_about(note)
-        if not cards:
-            return say("page_empty", title=note.title)
-        latest, count = cards[0], say.count("cards", len(cards))
-        if latest.day:
-            on = say.date(date.fromisoformat(latest.day), today)
-            return say("page_summary_dated", title=note.title, cards=count, latest=latest.title, date=on)
-        return say("page_summary", title=note.title, cards=count, latest=latest.title)
-
-    def _open(self, target: str, when: datetime, session: Session) -> Reply:
-        note = self.navigator.find(target, when)
-        if note is None:
-            return Reply(session.say("not_found", target=sentence_end(target)))
-        session.go(note.path)
-        return Reply(self._show(note, when.date(), session.say), note.path)
-
-    def _follow(self, target: str, when: datetime, session: Session) -> Reply:
-        focus = self._focus(session)
-        link = self.navigator.follow(focus.path, target)
-        if link is None or link.path is None or (note := self._note(link.path)) is None:
-            return Reply(session.say("no_link", title=focus.title, target=target))
-        session.go(note.path)
-        return Reply(self._show(note, when.date(), session.say), note.path)
-
-    def _back(self, when: datetime, session: Session) -> Reply:
-        while session.before:
-            if note := self._note(session.before.pop()):  # skip cards undone or deleted since
-                session.focus = note.path
-                return Reply(self._show(note, when.date(), session.say), note.path)
-        return Reply(session.say("nothing_before"))
-
-    def _link(self, target: str, reason: str | None, when: datetime, session: Session) -> Reply:
-        focus = self._focus(session)
-        other = self.navigator.find(target, when)
-        if other is None or other.path == focus.path:
-            return Reply(session.say("not_found", target=sentence_end(target)))
-        session.questions.append(AddLink(focus.path, focus.title, other.title, reason, new=False))
-        return Reply(session.questions[0].ask(session.say), focus.path, asks=True)
 
     def _undo(self, device: str, session: Session, when: datetime | None = None) -> Reply:
         """Undo this device's latest change; if it isn't fresh (said `when`), name it and ask first (design §8.2)."""
@@ -323,7 +236,7 @@ class Assistant:
         except UndoError as e:
             return Reply(str(e))
         if session.focus and not self.memory.vault.abs(session.focus).exists():
-            session.focus = session.before.pop() if session.before else None
+            session.focus = None
         said = session.say("undone", what=what)
         filed = session.last_answer
         if filed and session.interview and not self.memory.vault.abs(filed.card).exists():  # an answer: ask again
@@ -332,29 +245,23 @@ class Assistant:
                 said = f"{said} {again.said(session.say)}"
         return Reply(said, session.focus)
 
-    def _guessed(self, change: Undo | Rename | Fix, device: str, session: Session) -> Reply:
-        """The model read a change into what was said: name it and ask first (design §8.1)."""
-        match change:
-            case Undo():
-                last = self.memory.last_change(device)
-                if last is None:
-                    return self._undo(device, session)  # says why there's nothing to undo
-                card, question = session.focus, session.say("ask_undo", what=last.what)
-            case Rename(title=title):
-                focus = self._focus(session)
-                card, question = focus.path, session.say("ask_rename", title=focus.title, new_title=as_title(title))
-            case Fix(wrong=wrong, right=right):
-                focus = self._focus(session)
-                card, question = focus.path, session.say("ask_fix", wrong=wrong, right=right, title=focus.title)
+    def _guessed(self, change: Undo, device: str, session: Session) -> Reply:
+        """An undo to ask about first, naming what it would take back (design §8.1, §8.2)."""
+        last = self.memory.last_change(device)
+        if last is None:
+            return self._undo(device, session)  # says why there's nothing to undo
+        card, question = session.focus, session.say("ask_undo", what=last.what)
         session.questions.append(DoChange(card, change, question))
         return Reply(question, card, asks=True)
 
     # ------------------------------------------------------------ delete
     def _delete(self, target: str | None, when: datetime, session: Session) -> Reply:
-        """Ask before deleting the note being talked about, or the one named."""
-        note = self._focus(session) if target is None else self.navigator.find(target, when)
+        """Ask before deleting the note named; with no name, ask for one (design §8.2)."""
+        if target is None:
+            return Reply(session.say("delete_which"))
+        note = self.navigator.find(target, when)
         if note is None:
-            return Reply(session.say("not_found", target=sentence_end(target or "")))
+            return Reply(session.say("not_found", target=sentence_end(target)))
         question = session.say("ask_delete", title=note.title)
         if is_page(note):
             question = session.say("ask_delete_page", title=note.title)
@@ -362,37 +269,6 @@ class Assistant:
                 question = f"{question} {session.say.count('cards_mention', n, title=note.title)}"
         session.questions.append(DeleteNote(note.path, note.title, question))
         return Reply(question, note.path, asks=True)
-
-    # ------------------------------------------------------------ pages
-    def _add_page(self, name: str, kind: EntityKind, device: str, session: Session) -> Reply:
-        name = as_title(name)
-        if existing := [n for n in self.memory.index.resolve(name) if is_page(n)]:
-            session.go(existing[0].path)
-            return Reply(session.say("page_exists", name=existing[0].title), existing[0].path)
-        rel = self.memory.add_entity(kind, name, device)
-        session.go(rel)
-        return Reply(session.say("page_created", name=name), rel)
-
-    # ------------------------------------------------------------ correct
-    def _rename(self, title: str, device: str, session: Session) -> Reply:
-        focus = self._focus(session)
-        title = as_title(title)
-        self.memory.edit_card(
-            focus.path, lambda card: replace(card, title=title), f"correct title: {focus.title} -> {title} [{device}]"
-        )
-        return Reply(session.say("renamed", title=title), focus.path)
-
-    def _fix(self, wrong: str, right: str, device: str, session: Session) -> Reply:
-        focus = self._focus(session)
-        new = {
-            kind for kind in EntityKind if self.names.resolve(right, kind).status == Match.NEW
-        }  # before it's on the card
-        try:
-            kinds = self.memory.correct(focus.path, wrong, right, f"correct: {wrong} -> {right} [{device}]")
-        except ValueError:
-            return Reply(session.say("doesnt_say", title=focus.title, wrong=wrong), focus.path)
-        session.questions.extend(NewName(focus.path, right, kind) for kind in dict.fromkeys(kinds) if kind in new)
-        return self._with_next(session.say("fixed", right=right, wrong=wrong), session, focus.path)
 
     # ------------------------------------------------------------ interview
     def _steer_interview(self, intent: StartInterview | Skip | StopInterview, session: Session) -> Reply:

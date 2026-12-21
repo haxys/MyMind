@@ -3,16 +3,10 @@
 import pytest
 
 from mymind.nlu.intents import (
-    Back,
     Confirm,
     Delete,
-    Fix,
-    Follow,
-    Link,
-    Open,
     Recall,
     Remember,
-    Rename,
     Skip,
     StartInterview,
     StopInterview,
@@ -20,7 +14,7 @@ from mymind.nlu.intents import (
 )
 from mymind.nlu.phrasebook import PhraseBook, PhraseFileError, phrases_for
 from mymind.nlu.registry import Situation
-from mymind.testdata.seed import FRIEND, NEIGHBOR
+from mymind.testdata.seed import FRIEND
 
 ENGLISH = phrases_for("en")
 
@@ -58,29 +52,20 @@ def test_no(said):
 @pytest.mark.parametrize(
     ("said", "intent"),
     [
-        (f"Open {FRIEND}.", Open(FRIEND)),
-        ("show me the Lisbon trip", Open("the Lisbon trip")),
-        ("Follow Lisbon.", Follow("Lisbon")),
-        ("follow the link to Grandma's house", Follow("Grandma's house")),
-        ("Back.", Back()),
-        ("go back", Back()),
         ("Undo.", Undo()),
         ("Undo that", Undo()),
-        ("Link this to Grandma's house.", Link("Grandma's house")),
-        ("link it to the Lisbon trip because we got lost there too", Link("the Lisbon trip", "we got lost there too")),
     ],
 )
-def test_navigation_linking_and_undo_are_recognised(said, intent):
+def test_undo_is_recognised(said, intent):
     assert parse_rules(said) == intent
 
 
 @pytest.mark.parametrize(
     ("said", "intent"),
     [
-        ("Delete this.", Delete(None)),
+        ("Delete this.", Delete(None)),  # no name: MyMind asks for one
         ("delete that card", Delete(None)),
         ("Remove it, please.", Delete(None)),
-        ("Erase this note", Delete(None)),
         ("Delete Rafael's paella.", Delete("Rafael's paella")),
         (f"please delete the page for {FRIEND}", Delete(f"the page for {FRIEND}")),
     ],
@@ -115,20 +100,6 @@ def test_other_uses_of_those_words_are_not_a_delete(said):
     ],
 )
 def test_the_interview_is_started_skipped_and_stopped_by_rules(said, intent):
-    assert parse_rules(said) == intent
-
-
-@pytest.mark.parametrize(
-    ("said", "intent"),
-    [
-        ("No, call it Lost in Alfama.", Rename("Lost in Alfama")),
-        ("rename it to Paella night", Rename("Paella night")),
-        (f"No, that was {NEIGHBOR}, not {FRIEND}.", Fix(wrong=FRIEND, right=NEIGHBOR)),
-        ("It was Tuesday not Monday", Fix(wrong="Monday", right="Tuesday")),
-        ("I said Rafa, not Raffa", Fix(wrong="Raffa", right="Rafa")),
-    ],
-)
-def test_corrections_are_recognised(said, intent):
     assert parse_rules(said) == intent
 
 
@@ -189,8 +160,6 @@ GERMAN = """
   patterns: ['^(?:merk dir|notiere)(?:,?\\s+dass)?\\s+(?P<text>\\S.*)$']
 - intent: undo
   words: [rückgängig, mach das rückgängig]
-- intent: open
-  patterns: ['^(?:öffne|zeig mir)\\s+(?P<target>\\S.*?)[.!?]*$']
 - intent: yes_or_no
   words: [ja, genau]
   set: {choice: "yes"}
@@ -204,7 +173,6 @@ def test_another_language_is_a_phrase_file():
         text="der Schlüssel unter dem Topf liegt."
     )
     assert german.match("Mach das rückgängig!") == Undo()
-    assert german.match(f"Zeig mir {FRIEND}.") == Open(FRIEND)
     assert german.match("Remember that it rained.") is None
 
 
@@ -222,9 +190,9 @@ def test_a_language_without_a_phrase_file_leaves_everything_to_the_model():
     "bad",
     [
         "- intent: teleport\n  words: [beam me up]",  # no such intent
-        "- intent: open\n  patterns: ['(unclosed']",  # not a regular expression
-        "- intent: open",  # nothing to match
-        "- intent: open\n  patterns: ['^open (?P<colour>.+)$']",  # open has no such slot
+        "- intent: delete\n  patterns: ['(unclosed']",  # not a regular expression
+        "- intent: delete",  # nothing to match
+        "- intent: delete\n  patterns: ['^delete (?P<colour>.+)$']",  # delete has no such slot
     ],
 )
 def test_a_broken_phrase_file_is_caught_when_it_is_loaded(bad):

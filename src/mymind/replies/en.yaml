@@ -13,13 +13,7 @@ didnt_catch: I didn't catch that.
 
 # --- open, follow, back, link
 not_found: I couldn't find {target}
-open_first: Open or ask about a card first.
-no_link: "{title} has no link to {target}."
-nothing_before: There's nothing to go back to.
-card_read: "{title} {said}"
-page_empty: "{title}: no cards yet."
-page_summary: "{title}: {cards}. Most recent, {latest}."
-page_summary_dated: "{title}: {cards}. Most recent, {latest}, on {date}."
+delete_which: Say which note to delete, by what it's about. To take back what you just did, say "undo".
 cards:
   one: "{n} card"
   other: "{n} cards"
@@ -27,11 +21,6 @@ cards:
 # --- undo and corrections
 undone: "Undone: {what}."
 ask_undo: Undo {what}?
-ask_rename: Rename {title} to {new_title}?
-ask_fix: Change {wrong} to {right} on {title}?
-renamed: "Renamed: {title}."
-doesnt_say: "{title} doesn't say {wrong}."
-fixed: "Fixed: {right}, not {wrong}."
 fixed_name: "Fixed: {name}."
 left_it: OK, I left it.
 
@@ -45,7 +34,6 @@ deleted: Deleted {title}. Say "undo" to bring it back.
 kept_it: OK, I kept it.
 
 # --- pages and you
-page_exists: There's already a page for {name}.
 page_created: Created a page for {name}.
 no_page: OK, no page.
 about_me_title: Me  # the title of your About Me page, until you rename it
@@ -55,10 +43,8 @@ nothing_to_confirm: There's nothing to confirm.
 ask_new_person: "{name} is new. Create a page for them?"
 ask_new_thing: "{name} is new. Create a page for it?"
 ask_did_you_mean: Did you mean {name}?
-ask_link_new: Link it to {target}?
-ask_link_new_why: Link it to {target} as '{reason}'?
-ask_link: Link {title} to {target}?
-ask_link_why: Link {title} to {target} as '{reason}'?
+ask_link: Link it to {target}?
+ask_link_why: Link it to {target} as '{reason}'?
 linked: Linked to {target}.
 not_linked: OK, not linked.
 

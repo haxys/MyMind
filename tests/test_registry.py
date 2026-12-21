@@ -4,17 +4,11 @@ import pytest
 
 from conftest import FakeLlm
 from mymind.nlu.intents import (
-    AddPage,
-    Back,
     Confirm,
-    Fix,
-    Follow,
+    Delete,
     Guessed,
-    Link,
-    Open,
     Recall,
     Remember,
-    Rename,
     Skip,
     StartInterview,
     StopInterview,
@@ -31,19 +25,12 @@ ODD = "Lisbon, the trip with Bob"
 @pytest.mark.parametrize(
     ("answer", "intent"),
     [
-        ({"intent": "open", "target": "Lisbon"}, Open("Lisbon")),
-        ({"intent": "follow", "target": "Lisbon"}, Follow("Lisbon")),
-        ({"intent": "back"}, Back()),
-        ({"intent": "add_page", "name": "Lisbon", "kind": "place"}, AddPage("Lisbon", "place")),
+        ({"intent": "delete", "target": "Lisbon"}, Delete("Lisbon")),
         ({"intent": "start_interview"}, StartInterview()),
     ],
 )
 def test_the_model_can_choose_any_command(answer, intent):
     assert Parser(FakeLlm(answer)).parse(ODD) == intent
-
-
-def test_a_name_the_model_invents_is_not_kept():
-    assert Parser(FakeLlm({"intent": "add_page", "name": "Charlie"})).parse(ODD) == Unknown(ODD)
 
 
 @pytest.mark.parametrize(("flag", "about_me"), [(True, True), (False, False), ("yes", False), (None, False)])
@@ -59,30 +46,8 @@ def test_telling_your_name_is_no_command_of_its_own():
     assert "i_am" not in llm.offered
 
 
-def test_a_page_the_model_cannot_place_is_a_topic():
-    assert Parser(FakeLlm({"intent": "add_page", "name": "Lisbon", "kind": "planet"})).parse(ODD) == AddPage(
-        "Lisbon", "topic"
-    )
-
-
-def test_open_without_a_target_opens_what_was_said():
-    assert Parser(FakeLlm({"intent": "open", "target": None})).parse(ODD) == Open(ODD)
-
-
-@pytest.mark.parametrize(
-    ("answer", "change"),
-    [
-        ({"intent": "undo"}, Undo()),
-        ({"intent": "rename", "new_title": "Lisbon"}, Rename("Lisbon")),
-        ({"intent": "fix", "wrong": "Lisbon", "right": "Bob"}, Fix("Lisbon", "Bob")),
-    ],
-)
-def test_a_change_on_the_models_word_is_a_guess_to_confirm(answer, change):
-    assert Parser(FakeLlm(answer)).parse(ODD) == Guessed(change)
-
-
-def test_a_link_on_the_models_word_is_a_link_which_is_always_confirmed():
-    assert Parser(FakeLlm({"intent": "link", "target": "Lisbon"})).parse(ODD) == Link("Lisbon")
+def test_an_undo_on_the_models_word_is_a_guess_to_confirm():
+    assert Parser(FakeLlm({"intent": "undo"})).parse(ODD) == Guessed(Undo())
 
 
 def test_interview_commands_are_offered_only_during_an_interview():
@@ -135,6 +100,5 @@ def test_every_command_is_on_offer_outside_an_interview():
     llm = FakeLlm({"intent": "recall"})
     assert Parser(llm).parse(ODD) == Recall(ODD)
     assert set(llm.offered) == {
-        "remember", "recall", "open", "follow", "back", "link", "delete", "undo", "rename", "fix", "add_page",
-        "start_interview", "other",
+        "remember", "recall", "delete", "undo", "start_interview", "other",
     }  # fmt: skip
