@@ -25,7 +25,6 @@ from .intents import (
     Intent,
     InterviewAnswer,
     Link,
-    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -35,7 +34,6 @@ from .intents import (
     StopInterview,
     Undo,
     Unknown,
-    Wrong,
 )
 from .parser import Parser
 from .registry import Situation
@@ -68,11 +66,11 @@ def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per int
             return "undo"
         case AddPage() | IAm():
             return "page"
-        case Rename() | Fix() | Wrong():
+        case Rename() | Fix():
             return "correct"
         case InterviewAnswer():
             return "answer"
-        case StartInterview() | Skip() | StopInterview() | NotAnAnswer():
+        case StartInterview() | Skip() | StopInterview():
             return "interview"
         case Guessed(intent=change):
             return label(change)

@@ -21,7 +21,6 @@ from .intents import (
     IAm,
     Intent,
     Link,
-    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -31,7 +30,6 @@ from .intents import (
     StopInterview,
     Undo,
     Unknown,
-    Wrong,
 )
 
 PAGE_KINDS = ("person", "place", "project", "topic")
@@ -153,13 +151,11 @@ REGISTRY: tuple[IntentSpec, ...] = (
                _link, (TARGET, REASON)),
     IntentSpec("delete", "they ask to delete, remove or erase a note or page (the one talked about, or one named)",
                _delete, (TARGET,)),  # always asked about first, like a link
-    IntentSpec("undo", "they want to undo the last change", _const(Undo()), changes=True),
+    IntentSpec("undo", "they want to undo the last change, or say it was wrong", _const(Undo()), changes=True),
     IntentSpec("rename", "they give the note being talked about a new title", _needs("new_title")(Rename), (TITLE,),
                changes=True),
     IntentSpec("fix", "they say a word on the note being talked about was wrong, and what it should be",
                _needs("wrong", "right")(Fix), (WRONG, RIGHT), changes=True),
-    IntentSpec("wrong", "they say what was just saved is wrong and should be taken back", _const(Wrong()),
-               changes=True),
     IntentSpec("add_page", "they ask for a new page about a person, place, project or topic", _page, (NAME, KIND),
                phrase_slots=("me",)),
     IntentSpec("i_am", "they tell their own name", _needs("name")(IAm), (NAME,)),
@@ -167,8 +163,6 @@ REGISTRY: tuple[IntentSpec, ...] = (
                applies=lambda s: not s.interviewing),
     IntentSpec("skip", "they want a different question", _const(Skip()), applies=_in_interview),
     IntentSpec("stop_interview", "they want the questions to stop", _const(StopInterview()), applies=_in_interview),
-    IntentSpec("not_an_answer", "they say what they said before was not an answer to the question",
-               _const(NotAnAnswer()), applies=_in_interview),
     IntentSpec("agree", "they agree to the question just asked", _const(Confirm(yes=True)),
                applies=lambda s: s.confirming),
     IntentSpec("decline", "they decline the question just asked", _const(Confirm(yes=False)),

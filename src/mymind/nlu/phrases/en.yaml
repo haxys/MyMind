@@ -30,7 +30,7 @@
   patterns: ['^(?:(?:please|can you|could you|will you|would you)\s+)?(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?[.!?]*$']
 - intent: skip
   words: [skip, skip it, skip that, skip this one, next, next question, next one, pass]
-- intent: not_an_answer
+- intent: undo
   patterns: ['^(?:that|it)(?: was|''s| is)(?: not|n''t) an answer[.!?]*$']
 - intent: stop_interview
   words: [stop, stop asking, stop the interview, that's enough, that's enough for now, enough, enough for now, not now,
@@ -41,7 +41,7 @@
 - intent: i_am
   patterns: ['^(?i:my name is|my name''s|call me)\s+(?P<name>[A-Z][\w''-]*(?:\s+[A-Z][\w''-]*){0,2})[.!]*$']
   case: true
-- intent: wrong
+- intent: undo
   patterns: ['^(?:no,?\s+)?(?:that''s|that is|that was|it''s|it is)\s+(?:wrong|not right|incorrect)\b']
 - intent: rename
   patterns: ['^(?:no,?\s+)?(?:call it|rename it(?:\s+to)?|change the title to|title it)\s+(?P<new_title>\S.*?)[.!]*$']

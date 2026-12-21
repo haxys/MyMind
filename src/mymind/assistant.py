@@ -12,14 +12,13 @@ ranked cards, so you can judge the matches.
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from .answering import Answers, Reply
-from .core.card import Card, CardDraft, EntityKind, strip_wikilink
+from .core.card import CardDraft, EntityKind
 from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.naming import norm_key
@@ -39,7 +38,6 @@ from .nlu.intents import (
     Intent,
     InterviewAnswer,
     Link,
-    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -49,7 +47,6 @@ from .nlu.intents import (
     StopInterview,
     Undo,
     Unknown,
-    Wrong,
 )
 from .nlu.llm import LlmClient
 from .nlu.names import Match, NameMatch, NameResolver, names_in
@@ -75,20 +72,6 @@ def answer_to(draft: CardDraft, asked: Ask, say: Replies) -> CardDraft:
             return replace(draft, extra=extra, places=list(dict.fromkeys([*draft.places, asked.about])))
         case _:
             return replace(draft, extra=extra, links=[*draft.links, CardLink(asked.about, asked.topic or None)])
-
-
-def unfiled(card: Card, asked: Ask) -> Card:
-    """The answer's card as an ordinary note: without its question, or a link to what it was asked about that it
-    doesn't mention in its own words."""
-    about = "" if norm_key(asked.about) in norm_key(card.raw) else norm_key(asked.about)  # you named it: it stays
-    meta = dict(card.meta)
-    for field in ("people", "places"):
-        if isinstance(meta.get(field), list):
-            kept = [v for v in meta[field] if norm_key(strip_wikilink(str(v))) != about]
-            meta[field] = kept or None
-    links = [ln for ln in card.links if norm_key(ln.target) != about]
-    extra = re.sub(rf"{QUESTION}\s+[^\n]*", "", card.extra, count=1).strip()  # in whichever language it was asked
-    return replace(card, meta=meta, links=links, extra=extra)
 
 
 def _offered(session: Session, name: str) -> bool:
@@ -157,13 +140,10 @@ class Assistant:
             if not isinstance(intent, Confirm) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
-            saved = session.just_saved
             try:
                 reply = self._act(intent, text, device, when, session)
             except _NoFocusError:
                 reply = Reply(session.say("open_first"))
-            if session.just_saved == saved:  # nothing new was saved: "that's wrong" is about something else now
-                session.just_saved = None
             return self._interviewing(reply, when, session)
 
     def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool]:
@@ -200,8 +180,6 @@ class Assistant:
                 return self._rename(title, device, session)
             case Fix(wrong=wrong, right=right):
                 return self._fix(wrong, right, device, session)
-            case Wrong():
-                return self._wrong(device, session)
             case AddPage(name=name, kind=kind, me=me):
                 reply = self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
                 return Reply(f"{reply.text} {self._i_am(name, device, session).text}", reply.card) if me else reply
@@ -211,8 +189,6 @@ class Assistant:
                 return self._steer_interview(intent, session)
             case InterviewAnswer():
                 return self._take_answer(intent, text, device, when, session)
-            case NotAnAnswer():
-                return self._not_an_answer(device, session)
             case Delete(target=target):
                 return self._delete(target, when, session)
             case Guessed(intent=change):
@@ -262,7 +238,6 @@ class Assistant:
     def _save(self, draft: CardDraft, when: datetime, session: Session) -> str:
         _, rel = self.memory.remember(draft, created=when)
         session.go(rel)
-        session.just_saved = rel
         return rel
 
     @staticmethod
@@ -340,22 +315,15 @@ class Assistant:
             return Reply(str(e))
         if session.focus and not self.memory.vault.abs(session.focus).exists():
             session.focus = session.before.pop() if session.before else None
-        return Reply(session.say("undone", what=what), session.focus)
+        said = session.say("undone", what=what)
+        filed = session.last_answer
+        if filed and session.interview and not self.memory.vault.abs(filed.card).exists():  # an answer: ask again
+            session.last_answer, session.asks_next = None, False
+            if again := session.interview.reopen():
+                said = f"{said} {again.said(session.say)}"
+        return Reply(said, session.focus)
 
-    def _wrong(self, device: str, session: Session) -> Reply:
-        """ "That's wrong" just after a save takes it back; after anything else, how to fix a card."""
-        saved = self._note(session.just_saved) if session.just_saved else None
-        if saved is None:
-            return Reply(session.say("how_to_fix"))
-        try:
-            self.memory.undo(device)
-        except UndoError as e:
-            return Reply(str(e))
-        if session.focus == saved.path:
-            session.focus = session.before.pop() if session.before else None
-        return Reply(session.say("taken_back", title=sentence_end(saved.title)), session.focus)
-
-    def _guessed(self, change: Undo | Wrong | Rename | Fix, device: str, session: Session) -> Reply:
+    def _guessed(self, change: Undo | Rename | Fix, device: str, session: Session) -> Reply:
         """The model read a change into what was said: name it and ask first (design §8.1)."""
         match change:
             case Undo():
@@ -363,11 +331,6 @@ class Assistant:
                 if what is None:
                     return self._undo(device, session)  # says why there's nothing to undo
                 card, question = session.focus, session.say("ask_undo", what=what)
-            case Wrong():
-                saved = self._note(session.just_saved) if session.just_saved else None
-                if saved is None:
-                    return Reply(session.say("how_to_fix"))
-                card, question = saved.path, session.say("ask_take_back", title=saved.title)
             case Rename(title=title):
                 focus = self._focus(session)
                 card, question = focus.path, session.say("ask_rename", title=focus.title, new_title=as_title(title))
@@ -473,17 +436,6 @@ class Assistant:
             reply = f"{reply} {session.interview.question.said(session.say)}"
         return self._with_next(reply, session, rel)
 
-    def _not_an_answer(self, device: str, session: Session) -> Reply:
-        """File the last answer as an ordinary note, and ask its question again."""
-        filed, session.last_answer = session.last_answer, None
-        if filed is None or not self.memory.vault.abs(filed.card).exists():
-            return Reply(session.say("no_answer"))
-        self.memory.edit_card(filed.card, lambda card: unfiled(card, filed.asked), f"not an answer [{device}]")
-        session.asks_next = False
-        again = session.interview.reopen() if session.interview else None
-        refiled = session.say("refiled")
-        return Reply(f"{refiled} {again.said(session.say)}" if again else refiled, filed.card)
-
     @staticmethod
     def _ask(ask: Ask, say: Replies, said: str = "") -> Reply:
         return Reply(f"{said} {ask.said(say)}".strip())
@@ -522,8 +474,6 @@ class Assistant:
             case AddLink():
                 said = session.say("not_linked")
             case DoChange() if yes:
-                if isinstance(q.change, Wrong):
-                    session.just_saved = q.card  # what the question named, whatever was said since
                 return self._act(q.change, "", device, when, session)
             case DoChange():
                 said = session.say("left_it")

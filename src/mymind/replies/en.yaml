@@ -26,10 +26,7 @@ cards:
 
 # --- undo and corrections
 undone: "Undone: {what}."
-taken_back: "OK, I took that back: {title}"
-how_to_fix: To fix a card, open it and say "it was this, not that", or say "undo" to take back your last change.
 ask_undo: Undo {what}?
-ask_take_back: Take back {title}?
 ask_rename: Rename {title} to {new_title}?
 ask_fix: Change {wrong} to {right} on {title}?
 renamed: "Renamed: {title}."
@@ -69,8 +66,6 @@ not_linked: OK, not linked.
 nothing_to_ask: I don't have anything to ask right now.
 nothing_to_skip: There's no question to skip.
 all_asked: That's all I have to ask for now.
-no_answer: There's no answer to take back.
-refiled: OK, it's an ordinary note now.
 skipped: OK.
 saved_answer: Saved as your answer about {topic}.
 person_meet: How did you meet {name}?

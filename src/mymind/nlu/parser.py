@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..core.card import CARD_TYPES
-from .intents import AddPage, Fix, Guessed, Intent, InterviewAnswer, Recall, Remember, Rename, Undo, Unknown, Wrong
+from .intents import AddPage, Fix, Guessed, Intent, InterviewAnswer, Recall, Remember, Rename, Undo, Unknown
 from .llm import LlmClient, LlmError
 from .phrasebook import PhraseBook, phrases_for
 from .registry import SPECS, Situation, said, schema_and_menu, slots_of
@@ -193,6 +193,6 @@ class Parser:
         intent = spec.build(text, slots_of(spec, text, data))
         if intent is None:
             return Unknown(text)
-        if isinstance(intent, Undo | Wrong | Rename | Fix):  # changing what's saved on the model's word: ask first
+        if isinstance(intent, Undo | Rename | Fix):  # changing what's saved on the model's word: ask first
             return Guessed(intent)
         return intent

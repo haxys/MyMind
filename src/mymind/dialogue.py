@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from .core.card import EntityKind
 from .interview import Ask, Interview
-from .nlu.intents import Fix, Rename, Undo, Wrong
+from .nlu.intents import Fix, Rename, Undo
 from .saying import ENGLISH, Replies, replies_for
 
 
@@ -53,10 +53,10 @@ class AddLink:
 
 @dataclass(frozen=True)
 class DoChange:
-    """A change the model read into what was said (undo, take back, rename, fix), made only after a yes."""
+    """A change the model read into what was said (undo, rename, fix), made only after a yes."""
 
     card: str | None
-    change: Undo | Wrong | Rename | Fix  # carried out on a yes
+    change: Undo | Rename | Fix  # carried out on a yes
     question: str
 
     def ask(self, _say: Replies) -> str:
@@ -80,7 +80,7 @@ Question = NewName | GuessName | AddLink | DoChange | DeleteNote
 
 @dataclass(frozen=True)
 class FiledAnswer:
-    """The card an interview answer was saved as, for "that wasn't an answer"."""
+    """The card an interview answer was saved as: undoing it asks its question again."""
 
     card: str
     asked: Ask
@@ -94,7 +94,6 @@ class Session:
     interview: Interview | None = None  # "ask me something": the interview going on, if any
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
-    just_saved: str | None = None  # the card saved by the last thing said, for "that's wrong"
     language: str = ENGLISH  # the device's
     say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
     # reply file for it)

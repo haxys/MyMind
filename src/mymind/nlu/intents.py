@@ -62,7 +62,7 @@ class Link:
 
 @dataclass(frozen=True)
 class Undo:
-    """Take back this device's latest change."""
+    """Take back this device's latest change ("undo", "that's wrong", "that wasn't an answer")."""
 
 
 @dataclass(frozen=True)
@@ -98,11 +98,6 @@ class IAm:
 
 
 @dataclass(frozen=True)
-class Wrong:
-    """ "That's wrong": take back what was just saved."""
-
-
-@dataclass(frozen=True)
 class StartInterview:
     """ "Ask me something": start asking questions to fill gaps in the vault."""
 
@@ -125,11 +120,6 @@ class InterviewAnswer:
 
 
 @dataclass(frozen=True)
-class NotAnAnswer:
-    """ "That wasn't an answer": file what was taken for the interview's answer as an ordinary note."""
-
-
-@dataclass(frozen=True)
 class Delete:
     """Delete a card or page: the one being talked about (no target), or the one named. Always asked about first."""
 
@@ -140,7 +130,7 @@ class Delete:
 class Guessed:
     """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    intent: Undo | Wrong | Rename | Fix
+    intent: Undo | Rename | Fix
 
 
 @dataclass(frozen=True)
@@ -161,12 +151,10 @@ Intent = (
     | Fix
     | AddPage
     | IAm
-    | Wrong
     | StartInterview
     | Skip
     | StopInterview
     | InterviewAnswer
-    | NotAnAnswer
     | Delete
     | Guessed
     | Unknown

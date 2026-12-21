@@ -65,16 +65,6 @@ def test_saying_something_else_drops_the_guess(memory, mymind, llm):
     assert memory.vault.abs(saved).exists()
 
 
-def test_a_guessed_take_back_names_what_it_would_take_back(memory, mymind, llm):
-    saved = mymind(KEY).card
-    llm.answer = {"intent": "wrong"}
-    reply = mymind(ODD)
-    assert reply.asks
-    assert "spare key" in reply.text.lower()
-    assert mymind("yes").text.startswith("OK, I took that back")
-    assert not memory.vault.abs(saved).exists()
-
-
 def test_a_guessed_rename_is_asked_about_first(memory, mymind, llm):
     saved = mymind(KEY).card
     llm.answer = {"intent": "rename", "new_title": "Key spot"}

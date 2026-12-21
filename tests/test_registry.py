@@ -11,7 +11,6 @@ from mymind.nlu.intents import (
     Guessed,
     IAm,
     Link,
-    NotAnAnswer,
     Open,
     Recall,
     Rename,
@@ -20,7 +19,6 @@ from mymind.nlu.intents import (
     StopInterview,
     Undo,
     Unknown,
-    Wrong,
 )
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND, NEIGHBOR
@@ -64,7 +62,6 @@ def test_open_without_a_target_opens_what_was_said():
         ({"intent": "undo"}, Undo()),
         ({"intent": "rename", "new_title": "Lisbon"}, Rename("Lisbon")),
         ({"intent": "fix", "wrong": "Lisbon", "right": "Bob"}, Fix("Lisbon", "Bob")),
-        ({"intent": "wrong"}, Wrong()),
     ],
 )
 def test_a_change_on_the_models_word_is_a_guess_to_confirm(answer, change):
@@ -78,7 +75,7 @@ def test_a_link_on_the_models_word_is_a_link_which_is_always_confirmed():
 def test_interview_commands_are_offered_only_during_an_interview():
     llm = FakeLlm({"intent": "recall"})
     Parser(llm).parse(ODD)
-    assert not {"skip", "stop_interview", "not_an_answer"} & set(llm.offered)
+    assert not {"skip", "stop_interview"} & set(llm.offered)
     assert "start_interview" in llm.offered
 
 
@@ -87,7 +84,6 @@ def test_interview_commands_are_offered_only_during_an_interview():
     [
         ({"intent": "skip"}, Skip()),
         ({"intent": "stop_interview"}, StopInterview()),
-        ({"intent": "not_an_answer"}, NotAnAnswer()),
     ],
 )
 def test_during_an_interview_the_model_can_skip_or_stop(answer, intent):
@@ -112,6 +108,6 @@ def test_every_command_is_on_offer_outside_an_interview():
     llm = FakeLlm({"intent": "recall"})
     assert Parser(llm).parse(ODD) == Recall(ODD)
     assert set(llm.offered) == {
-        "remember", "recall", "open", "follow", "back", "link", "delete", "undo", "rename", "fix", "wrong", "add_page",
+        "remember", "recall", "open", "follow", "back", "link", "delete", "undo", "rename", "fix", "add_page",
         "i_am", "start_interview", "other",
     }  # fmt: skip

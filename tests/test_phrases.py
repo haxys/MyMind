@@ -9,7 +9,6 @@ from mymind.nlu.intents import (
     Fix,
     Follow,
     Link,
-    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -110,9 +109,9 @@ def test_other_uses_of_those_words_are_not_a_delete(said):
         ("That's enough.", StopInterview()),
         ("That\u2019s enough for now", StopInterview()),
         ("Not now.", StopInterview()),
-        ("That wasn't an answer.", NotAnAnswer()),
-        ("that was not an answer", NotAnAnswer()),
-        ("That's not an answer!", NotAnAnswer()),
+        ("That wasn't an answer.", Undo()),
+        ("that was not an answer", Undo()),
+        ("That's not an answer!", Undo()),
     ],
 )
 def test_the_interview_is_started_skipped_and_stopped_by_rules(said, intent):
