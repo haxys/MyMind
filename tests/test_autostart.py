@@ -5,6 +5,7 @@ import logging
 import shlex
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,11 @@ JOB = Job(
     ["/opt/py/bin/python", "-m", "mymind.cli", "serve", "--log", "/l/server.log"],
     Path("/l/server.log"),
 )
+
+
+def logging_in(folder: Path) -> Job:
+    """JOB with its log in `folder`: a launch daemon makes the log's folder (it runs as you, so it can't later)."""
+    return replace(JOB, log=folder / "server.log")
 
 
 class Systemd:
@@ -120,35 +126,38 @@ def test_a_launch_agent_with_no_one_at_the_screen_says_so(tmp_path):
 
 
 def test_a_launch_daemon_starts_at_boot_with_no_one_logged_in_as_you(tmp_path):
+    server = logging_in(tmp_path)
     launchd = Launchd(gui_session=False)
     daemons = tmp_path / "LaunchDaemons"
     daemons.mkdir()
     mac = LaunchDaemon("annie", tmp_path / "home", launchd, daemons)
-    status = mac.install(JOB)
+    status = mac.install(server)
     assert status.installed
     assert launchd.domains["net.mymind.server"] == "system"  # not tied to a login
     running = launchd.loaded["net.mymind.server"]
     assert running["UserName"] == "annie"  # not root
     assert running["EnvironmentVariables"]["HOME"] == str(tmp_path / "home")
-    assert running["ProgramArguments"] == JOB.argv
+    assert running["ProgramArguments"] == server.argv
     assert running["KeepAlive"] == {"SuccessfulExit": False}
     assert Path(status.where) == daemons / "net.mymind.server.plist"
 
 
 def test_installing_a_launch_daemon_again_replaces_it(tmp_path):
+    server = logging_in(tmp_path)
     launchd = Launchd()
     mac = LaunchDaemon("annie", tmp_path, launchd, tmp_path)
-    mac.install(JOB)
-    newer = Job(JOB.name, [*JOB.argv, "--port", "9443"], JOB.log)
+    mac.install(server)
+    newer = Job(server.name, [*server.argv, "--port", "9443"], server.log)
     mac.install(newer)
     assert launchd.loaded["net.mymind.server"]["ProgramArguments"] == newer.argv
 
 
 def test_installing_a_launch_daemon_again_waits_for_the_old_one_to_go(tmp_path):
+    server = logging_in(tmp_path)
     launchd = Launchd(slow_bootout=3)
     mac = LaunchDaemon("annie", tmp_path, launchd, tmp_path)
-    mac.install(JOB)
-    newer = Job(JOB.name, [*JOB.argv, "--port", "9443"], JOB.log)
+    mac.install(server)
+    newer = Job(server.name, [*server.argv, "--port", "9443"], server.log)
     mac.install(newer)  # launchd is still letting go of the first when it's asked to load the second
     assert launchd.loaded["net.mymind.server"]["ProgramArguments"] == newer.argv
 
@@ -163,20 +172,23 @@ def test_installing_a_launch_agent_again_waits_for_the_old_one_to_go(tmp_path):
 
 
 def test_uninstalling_a_launch_daemon_stops_it_and_removes_it(tmp_path):
+    server = logging_in(tmp_path)
     launchd = Launchd()
     mac = LaunchDaemon("annie", tmp_path, launchd, tmp_path)
-    mac.install(JOB)
-    mac.uninstall(JOB)
+    mac.install(server)
+    mac.uninstall(server)
     assert launchd.loaded == {}
-    assert not mac.status(JOB).installed
+    assert not mac.status(server).installed
 
 
 def test_a_launch_daemon_that_isnt_allowed_says_so(tmp_path):
+    server = logging_in(tmp_path)
+
     def refuses(argv):
         return 1 if argv[0] == "sudo" else 0  # a wrong password, or not an administrator
 
     with pytest.raises(AutostartError, match="administrator"):
-        LaunchDaemon("annie", tmp_path, refuses, tmp_path).install(JOB)
+        LaunchDaemon("annie", tmp_path, refuses, tmp_path).install(server)
 
 
 def test_uninstalling_a_launch_agent_stops_it_and_removes_it(tmp_path):
@@ -278,12 +290,13 @@ def strategies(tmp_path, spawn):
 
 @pytest.mark.parametrize("system", ["launch agent", "launch daemon", "systemd", "desktop autostart", "run key"])
 def test_a_start_set_up_for_another_copy_of_mymind_isnt_current(system, tmp_path, spawned, monkeypatch):
+    server = logging_in(tmp_path)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     starts = strategies(tmp_path, spawned[1])[system]
-    assert not starts.status(JOB).installed
-    starts.install(JOB)
-    assert starts.status(JOB).current
-    moved = Job(JOB.name, ["/elsewhere/bin/python", *JOB.argv[1:]], JOB.log)  # MyMind installed somewhere else
+    assert not starts.status(server).installed
+    starts.install(server)
+    assert starts.status(server).current
+    moved = Job(server.name, ["/elsewhere/bin/python", *server.argv[1:]], server.log)  # MyMind installed somewhere else
     assert starts.status(moved).installed
     assert not starts.status(moved).current
 
