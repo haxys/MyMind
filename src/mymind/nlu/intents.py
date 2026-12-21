@@ -96,6 +96,18 @@ class StopInterview:
 
 
 @dataclass(frozen=True)
+class InterviewAnswer:
+    """What was said answers the interview's open question; `memory` is it read as a memory to keep."""
+
+    memory: Remember
+
+
+@dataclass(frozen=True)
+class NotAnAnswer:
+    """ "That wasn't an answer": file what was taken for the interview's answer as an ordinary note."""
+
+
+@dataclass(frozen=True)
 class Unsupported:
     """Understood, but only a rule may act on it (the model alone never links or undoes)."""
 
@@ -121,6 +133,8 @@ Intent = (
     | StartInterview
     | Skip
     | StopInterview
+    | InterviewAnswer
+    | NotAnAnswer
     | Unsupported
     | Unknown
 )

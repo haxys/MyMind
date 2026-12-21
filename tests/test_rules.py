@@ -8,6 +8,7 @@ from mymind.nlu.intents import (
     Fix,
     Follow,
     Link,
+    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -81,6 +82,9 @@ def test_navigation_linking_and_undo_are_recognised(said, intent):
         ("That's enough.", StopInterview()),
         ("That\u2019s enough for now", StopInterview()),
         ("Not now.", StopInterview()),
+        ("That wasn't an answer.", NotAnAnswer()),
+        ("that was not an answer", NotAnAnswer()),
+        ("That's not an answer!", NotAnAnswer()),
     ],
 )
 def test_the_interview_is_started_skipped_and_stopped_by_rules(said, intent):

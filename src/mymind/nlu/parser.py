@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..core.card import CARD_TYPES
-from .intents import Intent, Open, Recall, Remember, Unknown, Unsupported
+from .intents import Intent, InterviewAnswer, Open, Recall, Remember, Unknown, Unsupported
 from .llm import LlmClient, LlmError
 from .rules import parse_rules
 from .when import find_when
@@ -50,6 +50,18 @@ intent is one of:
 - link: they connect two things ("that reminds me of ...", "link this to ...").
 - undo: they want to undo the last change.
 - other: anything else.
+{_DETAILS}
+Reply with JSON only."""
+
+ANSWERS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"answers": {"type": "boolean"}, **_FIELDS},
+    "required": ["answers", *_FIELDS],
+}
+ANSWERS_PROMPT = f"""A personal memory assistant asked a person a question about their life, and you read what they
+said next.
+- answers: true if it answers the question, even partly or in other words. False if it is something else: a
+  question or request to the assistant, something unrelated they want kept, or "I don't know".
 {_DETAILS}
 Reply with JSON only."""
 
@@ -98,12 +110,21 @@ def _remember(text: str, data: dict[str, Any]) -> Remember:
     )
 
 
+def _maybe_answer(intent: Intent, text: str) -> bool:
+    """A rule took it for a question, but it may be an answer that starts like one ("When we moved in, …")."""
+    return isinstance(intent, Recall) and not text.rstrip().endswith("?")
+
+
 class Parser:
     def __init__(self, llm: LlmClient | None):
         self.llm = llm
 
-    def parse(self, text: str) -> Intent:
+    def parse(self, text: str, answering: str | None = None) -> Intent:
+        """`answering`: the interview question waiting for an answer, if any. What the rules don't recognise is then
+        the answer, unless the model says it isn't."""
         intent = parse_rules(text)
+        if answering and (intent is None or _maybe_answer(intent, text)):
+            intent = self._answer(text, answering) or intent
         if intent is None:
             intent = self._classify(text)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
@@ -132,6 +153,15 @@ class Parser:
             link_to_focus=intent.link_to_focus,
             link_reason=intent.link_reason,
         )
+
+    def _answer(self, text: str, question: str) -> InterviewAnswer | None:
+        """The answer to the question, read as a memory; None if the model says it isn't one."""
+        data = self._ask(ANSWERS_PROMPT, f"Question: {question}\nThey said: {text}", ANSWERS_SCHEMA)
+        if data is None:
+            return InterviewAnswer(Remember(text, when=find_when(text)))
+        if data.get("answers") is False:
+            return None
+        return InterviewAnswer(_remember(text, data))
 
     def _classify(self, text: str) -> Intent:
         data = self._ask(PARSE_PROMPT, text, PARSE_SCHEMA)

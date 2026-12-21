@@ -17,10 +17,13 @@ FOLLOW_UPS = 2  # questions after the first on one subject
 
 @dataclass(frozen=True)
 class Ask:
-    """A question about one subject (a card, or a person's or place's page)."""
+    """A question about one subject (a person, a place or a card), and how its answer is filed."""
 
-    subject: str
+    subject: str  # what it's about, as a key: asked about again only once it's no longer resting
     text: str
+    about: str = ""  # the name of the person or place, or the title of the card, the answer is linked to
+    kind: str = ""  # "person", "place" or "card"
+    topic: str = ""  # what the answer is about, said when it's filed: "meeting Annabel"
 
 
 class QuestionSource(Protocol):
@@ -36,6 +39,10 @@ class QuestionSource(Protocol):
         """This question was answered: don't ask it again."""
         ...
 
+    def unanswered(self, asked: Ask) -> None:
+        """What was taken for its answer wasn't one after all: it may be asked again."""
+        ...
+
     def rest(self, subject: str) -> None:
         """Don't ask about this subject for a while (it was skipped)."""
         ...
@@ -48,6 +55,7 @@ class Interview:
         self._follow_ups = 0
         self._covered = [first.subject]  # subjects asked about in this interview
         self.heard_at: datetime | None = None  # the last time anything was said during it
+        self._before: tuple[Ask, int, list[str]] | None = None  # as it was before the last answer
 
     @classmethod
     def start(cls, source: QuestionSource) -> Interview | None:
@@ -57,6 +65,7 @@ class Interview:
 
     def answered(self, answer: str) -> Ask | None:
         """The next question: a follow-up, or one on a new subject; None when there is nothing left to ask."""
+        self._before = (self.question, self._follow_ups, list(self._covered))
         self.source.answered(self.question)
         if self._follow_ups < FOLLOW_UPS and (more := self.source.follow_up(self.question, answer)):
             self._follow_ups += 1
@@ -67,6 +76,15 @@ class Interview:
         """Another subject, resting this one; None when there is nothing left to ask."""
         self.source.rest(self.question.subject)
         return self._new_subject()
+
+    def reopen(self) -> Ask | None:
+        """What was taken for the last answer wasn't one: its question is open again (None if there was none)."""
+        if self._before is None:
+            return None
+        self.question, self._follow_ups, self._covered = self._before
+        self._before = None
+        self.source.unanswered(self.question)
+        return self.question
 
     def heard(self, at: datetime) -> None:
         self.heard_at = max(self.heard_at, at) if self.heard_at else at

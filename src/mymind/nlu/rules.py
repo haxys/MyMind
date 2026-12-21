@@ -12,6 +12,7 @@ from .intents import (
     Follow,
     Intent,
     Link,
+    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -54,6 +55,7 @@ _INTERVIEW = re.compile(
     r"(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?$",
     re.IGNORECASE,
 )
+_NOT_AN_ANSWER = re.compile(r"^(?:that|it)(?: was|'s| is)(?: not|n't) an answer$", re.IGNORECASE)
 _SKIP = {"skip", "skip it", "skip that", "skip this one", "next", "next question", "next one", "pass"}
 _STOP = {"stop", "stop asking", "stop the interview", "that's enough", "that's enough for now", "enough",
          "enough for now", "not now", "not right now"}  # fmt: skip
@@ -71,6 +73,7 @@ _FIXED: list[tuple[Callable[[str, str], object], Intent]] = [
     (lambda _said, bare: _BACK.match(bare), Back()),
     (lambda _said, bare: _INTERVIEW.match(bare), StartInterview()),
     (lambda _said, bare: bare in _SKIP, Skip()),
+    (lambda _said, bare: _NOT_AN_ANSWER.match(bare), NotAnAnswer()),
     (lambda _said, bare: bare in _STOP, StopInterview()),
 ]
 

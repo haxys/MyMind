@@ -713,6 +713,15 @@ the hardware checks in [testing](testing.md), are for the server.
    - **Your control:** "skip" (or "next") moves to another question, and that subject isn't asked about again for a
      while. "Stop", "that's enough" or "not now" ends the interview at any point. With no reply for a couple of
      minutes it ends quietly, and the tray shows it's no longer waiting.
+   - **As built:** the gaps are people named on two or more cards whose notes don't say how you met (family, by
+     name or a page starting "Cousin…", is asked for a memory instead), places with fewer than two cards, and events
+     that don't say when they happened; the three kinds take turns. Each subject has a first question and two fixed
+     follow-ups. A question counts as asked once answered, so one left by "stop" or silence comes back later;
+     answered questions and resting subjects (30 days) are kept in `interview.json` in the state folder. What a rule
+     recognises ("open…", "undo", a question ending in "?") is never taken for an answer; other words go to one
+     model call that both judges the answer and fills in the card's details, and without a working model they are
+     the answer. The quiet end is timed with the device's own clock, and replies carry `waits_s` so the tray stops
+     waiting when the server does. "Skip" still means "no" while a name or link waits for a yes or no.
 
 Stretch: `mymind voices`, listing the voices available (macOS system voices and downloaded Piper voices) to choose from; client-side speech recognition (§3).
 

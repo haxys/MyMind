@@ -19,7 +19,9 @@ from .intents import (
     Fix,
     Follow,
     Intent,
+    InterviewAnswer,
     Link,
+    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -59,7 +61,7 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "undo"
         case Rename() | Fix():
             return "correct"
-        case StartInterview() | Skip() | StopInterview():
+        case StartInterview() | Skip() | StopInterview() | InterviewAnswer() | NotAnAnswer():
             return "interview"
         case Unsupported(kind=kind):
             return kind

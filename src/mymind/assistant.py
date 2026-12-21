@@ -12,16 +12,18 @@ ranked cards, so you can judge the matches.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from .answering import Answers, Reply
-from .core.card import CardDraft, EntityKind
+from .core.card import Card, CardDraft, EntityKind, strip_wikilink
 from .core.card import Link as CardLink
 from .core.index import NoteRow
+from .core.naming import norm_key
 from .core.service import MemoryService, UndoError
-from .dialogue import AddLink, GuessName, NewName, Question, Session
+from .dialogue import AddLink, FiledAnswer, GuessName, NewName, Question, Session
 from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
 from .nlu.intents import (
@@ -30,7 +32,9 @@ from .nlu.intents import (
     Fix,
     Follow,
     Intent,
+    InterviewAnswer,
     Link,
+    NotAnAnswer,
     Open,
     Recall,
     Remember,
@@ -64,7 +68,36 @@ HOW_TO_SAVE = 'I\'m not sure what you meant. To save something, start with "reme
 NOTHING_TO_ASK = "I don't have anything to ask right now."
 NOTHING_TO_SKIP = "There's no question to skip."
 ALL_ASKED = "That's all I have to ask for now."
+NO_ANSWER = "There's no answer to take back."
+REFILED = "OK, it's an ordinary note now."
+QUESTION = "## Question"
 INTERVIEW_WAIT = timedelta(minutes=2)  # with no reply for this long, the interview ends quietly
+
+
+def answer_to(draft: CardDraft, asked: Ask) -> CardDraft:
+    """An answer's card: what you said, with the question it answers, linked to what it's about."""
+    extra = f"{QUESTION}\n\n{asked.text}"
+    match asked.kind:
+        case "person":
+            return replace(draft, extra=extra, people=list(dict.fromkeys([*draft.people, asked.about])))
+        case "place":
+            return replace(draft, extra=extra, places=list(dict.fromkeys([*draft.places, asked.about])))
+        case _:
+            return replace(draft, extra=extra, links=[*draft.links, CardLink(asked.about, asked.topic or None)])
+
+
+def unfiled(card: Card, asked: Ask) -> Card:
+    """The answer's card as an ordinary note: without its question, or a link to what it was asked about that it
+    doesn't mention in its own words."""
+    about = "" if norm_key(asked.about) in norm_key(card.raw) else norm_key(asked.about)  # you named it: it stays
+    meta = dict(card.meta)
+    for field in ("people", "places"):
+        if isinstance(meta.get(field), list):
+            kept = [v for v in meta[field] if norm_key(strip_wikilink(str(v))) != about]
+            meta[field] = kept or None
+    links = [ln for ln in card.links if norm_key(ln.target) != about]
+    extra = re.sub(rf"{QUESTION}\s+{re.escape(asked.text)}", "", card.extra).strip()
+    return replace(card, meta=meta, links=links, extra=extra)
 
 
 class _NoFocusError(Exception):
@@ -111,12 +144,9 @@ class Assistant:
 
     def handle(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
         when = spoken_at or datetime.now().astimezone()
-        intent = self.parser.parse(text)
+        intent = self.parser.parse(text, answering=self._waiting_for_answer(device, when))
         with self._lock:
             session = self._sessions.setdefault(device, Session())
-            if session.interview and session.interview.gone_quiet(when, self.interview_wait):
-                log.info("interview on %s ended: no reply", device)
-                session.interview = None
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
             if not isinstance(intent, Confirm) and session.questions:
@@ -127,6 +157,17 @@ class Assistant:
             except _NoFocusError:
                 reply = Reply(OPEN_FIRST)
             return self._interviewing(reply, when, session)
+
+    def _waiting_for_answer(self, device: str, when: datetime) -> str | None:
+        """The interview question this device's next words may answer (none while a yes or no is waiting)."""
+        with self._lock:
+            session = self._sessions.setdefault(device, Session())
+            if session.interview and session.interview.gone_quiet(when, self.interview_wait):
+                log.info("interview on %s ended: no reply", device)
+                session.interview = None
+            if session.interview is None or session.questions:
+                return None
+            return session.interview.question.text
 
     def _act(self, intent: Intent, text: str, device: str, when: datetime, session: Session) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
         match intent:
@@ -152,6 +193,10 @@ class Assistant:
                 return self._fix(wrong, right, device, session)
             case StartInterview() | Skip() | StopInterview():
                 return self._steer_interview(intent, session)
+            case InterviewAnswer():
+                return self._take_answer(intent, text, device, when, session)
+            case NotAnAnswer():
+                return self._not_an_answer(device, session)
             case Unsupported(kind=kind):
                 return Reply(HOW_TO.get(kind, HOW_TO_SAVE))
             case Unknown():
@@ -159,6 +204,17 @@ class Assistant:
 
     # ------------------------------------------------------------ remember
     def _remember(self, intent: Remember, said: str, device: str, when: datetime, session: Session) -> Reply:
+        linked_to = session.focus if intent.link_to_focus else None
+        draft, matches = self._draft(intent, said, device, when)
+        rel = self._save(draft, when, session)
+        if linked_to and (other := self._note(linked_to)):
+            reason = intent.link_reason or REMINDED
+            session.questions.append(AddLink(rel, draft.title, other.title, reason, new=True))
+        session.questions.extend(self._questions(rel, matches))
+        return self._with_next(f"Saved: {sentence_end(draft.title)}", session, rel)
+
+    def _draft(self, intent: Remember, said: str, device: str, when: datetime) -> tuple[CardDraft, list[NameMatch]]:
+        """A new card from what was said, and the names in it as matched against the vault."""
         people, places = intent.people, intent.places
         if not (people or places) and self.parser.llm is None:
             people, places = names_in(intent.text, self.memory.index.entities())
@@ -169,9 +225,8 @@ class Assistant:
         for m in matches:
             named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
         occurred = resolve_when(intent.when, when, future=intent.type == "task") or when.date()
-        title = intent.title or placeholder_title(intent.text)
         draft = CardDraft(
-            title=title,
+            title=intent.title or placeholder_title(intent.text),
             summary=as_sentence(intent.text),
             raw=said.strip(),
             type=intent.type or "thought",
@@ -182,14 +237,12 @@ class Assistant:
             source="voice",
             device=device,
         )
+        return draft, matches
+
+    def _save(self, draft: CardDraft, when: datetime, session: Session) -> str:
         _, rel = self.memory.remember(draft, created=when)
-        linked_to = session.focus if intent.link_to_focus else None
         session.go(rel)
-        if linked_to and (other := self._note(linked_to)):
-            reason = intent.link_reason or REMINDED
-            session.questions.append(AddLink(rel, title, other.title, reason, new=True))
-        session.questions.extend(self._questions(rel, matches))
-        return self._with_next(f"Saved: {sentence_end(title)}", session, rel)
+        return rel
 
     @staticmethod
     def _questions(rel: str, matches: list[NameMatch]) -> list[Question]:
@@ -314,6 +367,35 @@ class Assistant:
             return Reply(ALL_ASKED)
         return self._ask(ask, "OK.")
 
+    def _take_answer(self, intent: InterviewAnswer, said: str, device: str, when: datetime, session: Session) -> Reply:
+        """Save the answer as a new card about what was asked, then ask the next question (after any names)."""
+        if session.interview is None:  # it ended meanwhile (another capture from this device)
+            return self._remember(intent.memory, said, device, when, session)
+        asked = session.interview.question
+        draft, matches = self._draft(intent.memory, said, device, when)
+        rel = self._save(answer_to(draft, asked), when, session)
+        session.last_answer = FiledAnswer(rel, asked)
+        session.questions.extend(self._questions(rel, matches))
+        reply = f"Saved as your answer about {asked.topic or asked.about}."
+        if session.interview.answered(intent.memory.text) is None:
+            session.interview = None
+            reply = f"{reply} {ALL_ASKED}"
+        elif session.questions:
+            session.asks_next = True  # names first
+        else:
+            reply = f"{reply} {session.interview.question.text}"
+        return self._with_next(reply, session, rel)
+
+    def _not_an_answer(self, device: str, session: Session) -> Reply:
+        """File the last answer as an ordinary note, and ask its question again."""
+        filed, session.last_answer = session.last_answer, None
+        if filed is None or not self.memory.vault.abs(filed.card).exists():
+            return Reply(NO_ANSWER)
+        self.memory.edit_card(filed.card, lambda card: unfiled(card, filed.asked), f"not an answer [{device}]")
+        session.asks_next = False
+        again = session.interview.reopen() if session.interview else None
+        return Reply(f"{REFILED} {again.text}" if again else REFILED, filed.card)
+
     @staticmethod
     def _ask(ask: Ask, said: str = "") -> Reply:
         return Reply(f"{said} {ask.text}".strip())
@@ -355,6 +437,11 @@ class Assistant:
 
     @staticmethod
     def _with_next(said: str, session: Session, card: str | None) -> Reply:
+        """The reply, with the next question: a yes-or-no question first, then the interview's next one."""
         if session.questions:
             said = f"{said} {session.questions[0].ask()}".strip()
+        elif session.asks_next and session.interview:
+            said = f"{said} {session.interview.question.text}".strip()
+        if not session.questions:
+            session.asks_next = False
         return Reply(said, card, asks=bool(session.questions))

@@ -37,19 +37,27 @@ KIN_NOTES = re.compile(rf"^\W*(?:my\s+)?{_KIN}\b", re.IGNORECASE)  # a page that
 
 @dataclass(frozen=True)
 class Gap:
-    """A subject worth asking about, and its questions in order."""
+    """A subject worth asking about: what it is, and its questions in order, each with what its answer is about."""
 
     subject: str
-    questions: tuple[str, ...]
+    about: str
+    kind: str
+    questions: tuple[tuple[str, str], ...]  # (question, topic)
+
+    def ask(self, text: str) -> Ask:
+        topic = dict(self.questions)[text]
+        return Ask(self.subject, text, self.about, self.kind, topic)
 
 
 def person_gap(name: str) -> Gap:
     return Gap(
         f"person:{name}",
+        name,
+        "person",
         (
-            f"How did you meet {name}?",
-            f"What do you and {name} like doing together?",
-            f"What's a moment with {name} you'd like to keep?",
+            (f"How did you meet {name}?", f"meeting {name}"),
+            (f"What do you and {name} like doing together?", f"what you and {name} do together"),
+            (f"What's a moment with {name} you'd like to keep?", f"a moment with {name}"),
         ),
     )
 
@@ -58,10 +66,12 @@ def family_gap(name: str) -> Gap:
     """Family: you didn't meet them, so the question is about a memory."""
     return Gap(
         f"person:{name}",
+        name,
+        "person",
         (
-            f"What's a favorite memory of {name}?",
-            f"What's something {name} taught you?",
-            f"What would you like to remember about {name}?",
+            (f"What's a favorite memory of {name}?", f"a memory of {name}"),
+            (f"What's something {name} taught you?", f"what {name} taught you"),
+            (f"What would you like to remember about {name}?", name),
         ),
     )
 
@@ -69,14 +79,26 @@ def family_gap(name: str) -> Gap:
 def place_gap(name: str) -> Gap:
     return Gap(
         f"place:{name}",
-        (f"What's the story behind {name}?", "When were you last there?", "Who were you there with?"),
+        name,
+        "place",
+        (
+            (f"What's the story behind {name}?", name),
+            ("When were you last there?", f"when you were last at {name}"),
+            ("Who were you there with?", f"who you were at {name} with"),
+        ),
     )
 
 
 def undated_gap(note: NoteRow) -> Gap:
     return Gap(
         f"card:{note.id}",
-        (f"When did this happen: {note.title}?", "Who was there?", "What made it memorable?"),
+        note.title,
+        "card",
+        (
+            (f"When did this happen: {note.title}?", f"when {note.title} happened"),
+            ("Who was there?", f"who was there for {note.title}"),
+            ("What made it memorable?", note.title),
+        ),
     )
 
 
@@ -128,15 +150,20 @@ class VaultQuestions:
         self.asked.answered.add(asked.text)
         self.asked.save()
 
+    def unanswered(self, asked: Ask) -> None:
+        self.asked.answered.discard(asked.text)
+        self.asked.save()
+
     def rest(self, subject: str) -> None:
         self.asked.resting[subject] = (self.now() + REST).isoformat()
         self.asked.save()
 
     def _next(self, gap: Gap, after: str | None = None) -> Ask | None:
         """The gap's first question not yet answered (after the one just asked, for a follow-up)."""
-        questions = gap.questions[gap.questions.index(after) + 1 :] if after in gap.questions else gap.questions
-        text = next((q for q in questions if q not in self.asked.answered), None)
-        return Ask(gap.subject, text) if text else None
+        texts = [q for q, _ in gap.questions]
+        later = texts[texts.index(after) + 1 :] if after in texts else texts
+        text = next((q for q in later if q not in self.asked.answered), None)
+        return gap.ask(text) if text else None
 
     def _gaps_by_turns(self) -> Iterator[Gap]:
         """Every gap, one of each kind in turn: a person, a place, an event, a person…"""
