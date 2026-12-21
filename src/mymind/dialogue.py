@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from .core.card import EntityKind
 from .interview import Ask, Interview
+from .nlu.intents import Fix, Rename, Undo, Wrong
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,19 @@ class AddLink:
         return f"Link it to {self.target}{why}?" if self.new else f"Link {self.title} to {self.target}{why}?"
 
 
-Question = NewName | GuessName | AddLink
+@dataclass(frozen=True)
+class DoChange:
+    """A change the model read into what was said (undo, take back, rename, fix), made only after a yes."""
+
+    card: str | None
+    change: Undo | Wrong | Rename | Fix  # carried out on a yes
+    question: str
+
+    def ask(self) -> str:
+        return self.question
+
+
+Question = NewName | GuessName | AddLink | DoChange
 
 
 @dataclass(frozen=True)

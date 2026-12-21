@@ -373,7 +373,7 @@ use them, and each new feature needs both a pattern and an edit to the model's m
 - when it can apply: always, only while a yes-or-no question waits (yes, no), or only during an interview (skip,
   stop, "that wasn't an answer"). Commands about the card being talked about (link, rename, fix, follow) are always
   offered, so "rename it…" with nothing open gets "open a card first" rather than being saved as a note;
-- whether it changes what's saved in a way you'd want to see first (undo, "that's wrong", link, rename, fix);
+- whether it changes what's saved in a way you'd want to see first (undo, "that's wrong", rename, fix);
 - how it becomes an `Intent` value.
 
 The model's prompt and JSON schema are built from the registry, and offer only the intents that can apply right
@@ -396,11 +396,12 @@ model running, the phrase file is all there is (tier 0, §12); a language withou
 saved notes. A memory's details are still filled in by the model either way, and a question's names and time
 phrase are still matched in code.
 
-**A model's guess at a change is confirmed, not refused.** Until now a command that undoes, removes or links
-something was acted on only when a rule matched, because a 7B model once read "Hmm, hang on a second" as undo.
-Instead, when the model (not a phrase) picks such an intent, MyMind asks first, naming what would change ("Undo
-saving the note about Arrival?"), and does nothing without a yes. A phrase match acts at once, as now. The
-`Unsupported` intent goes away.
+**A model's guess at a change is confirmed, not refused.** Before milestone 10 a command that undoes, removes or
+links something was acted on only when a rule matched, because a 7B model once read "Hmm, hang on a second" as
+undo. Now, when the model (not a phrase) picks undo, "that's wrong", rename or fix, MyMind asks first, naming what
+would change ("Undo remember: Watched Arrival?", "Take back The spare key is under the blue pot?"), and does nothing
+without a yes; saying anything else drops it. A link is always offered as a question anyway. A phrase match acts at
+once, as before.
 
 **Which language.** One setting, `language` (it replaces `stt.language`), set on the server and changeable per
 paired device, so two people in one home can each use their own. It picks the speech recognition language, the

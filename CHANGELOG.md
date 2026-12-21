@@ -7,7 +7,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ### Added
 - **Commands in your own words:** when no phrase matches, the model now chooses from every command MyMind has
   ("back", "follow…", pages, "my name is…", the interview's "skip" and "stop"…), not just remember, recall
-  and open. Undo, linking and corrections still need their phrase for now. The English phrases themselves now live
+  and open. Undo, "that's wrong", renaming and fixing a word, when the model reads them into unusual words, are
+  asked about first ("Undo …?") and only done on a yes. The English phrases themselves now live
   in a data file (`nlu/phrases/en.yaml`), the first step to understanding other languages.
 - **Pages by asking:** "add a person named…", "add a place called…", "create a page for…". A page for anything that
   isn't a person, place or project is a new kind, a **topic** (`topics/`).

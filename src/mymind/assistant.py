@@ -23,7 +23,7 @@ from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.naming import norm_key
 from .core.service import MemoryService, UndoError
-from .dialogue import AddLink, FiledAnswer, GuessName, NewName, Question, Session
+from .dialogue import AddLink, DoChange, FiledAnswer, GuessName, NewName, Question, Session
 from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
 from .nlu.intents import (
@@ -32,6 +32,7 @@ from .nlu.intents import (
     Confirm,
     Fix,
     Follow,
+    Guessed,
     IAm,
     Intent,
     InterviewAnswer,
@@ -46,7 +47,6 @@ from .nlu.intents import (
     StopInterview,
     Undo,
     Unknown,
-    Unsupported,
     Wrong,
 )
 from .nlu.llm import LlmClient
@@ -58,10 +58,6 @@ from .recall import Searcher
 
 log = logging.getLogger(__name__)
 
-HOW_TO = {
-    "link": 'To link notes, open one and say "link this to" and the other one\'s name.',
-    "undo": 'To undo, say "undo".',
-}
 NOT_FOUND = "I couldn't find {target}"
 OPEN_FIRST = "Open or ask about a card first."
 NO_LINK = "{title} has no link to {target}."
@@ -193,7 +189,7 @@ class Assistant:
             case Recall():
                 return self._recall(intent, when, session)
             case Confirm(yes=yes):
-                return self._answer(yes, device, session)
+                return self._answer(yes, device, when, session)
             case Open(target=target):
                 return self._open(target, when, session)
             case Follow(target=target):
@@ -221,8 +217,8 @@ class Assistant:
                 return self._take_answer(intent, text, device, when, session)
             case NotAnAnswer():
                 return self._not_an_answer(device, session)
-            case Unsupported(kind=kind):
-                return Reply(HOW_TO.get(kind, HOW_TO_SAVE))
+            case Guessed(intent=change):
+                return self._guessed(change, device, session)
             case Unknown():
                 return Reply(HOW_TO_SAVE)
 
@@ -358,6 +354,28 @@ class Assistant:
             session.focus = session.before.pop() if session.before else None
         return Reply(f"OK, I took that back: {sentence_end(saved.title)}", session.focus)
 
+    def _guessed(self, change: Undo | Wrong | Rename | Fix, device: str, session: Session) -> Reply:
+        """The model read a change into what was said: name it and ask first (design §8.1)."""
+        match change:
+            case Undo():
+                what = self.memory.last_change(device)
+                if what is None:
+                    return self._undo(device, session)  # says why there's nothing to undo
+                card, question = session.focus, f"Undo {what}?"
+            case Wrong():
+                saved = self._note(session.just_saved) if session.just_saved else None
+                if saved is None:
+                    return Reply(HOW_TO_FIX)
+                card, question = saved.path, f"Take back {saved.title}?"
+            case Rename(title=title):
+                focus = self._focus(session)
+                card, question = focus.path, f"Rename {focus.title} to {as_title(title)}?"
+            case Fix(wrong=wrong, right=right):
+                focus = self._focus(session)
+                card, question = focus.path, f"Change {wrong} to {right} on {focus.title}?"
+        session.questions.append(DoChange(card, change, question))
+        return Reply(question, card, asks=True)
+
     # ------------------------------------------------------------ pages
     def _add_page(self, name: str, kind: EntityKind, device: str, session: Session) -> Reply:
         name = as_title(name)
@@ -462,7 +480,7 @@ class Assistant:
         return replace(reply, asks=True, waits_s=self.interview_wait.total_seconds())
 
     # ------------------------------------------------------------ answers
-    def _answer(self, yes: bool, device: str, session: Session) -> Reply:
+    def _answer(self, yes: bool, device: str, when: datetime, session: Session) -> Reply:
         if not session.questions:
             return Reply("There's nothing to confirm.")
         q = session.questions.popleft()
@@ -487,6 +505,12 @@ class Assistant:
                 said = f"Linked to {q.target}."
             case AddLink():
                 said = "OK, not linked."
+            case DoChange() if yes:
+                if isinstance(q.change, Wrong):
+                    session.just_saved = q.card  # what the question named, whatever was said since
+                return self._act(q.change, "", device, when, session)
+            case DoChange():
+                said = "OK, I left it."
         return self._with_next(said, session, q.card)
 
     @staticmethod

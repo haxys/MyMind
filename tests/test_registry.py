@@ -6,16 +6,21 @@ from conftest import FakeLlm
 from mymind.nlu.intents import (
     AddPage,
     Back,
+    Fix,
     Follow,
+    Guessed,
     IAm,
+    Link,
     NotAnAnswer,
     Open,
     Recall,
+    Rename,
     Skip,
     StartInterview,
     StopInterview,
+    Undo,
     Unknown,
-    Unsupported,
+    Wrong,
 )
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND, NEIGHBOR
@@ -54,17 +59,20 @@ def test_open_without_a_target_opens_what_was_said():
 
 
 @pytest.mark.parametrize(
-    ("answer", "kind"),
+    ("answer", "change"),
     [
-        ({"intent": "link", "target": "Lisbon"}, "link"),
-        ({"intent": "undo"}, "undo"),
-        ({"intent": "rename", "new_title": "Lisbon"}, "rename"),
-        ({"intent": "fix", "wrong": "Lisbon", "right": "Bob"}, "fix"),
-        ({"intent": "wrong"}, "wrong"),
+        ({"intent": "undo"}, Undo()),
+        ({"intent": "rename", "new_title": "Lisbon"}, Rename("Lisbon")),
+        ({"intent": "fix", "wrong": "Lisbon", "right": "Bob"}, Fix("Lisbon", "Bob")),
+        ({"intent": "wrong"}, Wrong()),
     ],
 )
-def test_a_change_is_never_made_on_the_models_word_alone(answer, kind):
-    assert Parser(FakeLlm(answer)).parse(ODD) == Unsupported(kind)
+def test_a_change_on_the_models_word_is_a_guess_to_confirm(answer, change):
+    assert Parser(FakeLlm(answer)).parse(ODD) == Guessed(change)
+
+
+def test_a_link_on_the_models_word_is_a_link_which_is_always_confirmed():
+    assert Parser(FakeLlm({"intent": "link", "target": "Lisbon"})).parse(ODD) == Link("Lisbon")
 
 
 def test_interview_commands_are_offered_only_during_an_interview():

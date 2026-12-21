@@ -19,6 +19,7 @@ from .intents import (
     Confirm,
     Fix,
     Follow,
+    Guessed,
     IAm,
     Intent,
     InterviewAnswer,
@@ -33,7 +34,6 @@ from .intents import (
     StopInterview,
     Undo,
     Unknown,
-    Unsupported,
     Wrong,
 )
 from .parser import Parser
@@ -70,8 +70,8 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one return per intent
             return "answer"
         case StartInterview() | Skip() | StopInterview() | NotAnAnswer():
             return "interview"
-        case Unsupported(kind=kind):
-            return "correct" if kind in ("rename", "fix", "wrong") else kind
+        case Guessed(intent=change):
+            return label(change)
         case Unknown():
             return "other"
 

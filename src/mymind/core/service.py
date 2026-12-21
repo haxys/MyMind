@@ -286,6 +286,15 @@ class MemoryService:
             self.history.commit(f"{UNDO_PREFIX}{target.sha[:8]}: {target.message}")
         return target.message.removesuffix(f" [{device}]")
 
+    def last_change(self, device: str) -> str | None:
+        """What `undo` would take back for `device`, or None if nothing."""
+        if not self.history:
+            return None
+        if self.committer:
+            self.committer.flush()
+        target = self._latest_change(self.history, device)
+        return target.message.removesuffix(f" [{device}]") if target else None
+
     @staticmethod
     def _latest_change(history: History, device: str) -> Commit | None:
         """`device`'s latest history entry that hasn't been undone (an undo entry names the one it undid)."""

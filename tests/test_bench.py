@@ -40,7 +40,7 @@ RIGHT = {
         "places": [],
         "tags": [],
     },
-    "Connect Lisbon with Alfama": {"intent": "link"},
+    "Connect Lisbon with Alfama": {"intent": "link", "target": "Alfama"},
 }
 
 

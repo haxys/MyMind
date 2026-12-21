@@ -66,7 +66,8 @@ class IntentSpec:
     # by the parser instead: their details are checked against what was said.
     build: Callable[[str, Slots], Intent | None]
     slots: tuple[Slot, ...] = ()
-    changes: bool = False  # changes what's saved: on the model's word alone, it's confirmed first (§8.1)
+    changes: bool = False  # changes what's saved: on the model's word alone, it's confirmed first (§8.1). A link
+    # isn't marked: it's always offered as a question
     applies: Callable[[Situation], bool] = lambda _s: True
     phrase_slots: tuple[str, ...] = ()  # slots only a phrase fills ("Idea: …" sets the type)
 
@@ -139,7 +140,7 @@ REGISTRY: tuple[IntentSpec, ...] = (
                _needs("target")(Follow), (TARGET,)),
     IntentSpec("back", "they ask to go back to the note before", _const(Back())),
     IntentSpec("link", "they connect the note being talked about to another thing",
-               _link, (TARGET, REASON), changes=True),
+               _link, (TARGET, REASON)),
     IntentSpec("undo", "they want to undo the last change", _const(Undo()), changes=True),
     IntentSpec("rename", "they give the note being talked about a new title", _needs("new_title")(Rename), (TITLE,),
                changes=True),

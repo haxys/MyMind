@@ -130,10 +130,10 @@ class NotAnAnswer:
 
 
 @dataclass(frozen=True)
-class Unsupported:
-    """Understood, but only a rule may act on it (the model alone never links or undoes)."""
+class Guessed:
+    """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    kind: str
+    intent: Undo | Wrong | Rename | Fix
 
 
 @dataclass(frozen=True)
@@ -160,6 +160,6 @@ Intent = (
     | StopInterview
     | InterviewAnswer
     | NotAnAnswer
-    | Unsupported
+    | Guessed
     | Unknown
 )
