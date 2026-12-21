@@ -8,7 +8,7 @@ from mymind.assistant import Assistant
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
-from mymind.nlu.rules import summary_of
+from mymind.nlu.phrasebook import phrases_for
 from mymind.testdata.seed import FRIEND, NEIGHBOR
 
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -16,7 +16,7 @@ SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 
 @pytest.fixture
 def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=60, summarize=summary_of)
+    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=60, summarize=phrases_for("en").summary_of)
     m.scan()
     yield m
     m.close()

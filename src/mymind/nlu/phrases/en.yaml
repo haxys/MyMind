@@ -1,0 +1,69 @@
+# English phrases: the common ways to say each command, recognised instantly and without a model (design §8.1).
+# Anything not matched here goes to the model, which knows every command (src/mymind/nlu/registry.py), so this file
+# is a fast path and the fallback when no model runs, not the list of what can be said.
+#
+# Entries are tried in order; the first match wins. Each has:
+#   intent:   a name from the registry
+#   words:    whole replies, matched ignoring case and a final full stop, "!", "?" or comma
+#   patterns: regular expressions, matched against what was said, ignoring case unless `case: true`;
+#             named groups fill the intent's slots
+#   set:      slot values fixed by the phrase
+#   when:     confirming (only while a yes-or-no question waits)
+# Curly apostrophes are read as straight ones before matching. Quote "yes", "no", "on" and "off": YAML reads them
+# as true and false otherwise.
+
+- intent: remember
+  patterns: ['^(?:please\s+)?(?:remember|make a note|note|jot down|write down)(?:\s+(?:that|this|to))?\s*[:,]?\s+(?P<text>\S.*)$']
+- intent: remember
+  patterns: ['^idea\s*[:,]\s*(?P<text>\S.*)$']
+  set: {type: idea}
+
+- intent: agree
+  words: ["yes", yeah, yep, yup, sure, correct, ok, okay, go ahead, do it, please do, yes please]
+- intent: decline
+  words: ["no", nope, nah, no thanks, cancel, never mind, nevermind, don't, do not]
+- intent: undo
+  words: [undo, undo that]
+- intent: back
+  words: [back, go back]
+- intent: start_interview
+  patterns: ['^(?:(?:please|can you|could you|will you|would you)\s+)?(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?[.!?]*$']
+- intent: skip
+  words: [skip, skip it, skip that, skip this one, next, next question, next one, pass]
+- intent: not_an_answer
+  patterns: ['^(?:that|it)(?: was|''s| is)(?: not|n''t) an answer[.!?]*$']
+- intent: stop_interview
+  words: [stop, stop asking, stop the interview, that's enough, that's enough for now, enough, enough for now, not now,
+          not right now]
+
+- intent: add_page
+  patterns: ['^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+(?P<name>\S.*?)(?P<me>,?\s+(?:that|who)(?:''s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$']
+- intent: i_am
+  patterns: ['^(?i:my name is|my name''s|call me)\s+(?P<name>[A-Z][\w''-]*(?:\s+[A-Z][\w''-]*){0,2})[.!]*$']
+  case: true
+- intent: wrong
+  patterns: ['^(?:no,?\s+)?(?:that''s|that is|that was|it''s|it is)\s+(?:wrong|not right|incorrect)\b']
+- intent: rename
+  patterns: ['^(?:no,?\s+)?(?:call it|rename it(?:\s+to)?|change the title to|title it)\s+(?P<new_title>\S.*?)[.!]*$']
+- intent: fix
+  patterns: ['^(?:no,?\s+)?(?:(?:that|it) was|i said)\s+(?P<right>\S.*?),?\s+not\s+(?P<wrong>\S.*?)[.!]*$']
+- intent: remember
+  patterns: ['^(?:that|this|it) reminds me\b']
+  set: {link_to_focus: "true", link_reason: reminded me}
+- intent: link
+  patterns: ['^link (?:this|that|it)(?:\s+(?:to|with))?\s+(?P<target>\S.*?)(?:\s*,?\s+(?:because|as|since)\s+(?P<reason>\S.*?))?[.!?]*$']
+- intent: follow
+  patterns: ['^follow(?:\s+the\s+link\s+to)?\s+(?P<target>\S.*?)[.!?]*$']
+- intent: open
+  patterns: ['^(?:open|show me|show)\s+(?P<target>\S.*?)[.!?]*$']
+
+# While a yes or no waits, a reply that starts with one answers it ("Yes, please." "No, not now.")
+- intent: agree
+  patterns: ['^(?:yes|yeah|yep|yup|sure)\b(?!'')']
+  when: confirming
+- intent: decline
+  patterns: ['^(?:no|nope|nah)\b(?!'')']
+  when: confirming
+
+- intent: recall
+  patterns: ['^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b', '\?$']

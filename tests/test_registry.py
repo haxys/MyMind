@@ -95,9 +95,9 @@ def test_an_intent_not_on_offer_is_unknown():
 def test_yes_and_no_are_offered_only_while_a_question_waits():
     llm = FakeLlm({"intent": "recall"})
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob")
-    assert not {"yes", "no"} & set(llm.offered)
+    assert not {"agree", "decline"} & set(llm.offered)
     Parser(llm).parse(f"{NEIGHBOR}, the trip with Bob", confirming=True)
-    assert {"yes", "no"} <= set(llm.offered)
+    assert {"agree", "decline"} <= set(llm.offered)
 
 
 def test_every_command_is_on_offer_outside_an_interview():

@@ -23,6 +23,7 @@ from .intents import (
     NotAnAnswer,
     Open,
     Recall,
+    Remember,
     Rename,
     Skip,
     StartInterview,
@@ -43,6 +44,9 @@ class Situation:
     interviewing: bool = False  # an interview question
 
 
+NOTHING_WAITING = Situation()
+
+
 @dataclass(frozen=True)
 class Slot:
     name: str
@@ -58,12 +62,17 @@ Slots = Mapping[str, str | None]
 class IntentSpec:
     name: str
     description: str
-    # (what was said, its slots) -> the intent, or None if the slots don't make one. No builder: the parser builds
-    # it (a memory, whose details are checked against what was said).
-    build: Callable[[str, Slots], Intent | None] | None
+    # (what was said, its slots) -> the intent, or None if the slots don't make one. The model's memories are built
+    # by the parser instead: their details are checked against what was said.
+    build: Callable[[str, Slots], Intent | None]
     slots: tuple[Slot, ...] = ()
     changes: bool = False  # changes what's saved: on the model's word alone, it's confirmed first (§8.1)
     applies: Callable[[Situation], bool] = lambda _s: True
+    phrase_slots: tuple[str, ...] = ()  # slots only a phrase fills ("Idea: …" sets the type)
+
+    @property
+    def slot_names(self) -> tuple[str, ...]:
+        return (*(s.name for s in self.slots), *self.phrase_slots)
 
 
 TARGET = Slot("target", "what to open, follow or link to, as said")
@@ -92,9 +101,23 @@ def _const(intent: Intent) -> Callable[[str, Slots], Intent]:
     return lambda _text, _slots: intent
 
 
+def _remember(text: str, slots: Slots) -> Intent:
+    return Remember(
+        text=slots.get("text") or text,
+        type=slots.get("type"),
+        link_to_focus=bool(slots.get("link_to_focus")),
+        link_reason=slots.get("link_reason"),
+    )
+
+
 def _page(_text: str, slots: Slots) -> Intent | None:
+    """A page; its kind None (decided later) if not given. "…, that's me": your own person page."""
     name, kind = slots.get("name"), slots.get("kind")
-    return AddPage(name, kind if kind in PAGE_KINDS else "topic") if name else None
+    if not name:
+        return None
+    if slots.get("me"):
+        return AddPage(name, "person", me=True)
+    return AddPage(name, kind if kind in PAGE_KINDS else None)
 
 
 def _link(_text: str, slots: Slots) -> Intent | None:
@@ -107,7 +130,8 @@ def _in_interview(s: Situation) -> bool:
 
 
 REGISTRY: tuple[IntentSpec, ...] = (
-    IntentSpec("remember", "they are telling something to keep (an event, thought, fact, plan, recommendation)", None),
+    IntentSpec("remember", "they are telling something to keep (an event, thought, fact, plan, recommendation)",
+               _remember, phrase_slots=("text", "type", "link_to_focus", "link_reason")),
     IntentSpec("recall", "they are asking about something from the past", lambda text, _s: Recall(question=text)),
     IntentSpec("open", "they ask to show or open a person, place, topic or note",
                lambda text, s: Open(s.get("target") or text), (TARGET,)),
@@ -123,7 +147,8 @@ REGISTRY: tuple[IntentSpec, ...] = (
                _needs("wrong", "right")(Fix), (WRONG, RIGHT), changes=True),
     IntentSpec("wrong", "they say what was just saved is wrong and should be taken back", _const(Wrong()),
                changes=True),
-    IntentSpec("add_page", "they ask for a new page about a person, place, project or topic", _page, (NAME, KIND)),
+    IntentSpec("add_page", "they ask for a new page about a person, place, project or topic", _page, (NAME, KIND),
+               phrase_slots=("me",)),
     IntentSpec("i_am", "they tell their own name", _needs("name")(IAm), (NAME,)),
     IntentSpec("start_interview", "they ask to be asked questions about their life", _const(StartInterview()),
                applies=lambda s: not s.interviewing),
@@ -131,9 +156,9 @@ REGISTRY: tuple[IntentSpec, ...] = (
     IntentSpec("stop_interview", "they want the questions to stop", _const(StopInterview()), applies=_in_interview),
     IntentSpec("not_an_answer", "they say what they said before was not an answer to the question",
                _const(NotAnAnswer()), applies=_in_interview),
-    IntentSpec("yes", "they agree to the question just asked", _const(Confirm(yes=True)),
+    IntentSpec("agree", "they agree to the question just asked", _const(Confirm(yes=True)),
                applies=lambda s: s.confirming),
-    IntentSpec("no", "they decline the question just asked", _const(Confirm(yes=False)),
+    IntentSpec("decline", "they decline the question just asked", _const(Confirm(yes=False)),
                applies=lambda s: s.confirming),
     IntentSpec("other", "anything else", lambda text, _s: Unknown(text)),
 )  # fmt: skip

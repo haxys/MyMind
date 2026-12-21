@@ -1,7 +1,7 @@
-"""Utterance -> intent. Rules first (instant); otherwise the model chooses from every intent that can apply now
-(design §8.1). The model also fills in a memory's details.
+"""Utterance -> intent. The language's phrase file first (instant); otherwise the model chooses from every intent
+that can apply now (design §8.1). The model also fills in a memory's details.
 
-Without a model (not installed, not running, or failing) rules still work: that's degradation tier 0 (design §12).
+Without a model (not installed, not running, or failing) phrases still work: that's degradation tier 0 (design §12).
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from typing import Any
 from ..core.card import CARD_TYPES
 from .intents import AddPage, Intent, InterviewAnswer, Recall, Remember, Unknown, Unsupported
 from .llm import LlmClient, LlmError
+from .phrasebook import PhraseBook, phrases_for
 from .registry import SPECS, Situation, said, schema_and_menu, slots_of
-from .rules import parse_rules
 from .when import find_when
 
 log = logging.getLogger(__name__)
@@ -115,26 +115,27 @@ def _remember(text: str, data: dict[str, Any]) -> Remember:
 
 
 def _maybe_answer(intent: Intent, text: str) -> bool:
-    """A rule took it for a question, but it may be an answer that starts like one ("When we moved in, …")."""
+    """A phrase took it for a question, but it may be an answer that starts like one ("When we moved in, …")."""
     return isinstance(intent, Recall) and not text.rstrip().endswith("?")
 
 
 class Parser:
-    def __init__(self, llm: LlmClient | None):
+    def __init__(self, llm: LlmClient | None, phrases: PhraseBook | None = None):
         self.llm = llm
+        self.phrases = phrases if phrases is not None else phrases_for("en")
 
     def parse(self, text: str, answering: str | None = None, *, confirming: bool = False) -> Intent:
-        """`answering`: the interview question waiting for an answer, if any. What the rules don't recognise is then
+        """`answering`: the interview question waiting for an answer, if any. What no phrase recognises is then
         the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting."""
-        intent = parse_rules(text, confirming=confirming)
+        situation = Situation(confirming=confirming, interviewing=answering is not None)
+        intent = self.phrases.match(text, situation)
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering) or intent
         if intent is None:
-            situation = Situation(confirming=confirming, interviewing=answering is not None)
             intent = self._classify(text, situation)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
             intent = self._enrich(intent)
-        elif isinstance(intent, AddPage) and intent.kind is None:
+        if isinstance(intent, AddPage) and intent.kind is None:
             intent = replace(intent, kind=self._page_kind(intent.name))
         if isinstance(intent, Recall):  # names and times in a question are matched in code, not by the model
             return replace(intent, when=find_when(intent.question))
@@ -146,7 +147,7 @@ class Parser:
         try:
             return self.llm.complete_json(system, user, schema)
         except LlmError as e:
-            log.warning("model unavailable, using rules only: %s", e)
+            log.warning("model unavailable, using phrases only: %s", e)
             return None
 
     def _enrich(self, intent: Remember) -> Remember:
@@ -154,7 +155,7 @@ class Parser:
         if data is None:
             return replace(intent, when=find_when(intent.text))
         enriched = _remember(intent.text, data)
-        return replace(  # a rule's certainty beats the model's guess
+        return replace(  # a phrase's certainty beats the model's guess
             enriched,
             type=intent.type or enriched.type,
             link_to_focus=intent.link_to_focus,
@@ -182,8 +183,8 @@ class Parser:
         spec = SPECS.get(str((data or {}).get("intent")))
         if data is None or spec is None or spec.name not in schema["properties"]["intent"]["enum"]:
             return Unknown(text)
-        if spec.build is None:
+        if spec.name == "remember":
             return _remember(text, data)
-        if spec.changes:  # changing what's saved only ever on a rule's word
+        if spec.changes:  # changing what's saved only ever on a phrase's word
             return Unsupported(spec.name)
         return spec.build(text, slots_of(spec, text, data)) or Unknown(text)

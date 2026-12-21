@@ -1,4 +1,4 @@
-"""Rules catch the common phrasings instantly, without a model."""
+"""The phrase file catches the common phrasings instantly, without a model (design §8.1)."""
 
 import pytest
 
@@ -18,8 +18,15 @@ from mymind.nlu.intents import (
     StopInterview,
     Undo,
 )
-from mymind.nlu.rules import parse_rules
+from mymind.nlu.phrasebook import PhraseBook, PhraseFileError, phrases_for
+from mymind.nlu.registry import Situation
 from mymind.testdata.seed import FRIEND, NEIGHBOR
+
+ENGLISH = phrases_for("en")
+
+
+def parse_rules(said: str, *, confirming: bool = False):
+    return ENGLISH.match(said, Situation(confirming=confirming))
 
 
 @pytest.mark.parametrize(
@@ -143,3 +150,62 @@ def test_an_idea_said_as_such_is_saved_as_an_idea():
     assert parse_rules("Idea: a voice note app that links memories together.") == Remember(
         text="a voice note app that links memories together.", type="idea"
     )
+
+
+@pytest.mark.parametrize(
+    ("said", "summary"),
+    [
+        ("Remember that the spare key is under the pot.", "The spare key is under the pot."),
+        ("Idea: a bench for the garden", "A bench for the garden"),
+        ("we got lost in Alfama", "We got lost in Alfama"),
+    ],
+)
+def test_a_summary_is_what_was_said_without_the_trigger_words(said, summary):
+    assert ENGLISH.summary_of(said) == summary
+
+
+GERMAN = """
+- intent: remember
+  patterns: ['^(?:merk dir|notiere)(?:,?\\s+dass)?\\s+(?P<text>\\S.*)$']
+- intent: undo
+  words: [rückgängig, mach das rückgängig]
+- intent: open
+  patterns: ['^(?:öffne|zeig mir)\\s+(?P<target>\\S.*?)[.!?]*$']
+- intent: agree
+  words: [ja, genau]
+  when: confirming
+"""
+
+
+def test_another_language_is_a_phrase_file():
+    german = PhraseBook.from_yaml(GERMAN)
+    assert german.match("Merk dir, dass der Schlüssel unter dem Topf liegt.") == Remember(
+        text="der Schlüssel unter dem Topf liegt."
+    )
+    assert german.match("Mach das rückgängig!") == Undo()
+    assert german.match(f"Zeig mir {FRIEND}.") == Open(FRIEND)
+    assert german.match("Remember that it rained.") is None
+
+
+def test_a_phrase_for_a_waiting_question_counts_only_while_one_waits():
+    german = PhraseBook.from_yaml(GERMAN)
+    assert german.match("Ja.") is None
+    assert german.match("Ja.", Situation(confirming=True)) == Confirm(yes=True)
+
+
+def test_a_language_without_a_phrase_file_leaves_everything_to_the_model():
+    assert phrases_for("xx").match("Remember that it rained.") is None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "- intent: teleport\n  words: [beam me up]",  # no such intent
+        "- intent: open\n  patterns: ['(unclosed']",  # not a regular expression
+        "- intent: open",  # nothing to match
+        "- intent: open\n  patterns: ['^open (?P<colour>.+)$']",  # open has no such slot
+    ],
+)
+def test_a_broken_phrase_file_is_caught_when_it_is_loaded(bad):
+    with pytest.raises(PhraseFileError):
+        PhraseBook.from_yaml(bad)

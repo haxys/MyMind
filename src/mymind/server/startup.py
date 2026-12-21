@@ -20,7 +20,7 @@ from ..nlu.embed import make_embedder
 from ..nlu.llm import LlmClient, LlmError, make_llm
 from ..nlu.llm import check as check_llm
 from ..nlu.parser import Parser
-from ..nlu.rules import summary_of
+from ..nlu.phrasebook import phrases_for
 from ..questions import VaultQuestions
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
@@ -90,7 +90,7 @@ def _memory(cfg: Config) -> MemoryService:
         cfg.vault,
         cfg.state_dir,
         history=cfg.history.enabled,
-        summarize=summary_of,
+        summarize=phrases_for("en").summary_of,
         watch_quiet_s=cfg.watch.quiet_s,
         commit_quiet_s=cfg.history.commit_quiet_s,
         embedder=make_embedder(cfg.embedding),

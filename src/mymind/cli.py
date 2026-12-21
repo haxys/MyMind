@@ -31,13 +31,13 @@ def _cfg(args: argparse.Namespace) -> Config:
 def _mymind(cfg: Config, history: bool | None = None, *, embed: bool = False) -> MemoryService:
     from .core.service import MemoryService
     from .nlu.embed import make_embedder
-    from .nlu.rules import summary_of
+    from .nlu.phrasebook import phrases_for
 
     return MemoryService(
         cfg.vault,
         cfg.state_dir,
         history=cfg.history.enabled if history is None else history,
-        summarize=summary_of,
+        summarize=phrases_for("en").summary_of,
         watch_quiet_s=cfg.watch.quiet_s,
         commit_quiet_s=cfg.history.commit_quiet_s,
         embedder=make_embedder(cfg.embedding) if embed else None,

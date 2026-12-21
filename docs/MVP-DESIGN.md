@@ -303,8 +303,7 @@ file (transcript, summary, title, frontmatter, links)   ← you edit here, anywh
 
 The LLM fills in a JSON schema (Ollama structured outputs, or llama.cpp grammars). Phrase patterns for your
 language ("remember…", "open…", "back", "yes/no", "undo") are a fast path: when one matches, the LLM isn't asked what
-you meant. Which intents exist, and how the model chooses between them, is set out in §8.1 (milestone 10); until it
-lands, the patterns are English rules in code.
+you meant. Which intents exist, and how the model chooses between them, is set out in §8.1 (milestone 10).
 
 ```jsonc
 // remember
@@ -362,9 +361,9 @@ lands, the patterns are English rules in code.
 
 ### 8.1 Understanding and answering in any language (milestone 10, planned)
 
-Until milestone 10, what you can say is fixed by a list of English patterns in code (`nlu/rules.py`), and the model
-only chooses between five things (remember, recall, open, link and undo) or "other". Every other command, from "back"
-to "interview me", exists only as an English pattern. That ties features to English words: another language can't
+Before milestone 10, what you could say was fixed by a list of English patterns in code (`nlu/rules.py`), and the model
+only chose between five things (remember, recall, open, link and undo) or "other". Every other command, from "back"
+to "interview me", existed only as an English pattern. That ties features to English words: another language can't
 use them, and each new feature needs both a pattern and an edit to the model's menu.
 
 **Each intent is declared once, in a registry** (`nlu/registry.py`). An entry gives:
@@ -381,12 +380,15 @@ The model's prompt and JSON schema are built from the registry, and offer only t
 now, so the menu stays short (14 choices outside an interview). Adding a feature is one registry entry
 and its handler; a phrase is optional.
 
-**Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped). Each entry is
+**Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped; the format is
+described at the top of that file). Each entry is
 an intent, one or more regular expressions whose named groups fill its slots, any fixed slot values ("Idea: …" sets
 the type to idea) and its condition (for example, a leading "yes, …" counts only while a question waits). The file
 for `stt.language` is loaded; with the language left to auto-detect, the shipped files are. Regular expressions
 rather than a template language: only a few people will write these files, and the patterns already need
-alternation, optional words and case rules that a template language would have to reinvent.
+alternation, optional words and case rules that a template language would have to reinvent. A broken file (an
+unknown intent or slot, a bad pattern) is refused when it's loaded. The yes and no intents are named `agree` and
+`decline`, because YAML reads a bare `yes` as true.
 
 **Order:** the phrase file first (instant), then the model. So in English nothing gets slower for the phrasings that
 work today; anything the phrases miss, in any language, goes to the model, which now knows every intent. With no
