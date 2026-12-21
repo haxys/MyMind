@@ -4,6 +4,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
 ### Added
 - **`mymind ask` and `mymind say` work on every computer:** on a client, `mymind ask "…"` now asks the server it's
   paired with instead of an empty vault on that computer; on the server's computer it reads the vault there, as
