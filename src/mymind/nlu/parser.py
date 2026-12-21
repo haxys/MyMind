@@ -60,8 +60,10 @@ ANSWERS_SCHEMA: dict[str, Any] = {
 }
 ANSWERS_PROMPT = f"""A personal memory assistant asked a person a question about their life, and you read what they
 said next.
-- answers: true if it answers the question, even partly or in other words. False if it is something else: a
-  question or request to the assistant, something unrelated they want kept, or "I don't know".
+- answers: true if it answers the question, even partly or in other words, including when it refers back to what
+  was asked about as "there", "it", "he", "she" or "them" ("We had our first date there" answers "What's the story
+  behind the old mill?"). False if it is something else: a question or request to the assistant, something
+  unrelated they want kept, or "I don't know".
 {_DETAILS}
 Reply with JSON only."""
 
