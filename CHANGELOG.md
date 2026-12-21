@@ -5,6 +5,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Delete a card or page:** "delete this", "remove it" or "delete the page for Annabel", after a yes; "undo"
+  brings it back. The web UI has a Delete button, with an Undo. A deleted page's name stays on the cards that
+  mention it.
 - **Replies in your language:** everything MyMind says now comes from a reply file per language
   (`replies/en.yaml`; English ships), with dates, plurals and lists said the language's way. A device set to a
   language with a reply file is answered in it; a broken or incomplete file is refused and English is used.

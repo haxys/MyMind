@@ -224,6 +224,9 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   Annabel" fixes a misheard word everywhere on it (the transcript, summary, title and people) and offers to create
   a page if the name is new. Fixing the transcript by hand, in the web UI or Obsidian, also updates the summary,
   unless you've edited the summary yourself; then the web UI asks before rewriting it.
+- **Delete:** "Delete this" (or "remove it", "erase that card") deletes the card or page you just heard about;
+  "delete Rafael's paella" or "delete the page for Annabel" finds it by name. It always asks first, and for a page
+  says how many cards mention it (they keep the name; the link just leads nowhere). "Undo" brings it back.
 - **When the server is away** (asleep, off, or you're out with a laptop): push-to-talk still records. A chirp and a
   grey icon say the capture was saved; it's sent when the server is back, with the time you spoke it, and the clip
   is then deleted. Questions can't be answered until then.
@@ -242,7 +245,7 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   once; check that the fingerprint matches the one `mymind serve` prints, then accept it. Pair the browser with a
   code from `mymind pair` (or from **Devices** in a browser that's already paired). Then ask and remember by typing,
   see the notes each answer came from with their similarity, browse and search notes, read them with their links
-  and the notes that link to them, edit them, see each note's
+  and the notes that link to them, edit or delete them (with an Undo), see each note's
   history and restore any version, pair or unpair devices, and change models, voice and the similarity cutoff
   without restarting (a new model is tried first; if it doesn't load or answer, nothing changes).
 - **Type instead of speaking:** `mymind-client say "remember that the spare key is under the blue pot"`.

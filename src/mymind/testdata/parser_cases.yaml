@@ -1,7 +1,7 @@
 # Utterances for `mymind bench-parser`. Each has the intent a person would mean, and for memories the card type,
 # the time phrase as said (null if none), and the people and places mentioned. Where two answers are both fair
 # readings, a list accepts either.
-# intents: remember | recall | open | link | undo | confirm | other
+# intents: remember | recall | open | link | delete | undo | confirm | other
 
 # --- remember, said with a trigger word (rules catch these; the model fills in the details)
 - {said: "Remember that Sam recommended the book Piranesi.", intent: remember, type: recommendation, when: null, people: [Sam], places: []}
@@ -43,6 +43,10 @@
 - {said: "Open Annabel.", intent: open}
 - {said: "Show me the kitchen remodel.", intent: open}
 - {said: "Undo that.", intent: undo}
+
+# --- delete (always asked about before anything is deleted)
+- {said: "Delete this.", intent: delete}
+- {said: "Get rid of the note about the boiler code.", intent: delete}
 
 # --- yes / no
 - {said: "Yes.", intent: confirm}

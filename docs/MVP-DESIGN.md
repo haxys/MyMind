@@ -298,6 +298,9 @@ file (transcript, summary, title, frontmatter, links)   ← you edit here, anywh
 **Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Renaming an entity page offers to rewrite `[[links]]` that point to it (Obsidian does this itself only for renames done in Obsidian).
 
 **Deletions:** the card is removed from the index. Links pointing to it are shown as broken in the UI, not silently removed.
+Deleting by voice ("delete this", "delete the page for Annabel") or with the web UI's Delete button is one history
+entry, so "undo" (or the web UI's Undo) brings the note back. Voice always asks first, even on a phrase match: a
+misheard "delete" costs more than a yes. The text stays in the version history; erasing it for good is not offered.
 
 ## 8. Intents (the parser's output contract)
 
@@ -377,7 +380,7 @@ use them, and each new feature needs both a pattern and an edit to the model's m
 - how it becomes an `Intent` value.
 
 The model's prompt and JSON schema are built from the registry, and offer only the intents that can apply right
-now, so the menu stays short (14 choices outside an interview). Adding a feature is one registry entry
+now, so the menu stays short (15 choices outside an interview). Adding a feature is one registry entry
 and its handler; a phrase is optional.
 
 **Phrases become per-language data files** (`nlu/phrases/en.yaml`; English is the only one shipped; the format is

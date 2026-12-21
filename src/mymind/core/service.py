@@ -246,6 +246,16 @@ class MemoryService:
         self.edit_card(rel, change, message)
         return kinds
 
+    def delete(self, rel: str, message: str) -> None:
+        """Delete a note from the vault and the index, as one history entry (so `undo` brings it back)."""
+        if self.committer:
+            self.committer.flush()  # outside edits to it get their own entry first, so the history has them
+        with self._write_lock:
+            self.vault.abs(rel).unlink()
+            self.index.delete_path(rel)
+            if self.history:
+                self.history.commit(message)
+
     def add_link(self, rel: str, link: Link, message: str) -> str:
         """Add a link (with its reason) to a card's `## Links`, unless it already links there."""
 

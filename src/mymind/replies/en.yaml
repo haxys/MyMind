@@ -38,6 +38,15 @@ fixed: "Fixed: {right}, not {wrong}."
 fixed_name: "Fixed: {name}."
 left_it: OK, I left it.
 
+# --- delete
+ask_delete: Delete {title}?
+ask_delete_page: Delete the page for {title}?
+cards_mention:
+  one: "{n} card mentions {title}; they'll keep the name."
+  other: "{n} cards mention {title}; they'll keep the name."
+deleted: Deleted {title}. Say "undo" to bring it back.
+kept_it: OK, I kept it.
+
 # --- pages and you
 page_exists: There's already a page for {name}.
 page_created: Created a page for {name}.

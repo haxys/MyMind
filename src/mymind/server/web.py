@@ -174,6 +174,20 @@ def save(req: NoteWrite, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     return {"path": rel, "version": version_of(req.text.replace("\r\n", "\n"))}
 
 
+@router.delete("/api/note")
+def delete(device: DeviceDep, s: ServicesDep, path: str, version: str) -> dict[str, str | None]:
+    """Delete a note, if it's still the version you're looking at. `restore`: the version that puts it back."""
+    rel = note_path(s.memory, path)
+    current = _read(s.memory, rel)
+    if current is None:
+        raise HTTPException(404, "no such note")
+    if version_of(current) != version:
+        raise HTTPException(409, "the note changed since you opened it; reload it and try again")
+    s.memory.delete(rel, f"delete: {rel} [{device}]")
+    versions = s.memory.history.log(limit=2, path=rel) if s.memory.history else []
+    return {"restore": versions[1].sha if len(versions) > 1 else None}  # the one before the deletion
+
+
 @router.post("/api/resummarize")
 def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     rel = note_path(s.memory, req.path)

@@ -63,7 +63,19 @@ class DoChange:
         return self.question
 
 
-Question = NewName | GuessName | AddLink | DoChange
+@dataclass(frozen=True)
+class DeleteNote:
+    """Delete a card or page: always asked first."""
+
+    card: str
+    title: str
+    question: str
+
+    def ask(self, _say: Replies) -> str:
+        return self.question
+
+
+Question = NewName | GuessName | AddLink | DoChange | DeleteNote
 
 
 @dataclass(frozen=True)
@@ -89,3 +101,9 @@ class Session:
         if self.focus and self.focus != card:
             self.before.append(self.focus)
         self.focus = card
+
+    def forget(self, card: str) -> None:
+        """A card is gone: "this" and "back" no longer lead to it."""
+        self.before = [c for c in self.before if c != card]
+        if self.focus == card:
+            self.focus = self.before.pop() if self.before else None

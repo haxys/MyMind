@@ -53,12 +53,13 @@
       <button>Search</button>
       <button type="button" id="new-note">New note</button>
     </form>
+    <p id="deleted" class="quiet" hidden><span id="deleted-text"></span> <button id="undelete" class="small">Undo</button></p>
     <ol id="note-list" class="list"></ol>
   </section>
 
   <section id="note" hidden>
     <p class="bar"><button id="back">← Notes</button> <span id="note-path" class="quiet"></span>
-      <button id="edit">Edit</button></p>
+      <button id="edit">Edit</button> <button id="delete">Delete</button></p>
     <p id="viewing-old" class="warn" hidden></p>
     <p id="stale" class="warn" hidden>The transcript changed after you edited the summary, so the summary may be out of
       date. <button id="resummarize" class="small">Rewrite summary from the transcript</button></p>

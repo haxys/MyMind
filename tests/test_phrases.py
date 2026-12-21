@@ -5,6 +5,7 @@ import pytest
 from mymind.nlu.intents import (
     Back,
     Confirm,
+    Delete,
     Fix,
     Follow,
     Link,
@@ -72,6 +73,26 @@ def test_no(said):
 )
 def test_navigation_linking_and_undo_are_recognised(said, intent):
     assert parse_rules(said) == intent
+
+
+@pytest.mark.parametrize(
+    ("said", "intent"),
+    [
+        ("Delete this.", Delete(None)),
+        ("delete that card", Delete(None)),
+        ("Remove it, please.", Delete(None)),
+        ("Erase this note", Delete(None)),
+        ("Delete Rafael's paella.", Delete("Rafael's paella")),
+        (f"please delete the page for {FRIEND}", Delete(f"the page for {FRIEND}")),
+    ],
+)
+def test_delete_is_recognised(said, intent):
+    assert parse_rules(said) == intent
+
+
+@pytest.mark.parametrize("said", [f"Remove {FRIEND} from this card.", "Forget it.", "Delete"])
+def test_other_uses_of_those_words_are_not_a_delete(said):
+    assert not isinstance(parse_rules(said), Delete)
 
 
 @pytest.mark.parametrize(
