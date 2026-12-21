@@ -362,7 +362,7 @@ you meant. Which intents exist, and how the model chooses between them, is set o
   repeating the note; in daily use the 8B model's delay mattered more, so 3B is back, and 8B stays an option for a
   faster server.
 
-### 8.1 Understanding and answering in any language (milestone 10, planned)
+### 8.1 Understanding and answering in any language (milestone 10)
 
 Before milestone 10, what you could say was fixed by a list of English patterns in code (`nlu/rules.py`), and the model
 only chose between five things (remember, recall, open, link and undo) or "other". Every other command, from "back"

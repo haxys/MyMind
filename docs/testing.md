@@ -280,6 +280,20 @@ With a client paired, say each and check the spoken reply and the note in the we
 9. "My name is …" (yours): "Got it, you're …", and your person page has `me: true`. Save "Bongani is Zanele's
    partner." and ask "Who is Bongani?": the answer doesn't call you Zanele.
 
+## Language check
+
+With the language model running, a multilingual Whisper model (`[stt] model = "small"`) and a client paired:
+
+1. `mymind translate-replies de` writes `replies/de.yaml` in the state folder; skim it (any reply left in English is
+   named at the top) and restart the server.
+2. In the web UI's **Devices** tab, set the client's language to `de` (with `small.en`, this is refused).
+3. Say "Merk dir, dass ich vorgestern mit Theo klettern war." The reply is German, the card is dated two days ago,
+   and its title is German.
+4. "Was habe ich mit Theo gemacht?": answered in German. "Mach das rückgängig.": asked first ("… rückgängig
+   machen?"), done on "ja".
+5. Set `[tts] voices = { de = "<a German voice>" }`: replies are spoken in it. Clear the device's language: English
+   again, in the usual voice.
+
 ## Interview check
 
 With a client paired and the language model running, on a vault with a few people and places (the seeded test

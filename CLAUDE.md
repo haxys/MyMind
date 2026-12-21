@@ -10,6 +10,9 @@ A voice-first, local-only personal memory. Design: `docs/MVP-DESIGN.md`. Status 
     `nlu` implements it). `client` never imports `server`; `local.py` is the one bridge, for one-computer setups.
     `net.py` has no dependencies, so a client-only install has it.
   - Swappable parts are Strategies behind a Protocol: STT, TTS and per-platform hotkey interceptors.
+  - **Languages:** a voice command is one entry in `nlu/registry.py` (a phrase in `nlu/phrases/en.yaml` is
+    optional); anything MyMind says is an entry in `replies/en.yaml`, said with `session.say(...)`. No spoken
+    English in code.
   - Inject OS and hardware APIs so the logic is testable without them.
 - **TDD from milestone 3 on**: write the failing test first, then the code.
 - **Test outcomes, not implementations**: assert what a user, caller or the disk/network would observe, through public
