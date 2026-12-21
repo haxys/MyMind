@@ -224,6 +224,11 @@ class MemoryService:
         self.edit_card(rel, lambda c: replace(c, meta={**c.meta, "me": True}), f"me: {name}{where}")
         return rel
 
+    def about_me(self, title: str, device: str | None = None) -> str:
+        """Your About Me page: the person page marked as you, made with `title` if there's none. Returns its path."""
+        me = self.index.me()
+        return me[0].path if me else self.set_me(title, device)
+
     def is_stale(self, rel: str) -> bool:
         """The transcript was corrected after you edited the summary: the summary may be out of date."""
         return parse_card(self.vault.read(rel)).summary_state() == "stale"

@@ -18,7 +18,6 @@ from .intents import (
     Delete,
     Fix,
     Follow,
-    IAm,
     Intent,
     Link,
     Open,
@@ -112,12 +111,10 @@ def _remember(text: str, slots: Slots) -> Intent:
 
 
 def _page(_text: str, slots: Slots) -> Intent | None:
-    """A page; its kind None (decided later) if not given. "…, that's me": your own person page."""
+    """A page; its kind None (decided later) if not given."""
     name, kind = slots.get("name"), slots.get("kind")
     if not name:
         return None
-    if slots.get("me"):
-        return AddPage(name, "person", me=True)
     return AddPage(name, kind if kind in PAGE_KINDS else None)
 
 
@@ -157,9 +154,7 @@ REGISTRY: tuple[IntentSpec, ...] = (
                changes=True),
     IntentSpec("fix", "they say a word on the note being talked about was wrong, and what it should be",
                _needs("wrong", "right")(Fix), (WRONG, RIGHT), changes=True),
-    IntentSpec("add_page", "they ask for a new page about a person, place, project or topic", _page, (NAME, KIND),
-               phrase_slots=("me",)),
-    IntentSpec("i_am", "they tell their own name", _needs("name")(IAm), (NAME,)),
+    IntentSpec("add_page", "they ask for a new page about a person, place, project or topic", _page, (NAME, KIND)),
     IntentSpec("start_interview", "they ask to be asked questions about their life", _const(StartInterview()),
                applies=lambda s: not s.interviewing),
     IntentSpec("skip", "they want a different question", _const(Skip()), applies=_in_interview),

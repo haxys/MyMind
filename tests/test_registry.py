@@ -10,10 +10,10 @@ from mymind.nlu.intents import (
     Fix,
     Follow,
     Guessed,
-    IAm,
     Link,
     Open,
     Recall,
+    Remember,
     Rename,
     Skip,
     StartInterview,
@@ -35,7 +35,6 @@ ODD = "Lisbon, the trip with Bob"
         ({"intent": "follow", "target": "Lisbon"}, Follow("Lisbon")),
         ({"intent": "back"}, Back()),
         ({"intent": "add_page", "name": "Lisbon", "kind": "place"}, AddPage("Lisbon", "place")),
-        ({"intent": "i_am", "name": "Bob"}, IAm("Bob")),
         ({"intent": "start_interview"}, StartInterview()),
     ],
 )
@@ -44,7 +43,20 @@ def test_the_model_can_choose_any_command(answer, intent):
 
 
 def test_a_name_the_model_invents_is_not_kept():
-    assert Parser(FakeLlm({"intent": "i_am", "name": "Charlie"})).parse(ODD) == Unknown(ODD)
+    assert Parser(FakeLlm({"intent": "add_page", "name": "Charlie"})).parse(ODD) == Unknown(ODD)
+
+
+@pytest.mark.parametrize(("flag", "about_me"), [(True, True), (False, False), ("yes", False), (None, False)])
+def test_a_memory_is_about_you_only_when_the_model_says_so_plainly(flag, about_me):
+    said = "My name is Bob."
+    intent = Parser(FakeLlm({"intent": "remember", "about_me": flag})).parse(said)
+    assert intent == Remember(text=said, about_me=about_me)
+
+
+def test_telling_your_name_is_no_command_of_its_own():
+    llm = FakeLlm({"intent": "remember"})
+    Parser(llm).parse("Call me Bob.")
+    assert "i_am" not in llm.offered
 
 
 def test_a_page_the_model_cannot_place_is_a_topic():
@@ -124,5 +136,5 @@ def test_every_command_is_on_offer_outside_an_interview():
     assert Parser(llm).parse(ODD) == Recall(ODD)
     assert set(llm.offered) == {
         "remember", "recall", "open", "follow", "back", "link", "delete", "undo", "rename", "fix", "add_page",
-        "i_am", "start_interview", "other",
+        "start_interview", "other",
     }  # fmt: skip

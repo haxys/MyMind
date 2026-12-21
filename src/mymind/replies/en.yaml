@@ -48,7 +48,7 @@ kept_it: OK, I kept it.
 page_exists: There's already a page for {name}.
 page_created: Created a page for {name}.
 no_page: OK, no page.
-you_are: Got it, you're {name}.
+about_me_title: Me  # the title of your About Me page, until you rename it
 
 # --- questions waiting for a yes or no
 nothing_to_confirm: There's nothing to confirm.

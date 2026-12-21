@@ -254,3 +254,13 @@ def test_a_summary_left_behind_by_a_transcript_fix_is_flagged_and_can_be_rewritt
     note = _note(browser, path)
     assert note["stale"] is False
     assert f"{NEIGHBOR} lent me her ladder" in note["body"]
+
+
+def test_about_me_opens_your_page_making_it_the_first_time(cfg, browser):
+    _log_in(cfg, browser)
+    first = browser.post("/api/me", headers=SAFE)
+    assert first.status_code == 200
+    page = _note(browser, first.json()["path"])
+    assert page["title"] == "Me"
+    assert page["meta"]["me"] is True
+    assert browser.post("/api/me", headers=SAFE).json()["path"] == first.json()["path"]

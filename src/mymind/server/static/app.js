@@ -65,6 +65,7 @@ $("login-form").addEventListener("submit", run(async (e) => {
 
 for (const b of $("tabs").querySelectorAll("button")) {
   b.addEventListener("click", run(async () => {
+    if (b.dataset.tab === "me") { await openNote((await api("POST", "/api/me")).path); return; }
     show(b.dataset.tab);
     if (b.dataset.tab === "notes") await search();
     if (b.dataset.tab === "devices") await listDevices();

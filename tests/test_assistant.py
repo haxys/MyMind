@@ -6,7 +6,7 @@ import pytest
 
 from conftest import FakeEmbedder, FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.card import CardDraft
+from mymind.core.card import CardDraft, strip_wikilink
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
@@ -422,35 +422,34 @@ def test_asking_for_the_page_it_just_offered_answers_its_question(memory):
     assert [p.type for p in memory.index.resolve("Zanele")] == ["person"]
 
 
-# ---------------------------------------------------------------- who you are
+# ---------------------------------------------------------------- about you (design §8.2)
 def me_pages(memory):
     return [n.title for n in memory.index.recent(type="person") if parse_card(memory.vault.read(n.path)).meta.get("me")]
 
 
-@pytest.mark.parametrize("said", ["My name is Alice.", "My name's Alice", "Call me Alice."])
-def test_telling_it_your_name_marks_your_page_without_saving_a_card(memory, said):
-    a = assistant(memory, title="Name Alice")
-    assert say(a, said) == "Got it, you're Alice."
-    assert me_pages(memory) == ["Alice"]
-    assert not [h for h in memory.find("Alice") if h.note.title == "Name Alice"]
+def test_something_about_you_is_kept_and_linked_to_your_about_me_page(memory):
+    a = assistant(memory, title="Allergic to cats", type="fact", people=[], about_me=True)
+    say(a, "I'm allergic to cats.")
+    assert me_pages(memory) == ["Me"]  # made the first time it's needed
+    fact, _ = card(memory, "Allergic to cats")
+    assert [strip_wikilink(str(p)) for p in fact.meta["people"]] == ["Me"]
 
 
-def test_a_new_name_for_you_moves_the_mark(memory):
-    a = assistant(memory)
+def test_with_an_about_me_page_already_there_it_is_linked_to_that_one(memory):
+    memory.set_me("Alice")
+    a = assistant(memory, title="Name Alice", type="fact", people=["Alice"], about_me=True)
     say(a, "My name is Alice.")
-    say(a, "Call me Bob.")
-    assert me_pages(memory) == ["Bob"]
-    assert [p.type for p in memory.index.resolve("Alice")] == ["person"]  # the page stays
-
-
-def test_asking_for_a_page_that_is_you_marks_it(memory):
-    a = assistant(memory, title="Coffee with Alice", people=["Alice"])
-    say(a, "Remember I had coffee with Alice.")
-    assert say(a, "Create a page for Alice, that's me.") == "Created a page for Alice. Got it, you're Alice."
     assert me_pages(memory) == ["Alice"]
+    name, _ = card(memory, "Name Alice")
+    assert [strip_wikilink(str(p)) for p in name.meta["people"]] == ["Alice"]
+
+
+def test_a_memory_not_about_you_makes_no_about_me_page(memory):
+    say(assistant(memory, title="Coffee", people=[]), "Had a coffee.")
+    assert me_pages(memory) == []
 
 
 def test_the_model_is_told_who_you_are_when_it_answers(memory):
-    say(assistant(memory), "My name is Alice.")
+    memory.set_me("Alice")
     _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
     assert "The person asking is Alice" in llm.asked[-1]

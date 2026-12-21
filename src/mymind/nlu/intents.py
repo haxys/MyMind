@@ -18,6 +18,7 @@ class Remember:
     tags: tuple[str, ...] = ()
     link_to_focus: bool = False  # "that reminds me…": offer to link it to the card just talked about
     link_reason: str | None = None
+    about_me: bool = False  # it says something about the speaker: linked to their About Me page (design §8.2)
 
 
 @dataclass(frozen=True)
@@ -87,14 +88,6 @@ class AddPage:
 
     name: str
     kind: str | None = None
-    me: bool = False  # "…, that's me": the page is yours
-
-
-@dataclass(frozen=True)
-class IAm:
-    """ "My name is…", "call me…": the person page that is you."""
-
-    name: str
 
 
 @dataclass(frozen=True)
@@ -150,7 +143,6 @@ Intent = (
     | Rename
     | Fix
     | AddPage
-    | IAm
     | StartInterview
     | Skip
     | StopInterview

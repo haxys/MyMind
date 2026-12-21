@@ -16,6 +16,7 @@ from ..certs import fingerprint
 from ..core.index import SearchFilters
 from ..core.markdown import split_frontmatter
 from ..core.service import MemoryService
+from ..saying import replies_for
 from ..speech.stt import english_only
 from .auth import PairingError
 from .deps import COOKIE, DeviceDep, DevicesDep, ServicesDep, SettingsDep
@@ -186,6 +187,13 @@ def delete(device: DeviceDep, s: ServicesDep, path: str, version: str) -> dict[s
     s.memory.delete(rel, f"delete: {rel} [{device}]")
     versions = s.memory.history.log(limit=2, path=rel) if s.memory.history else []
     return {"restore": versions[1].sha if len(versions) > 1 else None}  # the one before the deletion
+
+
+@router.post("/api/me")
+def about_me(device: DeviceDep, devices: DevicesDep, s: ServicesDep) -> dict[str, str]:
+    """Your About Me page, made the first time (design §8.2)."""
+    say = replies_for(devices.language(device) or s.cfg.stt.language)
+    return {"path": s.memory.about_me(say("about_me_title"), device)}
 
 
 @router.post("/api/resummarize")

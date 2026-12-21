@@ -39,10 +39,7 @@
           not right now]
 
 - intent: add_page
-  patterns: ['^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+(?P<name>\S.*?)(?P<me>,?\s+(?:that|who)(?:''s|\s+is)\s+me)?(?:,?\s+please)?[.!]*$']
-- intent: i_am
-  patterns: ['^(?i:my name is|my name''s|call me)\s+(?P<name>[A-Z][\w''-]*(?:\s+[A-Z][\w''-]*){0,2})[.!]*$']
-  case: true
+  patterns: ['^(?:please\s+)?(?:add|create|make)\s+(?:a\s+)?(?:new\s+)?(?:(?P<kind>person|place|project|topic)\s+(?:named|called)|page\s+(?:for|about|called|named))\s+(?P<name>\S.*?)(?:,?\s+please)?[.!]*$']
 - intent: undo
   patterns: ['^(?:no,?\s+)?(?:that''s|that is|that was|it''s|it is)\s+(?:wrong|not right|incorrect)\b']
 - intent: rename

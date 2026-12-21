@@ -28,6 +28,7 @@ _FIELDS: dict[str, Any] = {
     "people": _STRINGS,
     "places": _STRINGS,
     "tags": _STRINGS,
+    "about_me": {"type": "boolean"},
 }
 ENRICH_SCHEMA: dict[str, Any] = {"type": "object", "properties": _FIELDS, "required": list(_FIELDS)}
 
@@ -37,6 +38,8 @@ _DETAILS = """For a memory, also give:
 - when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
 - people, places: names exactly as said, only those mentioned. Never invent any.
 - tags: up to 3 short lowercase topic words.
+- about_me: true only if it tells something about the speaker themselves (their name, family, work, likes, health,
+  history); false for events and for things about other people.
 Write the title and tags in the language they spoke."""
 
 
@@ -113,6 +116,7 @@ def _remember(text: str, data: dict[str, Any], language: str) -> Remember:
         people=tuple(n for n in _names(data.get("people")) if said(n, text)),
         places=tuple(n for n in _names(data.get("places")) if said(n, text)),
         tags=tuple(t.lower() for t in _names(data.get("tags")))[:3],
+        about_me=data.get("about_me") is True,
     )
 
 

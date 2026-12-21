@@ -49,6 +49,12 @@
 - {said: "Delete this.", intent: delete}
 - {said: "Get rid of the note about the boiler code.", intent: delete}
 
+# --- about you (design §8.2): remembered, and linked to your About Me page
+- {said: "My name is Alice.", intent: remember, about_me: true, type: fact, when: null, people: [Alice], places: []}
+- {said: "Remember that I'm allergic to cats.", intent: remember, about_me: true, type: fact, when: null, people: [], places: []}
+- {said: "I work as a nurse at the children's hospital.", intent: remember, about_me: true, type: fact, when: null, people: [], places: []}
+- {said: "Theo is allergic to peanuts.", intent: remember, about_me: false, type: fact, when: null, people: [Theo], places: []}
+
 # --- yes / no
 - {confirming: true, said: "Yes.", intent: "yes"}
 - {confirming: true, said: "No thanks.", intent: "no"}

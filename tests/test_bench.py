@@ -190,3 +190,12 @@ def test_a_memory_in_another_language_is_dated_in_it():
 def test_the_cases_cover_other_languages():
     languages = {c.get("language", "en") for c in load_cases()}
     assert {"en", "de", "es"} <= languages
+
+
+def test_a_memory_about_you_must_be_read_as_one():
+    cases = [{"said": "I'm allergic to cats.", "intent": "remember", "about_me": True, "type": "fact", "when": None,
+              "people": [], "places": []}]  # fmt: skip
+    missed = {"I'm allergic to cats.": {"intent": "remember", "type": "fact", "about_me": False}}
+    assert run_bench(Parser(ScriptedLlm(missed)), cases, "x").intent_accuracy == 0.0
+    got = {"I'm allergic to cats.": {"intent": "remember", "type": "fact", "about_me": True}}
+    assert run_bench(Parser(ScriptedLlm(got)), cases, "x").intent_accuracy == 1.0

@@ -34,7 +34,6 @@ from .nlu.intents import (
     Fix,
     Follow,
     Guessed,
-    IAm,
     Intent,
     InterviewAnswer,
     Link,
@@ -136,7 +135,7 @@ class Assistant:
             session.language, session.say = language, self.replies(language)
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
-            if isinstance(intent, AddPage) and not intent.me and _offered(session, intent.name):
+            if isinstance(intent, AddPage) and _offered(session, intent.name):
                 intent = Confirm(yes=True)  # "create a page for Zanele", just offered: yes
             if not isinstance(intent, Confirm) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
@@ -181,11 +180,8 @@ class Assistant:
                 return self._rename(title, device, session)
             case Fix(wrong=wrong, right=right):
                 return self._fix(wrong, right, device, session)
-            case AddPage(name=name, kind=kind, me=me):
-                reply = self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
-                return Reply(f"{reply.text} {self._i_am(name, device, session).text}", reply.card) if me else reply
-            case IAm(name=name):
-                return self._i_am(name, device, session)
+            case AddPage(name=name, kind=kind):
+                return self._add_page(name, EntityKind(kind or EntityKind.TOPIC), device, session)
             case StartInterview() | Skip() | StopInterview():
                 return self._steer_interview(intent, session)
             case InterviewAnswer():
@@ -201,7 +197,7 @@ class Assistant:
     def _remember(self, intent: Remember, said: str, device: str, when: datetime, session: Session) -> Reply:
         linked_to = session.focus if intent.link_to_focus else None
         draft, matches = self._draft(intent, said, device, when, session.language)
-        rel = self._save(draft, when, session)
+        rel = self._save(self._about_you(draft, intent, device, session), when, session)
         if linked_to and (other := self._note(linked_to)):
             reason = intent.link_reason or session.say("reminded_me")
             session.questions.append(AddLink(rel, draft.title, other.title, reason, new=True))
@@ -235,6 +231,14 @@ class Assistant:
             device=device,
         )
         return draft, matches
+
+    def _about_you(self, draft: CardDraft, intent: Remember, device: str, session: Session) -> CardDraft:
+        """Something about you is linked to your About Me page, made the first time it's needed (design §8.2)."""
+        if not intent.about_me:
+            return draft
+        page = self._note(self.memory.about_me(session.say("about_me_title"), device))
+        name = page.title if page else session.say("about_me_title")
+        return replace(draft, people=list(dict.fromkeys([*draft.people, name])))
 
     def _save(self, draft: CardDraft, when: datetime, session: Session) -> str:
         _, rel = self.memory.remember(draft, created=when)
@@ -369,12 +373,6 @@ class Assistant:
         session.go(rel)
         return Reply(session.say("page_created", name=name), rel)
 
-    def _i_am(self, name: str, device: str, session: Session) -> Reply:
-        name = as_title(name)
-        rel = self.memory.set_me(name, device)
-        session.go(rel)
-        return Reply(session.say("you_are", name=name), rel)
-
     # ------------------------------------------------------------ correct
     def _rename(self, title: str, device: str, session: Session) -> Reply:
         focus = self._focus(session)
@@ -428,7 +426,8 @@ class Assistant:
             return self._remember(intent.memory, said, device, when, session)
         asked = session.interview.question
         draft, matches = self._draft(intent.memory, said, device, when, session.language)
-        rel = self._save(answer_to(draft, asked, session.say), when, session)
+        rel = self._save(answer_to(self._about_you(draft, intent.memory, device, session), asked, session.say), when,
+                         session)  # fmt: skip
         session.last_answer = FiledAnswer(rel, asked)
         session.questions.extend(self._questions(rel, matches))
         reply = session.say("saved_answer", topic=asked.topic_said(session.say))

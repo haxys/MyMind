@@ -21,7 +21,6 @@ from .intents import (
     Fix,
     Follow,
     Guessed,
-    IAm,
     Intent,
     InterviewAnswer,
     Link,
@@ -64,7 +63,7 @@ def label(intent: Intent) -> str:  # noqa: PLR0911, PLR0912 - one branch per int
             return "delete"
         case Undo():
             return "undo"
-        case AddPage() | IAm():
+        case AddPage():
             return "page"
         case Rename() | Fix():
             return "correct"
@@ -161,6 +160,9 @@ def _options(value: Any) -> list[Any]:
 def _score(report: BenchReport, case: dict[str, Any], got: Intent) -> list[str]:
     problems = []
     right = label(got) == case["intent"]
+    if right and "about_me" in case and getattr(got, "about_me", False) != case["about_me"]:
+        right = False
+        problems.append(f"about_me {not case['about_me']} (expected {case['about_me']})")
     if "asked" in case:
         report.answer_cases += 1
         report.answer_right += (label(got) == "answer") == (case["intent"] == "answer")  # taken for one, or not
