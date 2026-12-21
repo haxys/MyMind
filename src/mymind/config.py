@@ -77,8 +77,8 @@ class LlmConfig(_Section):
     base_url: str = "http://localhost:11434/v1"  # Ollama's default
     model: str = "llama3.2:3b"  # ~1.3 s to parse, where 8B took ~2 s (see docs/testing.md)
     timeout_s: float = 10.0
-    # how freely an answer to a question is worded (0: the same words every time); understanding what you say is
-    # always at 0
+    # how freely the model words what it says, answers and interview questions (0: the same words every time);
+    # understanding what you say is always at 0
     answer_temperature: float = 0.5
 
 

@@ -21,7 +21,7 @@ from ..nlu.llm import LlmClient, LlmError, make_llm
 from ..nlu.llm import check as check_llm
 from ..nlu.parser import Parser
 from ..nlu.phrasebook import phrases_for
-from ..questions import VaultQuestions
+from ..questions import ModelQuestions, VaultQuestions
 from ..saying import REPLIES, replies_for
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
@@ -66,7 +66,13 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         memory,
         parser,
         cfg.embedding.min_similarity,
-        questions=parts.questions or VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
+        questions=parts.questions
+        or ModelQuestions(
+            memory.index,
+            VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
+            lambda: parser.llm,  # the model in use: settings can switch it
+            temperature=cfg.llm.answer_temperature,
+        ),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
         replies=lambda language: replies_for(language, cfg.state_dir / REPLIES),
         answer_temperature=cfg.llm.answer_temperature,

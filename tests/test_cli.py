@@ -296,3 +296,10 @@ def test_translate_replies_without_a_model_says_so(capsys, state, vault):
     assert code == 1
     assert "No draft" in out.err
     assert not (state / "replies" / "de.yaml").exists()
+
+
+def test_bench_questions_reports_a_model_it_cannot_reach(capsys, state, vault):
+    run(capsys, "--state", state, "init", "--vault", vault)
+    code, out = run(capsys, "--state", state, "bench-questions", "--base-url", "http://127.0.0.1:9/v1", "--model", "m")
+    assert code == 1
+    assert "no answer" in out.out

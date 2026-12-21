@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from .saying import Replies
 
 FOLLOW_UPS = 2  # questions after the first on one subject
+ENGLISH = "en"
 
 
 @dataclass(frozen=True)
@@ -38,11 +39,12 @@ class Ask:
 
 
 class QuestionSource(Protocol):
-    def new_subject(self, avoid: Collection[str] = ()) -> Ask | None:
-        """A question about a subject not asked about lately, and not in `avoid`; None if there is nothing to ask."""
+    def new_subject(self, avoid: Collection[str] = (), language: str = ENGLISH) -> Ask | None:
+        """A question about a subject not asked about lately, and not in `avoid`; None if there is nothing to ask.
+        `language`: the listener's, for a question written afresh."""
         ...
 
-    def follow_up(self, asked: Ask, answer: str) -> Ask | None:
+    def follow_up(self, asked: Ask, answer: str, language: str = ENGLISH) -> Ask | None:
         """Another question on the same subject, given the answer just heard; None if there isn't one."""
         ...
 
@@ -60,8 +62,9 @@ class QuestionSource(Protocol):
 
 
 class Interview:
-    def __init__(self, source: QuestionSource, first: Ask):
+    def __init__(self, source: QuestionSource, first: Ask, language: str = ENGLISH):
         self.source = source
+        self.language = language
         self.question = first
         self._follow_ups = 0
         self._covered = [first.subject]  # subjects asked about in this interview
@@ -69,16 +72,16 @@ class Interview:
         self._before: tuple[Ask, int, list[str]] | None = None  # as it was before the last answer
 
     @classmethod
-    def start(cls, source: QuestionSource) -> Interview | None:
-        """An interview with its first question, or None if there is nothing to ask."""
-        first = source.new_subject()
-        return cls(source, first) if first else None
+    def start(cls, source: QuestionSource, language: str = ENGLISH) -> Interview | None:
+        """An interview with its first question, or None if there is nothing to ask. `language`: the listener's."""
+        first = source.new_subject(language=language)
+        return cls(source, first, language) if first else None
 
     def answered(self, answer: str) -> Ask | None:
         """The next question: a follow-up, or one on a new subject; None when there is nothing left to ask."""
         self._before = (self.question, self._follow_ups, list(self._covered))
         self.source.answered(self.question)
-        if self._follow_ups < FOLLOW_UPS and (more := self.source.follow_up(self.question, answer)):
+        if self._follow_ups < FOLLOW_UPS and (more := self.source.follow_up(self.question, answer, self.language)):
             self._follow_ups += 1
             return self._ask(more)
         return self._new_subject()
@@ -105,7 +108,7 @@ class Interview:
         return self.heard_at is not None and at - self.heard_at > wait
 
     def _new_subject(self) -> Ask | None:
-        ask = self.source.new_subject(avoid=self._covered)
+        ask = self.source.new_subject(avoid=self._covered, language=self.language)
         if ask:
             self._covered.append(ask.subject)
             self._follow_ups = 0

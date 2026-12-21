@@ -26,7 +26,7 @@ class Subjects:
         self.kind = kind
         self._next = 0
 
-    def new_subject(self, avoid=()):
+    def new_subject(self, avoid=(), language="en"):
         for _ in range(len(self.subjects)):
             subject = self.subjects[self._next % len(self.subjects)]
             self._next += 1
@@ -34,7 +34,7 @@ class Subjects:
                 return Ask(subject, f"Tell me about {subject}.", subject, self.kind, subject)
         return None
 
-    def follow_up(self, asked, answer):
+    def follow_up(self, asked, answer, language="en"):
         return Ask(asked.subject, f"What else about {asked.subject}?", asked.about, asked.kind, asked.topic)
 
     def answered(self, asked):
