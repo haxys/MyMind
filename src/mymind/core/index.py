@@ -151,6 +151,16 @@ class NoteRow:
 
 
 @dataclass(frozen=True)
+class Connected:
+    """A note and how connected it is: what it links to or lists, and the other notes that link to it or list it."""
+
+    note: NoteRow
+    links_out: int
+    mentioned_in: int
+    related: tuple[str, ...]  # the titles of the notes on both ends of those links
+
+
+@dataclass(frozen=True)
 class SearchResult:
     note: NoteRow
     score: float
@@ -451,6 +461,33 @@ class Index:
                 "SELECT * FROM notes WHERE type = ? AND NOT dated ORDER BY created DESC, title", (type,)
             ).fetchall()
         return [self._row(r) for r in rows]
+
+    def connected(self) -> list[Connected]:
+        """Every note, with its links each way (a card listing a person or place counts as a link to its page)."""
+        with self._lock:
+            rows = self.db.execute("SELECT * FROM notes").fetchall()
+            keys = self.db.execute("SELECT note_id, key FROM note_keys").fetchall()
+            out = self.db.execute(
+                "SELECT src_id, target, target_key FROM links UNION ALL SELECT note_id, name, key FROM note_entities"
+            ).fetchall()
+        notes = {r["id"]: self._row(r) for r in rows}
+        owner: dict[str, set[str]] = {}
+        for note_id, key in keys:
+            owner.setdefault(key, set()).add(note_id)
+        links_out: dict[str, int] = {}
+        names: dict[str, dict[str, None]] = {}  # what each note links to, in order
+        incoming: dict[str, dict[str, None]] = {}  # the notes linking to each note
+        for src, target, key in out:
+            links_out[src] = links_out.get(src, 0) + 1
+            names.setdefault(src, {})[target] = None
+            for dst in owner.get(key, set()) - {src}:
+                incoming.setdefault(dst, {})[src] = None
+        connected = []
+        for note_id, note in notes.items():
+            sources = [notes[i].title for i in incoming.get(note_id, {}) if i in notes]
+            related = tuple(dict.fromkeys([*names.get(note_id, {}), *sources]))
+            connected.append(Connected(note, links_out.get(note_id, 0), len(sources), related))
+        return connected
 
     def backlinks(self, note_id: str) -> list[dict[str, Any]]:
         """Notes that link to this one, plus cards that list it (as a person/place/project) in frontmatter."""

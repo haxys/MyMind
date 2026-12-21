@@ -284,7 +284,7 @@ class Assistant:
 
     def _start_interview(self, session: Session) -> Reply:
         if session.interview is None and self.questions:
-            session.interview = Interview.start(self.questions)
+            session.interview = Interview.start(self.questions, session.language)
         if session.interview is None:
             return Reply(session.say("nothing_to_ask"))
         return self._ask(session.interview.question, session.say)

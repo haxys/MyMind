@@ -1,9 +1,13 @@
-"""What "ask me something" asks about: the gaps in what you've remembered (design §14, item 9).
+"""What "ask me something" asks about (design §14, item 9).
 
-Three kinds of gap, taking turns: someone you mention often but not how you met, a place with no story, and an event
-with no date. Each subject has a first question and two follow-ups. A question once answered is never asked again,
-and a skipped subject rests for a while; both are kept in a small file beside the index, so they last across
-interviews and restarts. A question asked but left unanswered (you stopped, or went quiet) can come back.
+With a model, `ModelQuestions`: the notes with the least written and the fewest links, the ones mentioned most first,
+each asked about with a question the model writes from the note, and follow-ups built on what you answer.
+
+Without one, `VaultQuestions`, the gaps in what you've remembered. Three kinds of gap, taking turns: someone you
+mention often but not how you met, a place with no story, and an event with no date. Each subject has a first
+question and two follow-ups. A question once answered is never asked again, and a skipped subject rests for a while;
+both are kept in a small file beside the index, so they last across interviews and restarts. A question asked but
+left unanswered (you stopped, or went quiet) can come back.
 """
 
 from __future__ import annotations
@@ -17,11 +21,16 @@ from itertools import chain, zip_longest
 from pathlib import Path
 
 from .core.card import EntityKind
-from .core.index import Index, NoteRow
+from .core.index import Connected, Index, NoteRow
+from .core.markdown import unlink
 from .interview import Ask
+from .nlu.llm import LlmClient
+from .nlu.question import QuestionWriter, Topic
 from .saying import ENGLISH, replies_for
 
-REST = timedelta(days=30)  # how long a skipped subject isn't asked about
+REST = timedelta(days=30)  # how long a skipped subject (or, with a model, one asked about) isn't asked about
+WORDS_STEP = 25  # with a model: a note this many words longer counts as half as sparse
+PLAIN_QUESTION = "family_remember"  # "What would you like to remember about {name}?": when the model writes none
 OFTEN = 2  # cards naming someone before "how did you meet?" is worth asking
 STORY = 2  # cards about a place before it has a story
 MET = re.compile(
@@ -102,7 +111,7 @@ class VaultQuestions:
         self.now = now
         self._gaps: dict[str, Gap] = {}  # subjects asked about, for their follow-ups
 
-    def new_subject(self, avoid: Collection[str] = ()) -> Ask | None:
+    def new_subject(self, avoid: Collection[str] = (), language: str = ENGLISH) -> Ask | None:
         now = self.now()
         for gap in self._gaps_by_turns():
             if gap.subject in avoid or self.asked.rests(gap.subject, now):
@@ -112,7 +121,7 @@ class VaultQuestions:
                 return ask
         return None
 
-    def follow_up(self, asked: Ask, answer: str) -> Ask | None:
+    def follow_up(self, asked: Ask, answer: str, language: str = ENGLISH) -> Ask | None:
         gap = self._gaps.get(asked.subject)
         return self._next(gap, after=asked.key) if gap else None
 
@@ -172,3 +181,94 @@ class VaultQuestions:
 
     def _undated(self) -> list[Gap]:
         return [undated_gap(note) for note in self.index.undated("event")]
+
+
+def sparseness(c: Connected) -> float:
+    """How much a note is worth asking about: mentioned often, with little written and few links, scores high."""
+    note = c.note
+    words = len(" ".join(dict.fromkeys(t for t in (note.summary.strip(), note.raw.strip()) if t)).split())
+    return (1 + c.mentioned_in) / ((1 + words / WORDS_STEP) * (1 + c.links_out))
+
+
+def _kind(note_type: str) -> str:
+    """How an answer is filed: on a person's or a place's cards, else as a link to the note."""
+    return note_type if note_type in (EntityKind.PERSON.value, EntityKind.PLACE.value) else "card"
+
+
+class ModelQuestions:
+    """A `QuestionSource` whose questions the model writes, about the sparsest notes; `gaps` asks while there's no
+    model (and keeps what was asked and what rests). `llm`: the model now (it can be switched while running)."""
+
+    PREFIX = "note:"
+
+    def __init__(
+        self,
+        index: Index,
+        gaps: VaultQuestions,
+        llm: Callable[[], LlmClient | None],
+        temperature: float = 0.0,
+        now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+    ):
+        self.index = index
+        self.gaps = gaps
+        self.llm = llm
+        self.temperature = temperature
+        self.now = now
+        self._topics: dict[str, Topic] = {}
+        self._said: dict[str, list[tuple[str, str]]] = {}  # each subject's questions and answers, this interview
+
+    def new_subject(self, avoid: Collection[str] = (), language: str = ENGLISH) -> Ask | None:
+        llm = self.llm()
+        if llm is None:
+            return self.gaps.new_subject(avoid, language)
+        now = self.now()
+        ranked = sorted(self.index.connected(), key=lambda c: (-sparseness(c), c.note.title))
+        for c in ranked:
+            subject = f"{self.PREFIX}{c.note.id}"
+            if subject in avoid or self.gaps.asked.rests(subject, now):
+                continue
+            note = c.note
+            text = "\n".join(dict.fromkeys(unlink(t) for t in (note.summary.strip(), note.raw.strip()) if t))
+            self._topics[subject] = topic = Topic(note.title, note.type, text, c.related)
+            self._said[subject] = []
+            written = QuestionWriter(llm, self.temperature).write(topic, language=language)
+            return self._ask(subject, written)
+        return None
+
+    def follow_up(self, asked: Ask, answer: str, language: str = ENGLISH) -> Ask | None:
+        if not asked.subject.startswith(self.PREFIX):
+            return self.gaps.follow_up(asked, answer, language)
+        llm, topic = self.llm(), self._topics.get(asked.subject)
+        if llm is None or topic is None:
+            return None
+        said = self._said.setdefault(asked.subject, [])
+        said.append((asked.text, answer))
+        written = QuestionWriter(llm, self.temperature).write(topic, said, language)
+        return self._ask(asked.subject, written) if written else None
+
+    def answered(self, asked: Ask) -> None:
+        if asked.subject.startswith(self.PREFIX):
+            self.gaps.rest(asked.subject)  # asked about: other notes come first for a while
+        else:
+            self.gaps.answered(asked)
+
+    def unanswered(self, asked: Ask) -> None:
+        if not asked.subject.startswith(self.PREFIX):
+            self.gaps.unanswered(asked)
+            return
+        self.gaps.asked.resting.pop(asked.subject, None)
+        self.gaps.asked.save()
+        said = self._said.get(asked.subject)
+        if said and said[-1][0] == asked.text:
+            said.pop()
+
+    def rest(self, subject: str) -> None:
+        self.gaps.rest(subject)
+
+    def _ask(self, subject: str, written: str | None) -> Ask:
+        topic = self._topics[subject]
+        kind = _kind(topic.kind)
+        if written:
+            return Ask(subject, written, topic.title, kind, topic.title)
+        plain = replies_for(ENGLISH)(PLAIN_QUESTION, name=topic.title)
+        return Ask(subject, plain, topic.title, kind, topic.title, PLAIN_QUESTION)
