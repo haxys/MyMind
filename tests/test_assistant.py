@@ -395,10 +395,23 @@ def test_a_memory_not_about_you_makes_no_about_me_page(memory):
     assert me_pages(memory) == []
 
 
-def test_the_model_is_told_who_you_are_when_it_answers(memory):
+def test_the_model_is_told_who_you_are_whatever_it_is_asked(memory):
     memory.set_me("Alice")
-    _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
-    assert "The person asking is Alice" in llm.asked[-1]
+    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    a = assistant(memory, title="Lunch", people=[])
+    say(a, "Had lunch in the park.")
+    other = FakeLlm({"intent": "remember", "title": "Supper", "type": "event"})
+    a.use_llm(other)  # switched in settings
+    say(a, "Had supper by the canal.")
+    assert all("helping is Alice" in told for told in [*llm.told, *other.told])
+    assert llm.told
+    assert other.told
+
+
+def test_until_your_page_has_your_name_the_model_isnt_given_one(memory):
+    memory.about_me("Me")
+    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    assert "helping is" not in llm.told[-1]
 
 
 def test_who_am_i_is_answered_from_your_page_though_no_search_finds_it(memory):
@@ -442,9 +455,9 @@ def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
 
 
 def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
-    a = assistant(memory, title="Bought a kite")
-    say(a, "I bought a kite.")
-    assert set(a.llm.temperatures) == {0.0}  # understanding what was said: the same every time
+    understanding = FakeLlm({"intent": "remember", "title": "Bought a kite", "type": "event"})
+    say(Assistant(memory, Parser(understanding)), "I bought a kite.")
+    assert set(understanding.temperatures) == {0.0}  # understanding what was said: the same every time
     llm = FakeLlm(reply={"found": True, "answer": "You bought a kite.", "sources": [1]})
     reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
     assert reply.text == "You bought a kite."

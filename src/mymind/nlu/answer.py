@@ -84,7 +84,7 @@ class Answerer:
 
     def answer(self, question: str, notes: list[Note], you: str | None = None) -> Answer | Unusable | None:
         """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply.
-        `you`: the name of the person asking, if known."""
+        `you`: the title of the page about the person asking, if there is one."""
         if self.llm is None or not notes:
             return None
         try:
@@ -137,8 +137,4 @@ def _prompt(question: str, notes: list[Note], you: str | None = None) -> str:
         f"[{i}] {n.when}\ntitle: {n.title}{own if n.title == you else ''}\n{n.text[:NOTE_CHARS]}"
         for i, n in enumerate(notes, 1)
     )
-    who = (
-        f'The person asking is {you}: where the notes say {you}, they mean the person asking ("you" in your answer).'
-        " Anyone else the notes name is someone else.\n\n"
-    )
-    return f"{who if you else ''}Question: {question}\n\nNotes:\n{listed}"
+    return f"Question: {question}\n\nNotes:\n{listed}"

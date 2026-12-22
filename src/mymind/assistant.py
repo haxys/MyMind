@@ -39,7 +39,7 @@ from .nlu.intents import (
     Undo,
     Unknown,
 )
-from .nlu.llm import LlmClient
+from .nlu.llm import KnowsYou, LlmClient
 from .nlu.names import Match, NameMatch, NameResolver, names_in
 from .nlu.parser import Parser
 from .nlu.when import resolve_when
@@ -69,6 +69,7 @@ class Assistant:
         self.memory = memory
         self.replies = replies
         self.parser = parser
+        self.parser.llm = self._knowing_you(parser.llm)
         self.questions = questions
         self.interview_wait = interview_wait
         self.searcher = Searcher(memory, min_similarity)
@@ -84,8 +85,16 @@ class Assistant:
 
     def use_llm(self, llm: LlmClient | None) -> None:
         """Switch language model (or to none) for understanding and answering alike."""
-        self.parser.llm = llm
-        self.answers.use_llm(llm)
+        self.parser.llm = self._knowing_you(llm)
+        self.answers.use_llm(self.parser.llm)
+
+    def _knowing_you(self, llm: LlmClient | None) -> LlmClient | None:
+        return KnowsYou(llm, self._your_name) if llm else None
+
+    def _your_name(self) -> str | None:
+        """The title of your About Me page, once it's your name."""
+        me = self.memory.index.me()
+        return me[0].title if me and me[0].title != self.replies("en")("about_me_title") else None
 
     def use_min_similarity(self, value: float) -> None:
         """How close in meaning a card must be to count as found."""

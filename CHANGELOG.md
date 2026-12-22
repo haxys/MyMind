@@ -20,6 +20,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   `--apply` does it, and `--undo` takes it back.
 
 ### Fixed
+- **The model always knows who you are:** every request to it gives your name, from your About Me page.
 - **"Who am I?" is answered:** the model always reads your About Me page with a question, whatever the search found.
 - **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.
   The index is rebuilt once, by itself, when the server starts.

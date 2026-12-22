@@ -6,6 +6,7 @@ Since the backend is just a URL, the model can later move to another machine by 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, Protocol
 
 import httpx
@@ -57,6 +58,26 @@ class OpenAICompatClient:
         if not isinstance(data, dict):
             raise LlmError(f"{self.model}: expected a JSON object, got {type(data).__name__}")
         return data
+
+
+WHO = """The person you are helping is {you}. In their words, "I", "me" and "my" are {you}; where their notes say {you},
+that is the person you are helping, not someone else. Speak to them as "you". Anyone else named is someone else.
+
+"""
+
+
+class KnowsYou:
+    """A model that is told who it's helping in every request, whatever the request is for."""
+
+    def __init__(self, llm: LlmClient, you: Callable[[], str | None]):
+        """`you`: your name now (your page can be renamed while running); None if it isn't known."""
+        self.llm = llm
+        self.name = llm.name
+        self.you = you
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
+        you = self.you()
+        return self.llm.complete_json(f"{WHO.format(you=you) if you else ''}{system}", user, schema, temperature)
 
 
 def check(llm: LlmClient) -> None:
