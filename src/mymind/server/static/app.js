@@ -222,8 +222,20 @@ async function openNote(path, version) {
   await listVersions(n.path);
 }
 
+const LATEST = 3; // versions shown until you ask for all of them
+
+function collapseVersions(collapsed) {
+  const items = [...$("versions").children];
+  items.forEach((li, i) => { li.hidden = collapsed && i >= LATEST; });
+  const more = $("more-versions");
+  more.hidden = items.length <= LATEST;
+  more.textContent = collapsed ? `Show all ${items.length}` : "Show fewer";
+  more.setAttribute("aria-expanded", String(!collapsed));
+}
+$("more-versions").addEventListener("click", (e) => collapseVersions(e.target.getAttribute("aria-expanded") === "true"));
+
 async function listVersions(path) {
-  const r = await api("GET", `/api/history?${new URLSearchParams({ path })}`);
+  const r = await api("GET", `/api/history?${new URLSearchParams({ path, n: 200 })}`);
   const list = $("versions");
   list.replaceChildren();
   if (!r.versions.length) list.append(el("li", "No history yet.", "quiet"));
@@ -244,6 +256,7 @@ async function listVersions(path) {
     }
     list.append(li);
   });
+  collapseVersions(true);
 }
 
 $("save").addEventListener("click", run(async () => {
@@ -296,6 +309,7 @@ $("new-note").addEventListener("click", run(async () => {
   $("note-text").value = `# ${title.trim()}\n\n`;
   $("viewing-old").hidden = true;
   $("versions").replaceChildren();
+  collapseVersions(true);
   $("saved").textContent = "";
   editing(true);
   show("note");

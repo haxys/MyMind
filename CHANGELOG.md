@@ -5,6 +5,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Changed
+- A page's history in the web UI shows the latest 3 edits, with a button for the rest.
 - **A first name is enough:** "Alice" links to the page for Alice Reyes if she's the only Alice. If there are more,
   MyMind asks which ("Did you mean Alice Reyes?"), every time. A question with a full name is no longer also about
   others who share the first name.
