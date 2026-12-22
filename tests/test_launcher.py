@@ -17,7 +17,6 @@ TRAY = Job(
     "mymind-client",
     ["/opt/py/bin/python", "-m", "mymind.client.cli", "run", "--log", "/c/client.log"],
     Path("/c/client.log"),
-    gui=True,
     env={"MYMIND_CLIENT_DIR": "/c d"},
 )
 
@@ -48,7 +47,7 @@ def test_installing_the_mac_app_again_replaces_it(tmp_path):
     mac = MacApp(tmp_path)
     mac.install(TRAY)
     (tmp_path / "Applications/MyMind.app/Contents/stale").write_text("old")
-    mac.install(Job(TRAY.name, [*TRAY.argv, "--mode", "hold"], TRAY.log, gui=True))
+    mac.install(Job(TRAY.name, [*TRAY.argv, "--mode", "hold"], TRAY.log))
     assert not (tmp_path / "Applications/MyMind.app/Contents/stale").exists()
     assert "--mode hold" in (tmp_path / "Applications/MyMind.app/Contents/MacOS/MyMind").read_text()
 

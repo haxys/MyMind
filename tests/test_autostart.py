@@ -109,6 +109,14 @@ def test_a_launch_agent_starts_the_job_now_and_at_login_and_restarts_it_after_a_
     assert Path(status.where) == tmp_path / "Library/LaunchAgents/net.mymind.server.plist"
 
 
+def test_macos_runs_the_server_at_full_speed(tmp_path):
+    agent, daemon = Launchd(), Launchd()
+    LaunchAgent(tmp_path / "home", agent, uid=501).install(JOB)
+    LaunchDaemon("annie", tmp_path, daemon, tmp_path).install(logging_in(tmp_path))
+    for launchd in (agent, daemon):  # any other type slows down the server, and the speech it starts
+        assert launchd.loaded["net.mymind.server"]["ProcessType"] == "Interactive"
+
+
 def test_installing_again_replaces_the_running_agent(tmp_path):
     launchd = Launchd()
     mac = LaunchAgent(tmp_path, launchd, uid=501)
@@ -248,7 +256,7 @@ def test_uninstalling_a_systemd_unit_stops_it_and_removes_it(tmp_path):
 def test_the_tray_client_starts_with_the_desktop_session_on_linux(tmp_path, spawned, monkeypatch):
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     started, spawn = spawned
-    client = Job("mymind-client", ["/opt/py/bin/python", "-m", "mymind.client.cli", "run"], Path("/l/c.log"), gui=True)
+    client = Job("mymind-client", ["/opt/py/bin/python", "-m", "mymind.client.cli", "run"], Path("/l/c.log"))
     xdg = XdgAutostart(tmp_path, spawn)
     status = xdg.install(client)
     entry = Path(status.where).read_text()

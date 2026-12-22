@@ -90,6 +90,7 @@ Windows client, in the source folder after `git pull`:
 
 - [ ] Server: `mymind update` over SSH: uv reinstalls, the password is asked once, "The server restarted."; the
   Windows client still answers.
+- [ ] macOS server, after that update: a short spoken reply ("OK.") starts within about a second of being ready.
 - [ ] Client: `mymind update`: no "file in use" error, "Push-to-talk restarted.", one tray icon, and `mymind
   --help` still works afterwards.
 - [ ] Client: `mymind update` a second time: no error about `mymind.exe.old`.

@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-22
+
+### Fixed
+- **Faster spoken replies on macOS:** a server started at login or at boot ran at low priority, which added seconds
+  before each reply. `mymind update` fixes a server that's already set up. If `mymind setup` also set Ollama to start
+  at boot, it keeps the low priority until you run
+  `sudo plutil -replace ProcessType -string Interactive /Library/LaunchDaemons/net.mymind.ollama.plist` and restart
+  the computer.
+
 ## [0.7.0] - 2026-12-21
 
 ### Changed
