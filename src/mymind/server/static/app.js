@@ -237,8 +237,7 @@ async function listVersions(path) {
       const restore = el("button", "Restore", "small");
       restore.addEventListener("click", run(async () => {
         if (!confirm("Restore this version? The current text stays in the history.")) return;
-        await api("POST", "/api/restore", { path, sha: v.sha });
-        await openNote(path);
+        await openNote((await api("POST", "/api/restore", { path, sha: v.sha })).path);
         $("saved").textContent = "Restored.";
       }));
       li.append(view, restore);
@@ -248,9 +247,10 @@ async function listVersions(path) {
 }
 
 $("save").addEventListener("click", run(async () => {
-  await api("PUT", "/api/note", { path: open.path, text: $("note-text").value, version: open.version });
-  await openNote(open.path);
-  $("saved").textContent = "Saved.";
+  const from = open.path, isNew = open.version === null;
+  const r = await api("PUT", "/api/note", { path: from, text: $("note-text").value, version: open.version });
+  await openNote(r.path);
+  $("saved").textContent = isNew || r.path === from ? "Saved." : "Saved. Links to this page now use its new title.";
 }));
 
 $("resummarize").addEventListener("click", run(async () => {

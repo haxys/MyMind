@@ -232,6 +232,7 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   back.
 - **Browse, link and edit in the web UI:** voice keeps to what needs no hidden context, so opening pages, following
   links, linking cards, renaming and fixing words are done in the web UI, where you can see what you're changing.
+  Change a page's title and every link to it follows, still showing the words it did.
   Fixing a transcript by hand there (or in Obsidian) also updates the summary, unless you've edited the summary
   yourself; then the web UI asks before rewriting it.
 - **When the server is away** (asleep, off, or you're out with a laptop): push-to-talk still records. A chirp and a

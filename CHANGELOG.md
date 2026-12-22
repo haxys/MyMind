@@ -15,11 +15,15 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   question is about its own subject, not about someone or something linked to it.
 
 ### Added
+- **Renaming a page keeps its links:** change a page's title and every link to it follows, still reading as it did
+  (`[[Alice]]` becomes `[[Alice Reyes|Alice]]`). The page's file is renamed to match, its history goes with it, and one
+  "undo" takes it all back. A title another page already has is refused.
 - **Named events** ("Burning Man") are listed on the card under topics, and offered a page like people and places.
 - **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;
   `--apply` does it, and `--undo` takes it back.
 
 ### Fixed
+- The words shown for a link under `## Links` (`[[Alice Reyes|Alice]]`) are kept when MyMind changes a card.
 - **The model always knows who you are:** every request to it gives your name, from your About Me page.
 - **"Who am I?" is answered:** the model always reads your About Me page with a question, whatever the search found.
 - **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.

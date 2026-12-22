@@ -45,6 +45,7 @@ class Link:
     target: str
     reason: str | None = None
     kind: LinkKind = LinkKind.EXPLICIT
+    shown: str | None = None  # the words shown for it, if not the target: "[[Alice Reyes|Alice]]"
 
 
 @dataclass(frozen=True)

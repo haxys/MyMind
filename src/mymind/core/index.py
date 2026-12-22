@@ -408,6 +408,11 @@ class Index:
             r = self.db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
         return self._row(r) if r else None
 
+    def at(self, relpath: str) -> NoteRow | None:
+        """The note in this file."""
+        note_id = self.id_for_path(relpath)
+        return self.get(note_id) if note_id else None
+
     def me(self) -> list[NoteRow]:
         """The person pages marked as you (one, unless edited by hand), most recently changed first."""
         with self._lock:

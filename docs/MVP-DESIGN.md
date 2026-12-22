@@ -298,7 +298,11 @@ file (transcript, summary, title, frontmatter, links)   ← you edit here, anywh
 
 **Corrections also improve recognition.** When you correct a name, the system offers to add it to the speech recognizer's hint list, or as an alias ("Andy" is a different person from "Annabel", or another spelling of the same person). Voice works too: *"No, that was Andy, not Annabel"* becomes a `correct` intent on the focus card's transcript.
 
-**Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Renaming an entity page offers to rewrite `[[links]]` that point to it (Obsidian does this itself only for renames done in Obsidian).
+**Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Changing a note's title in the web UI rewrites every link that led to it, in the text and in the frontmatter, and each still shows the words it did: `[[Alice]]` becomes `[[Alice Reyes|Alice]]`, `[[Alice|this example]]` becomes `[[Alice Reyes|this example]]`. No alias is made, so the old name is free for someone else.
+- *The file is renamed too* if it's a page or is named for its title, because Obsidian finds pages by file name. If another page has that file, the save is refused. Cards named for their date keep their file.
+- *One history entry* holds the title, the file and the links, so one undo takes them all back. The note's history continues from before the rename; a new page with the old name starts its own.
+- *A link that could have meant another note* of the same name is left alone. A person or place listed in the frontmatter is matched by its kind first.
+- *A title changed in an editor* takes the links along as well, but the file keeps its name, since the editor has it open. (Obsidian updates links itself when a file is renamed there.)
 
 **Deletions:** the card is removed from the index. Links pointing to it are shown as broken in the UI, not silently removed.
 Deleting by voice ("delete this", "delete the page for Annabel") or with the web UI's Delete button is one history

@@ -10,23 +10,23 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ulid import ULID
 
-from .card import Card, CardDraft, EntityKind, Link, LinkKind
+from .card import ENTITY_FOLDERS, Card, CardDraft, EntityKind, Link, LinkKind
 from .embedding import Embedder, Vectors
-from .history import Commit, DebouncedCommitter, History
-from .index import Index, SearchFilters, SearchResult
+from .history import UNDO_PREFIX, Commit, DebouncedCommitter, History, rename_message
+from .index import Index, NoteRow, SearchFilters, SearchResult
 from .markdown import content_hash, parse_card, render_card
-from .naming import norm_key
+from .naming import norm_key, safe_filename
+from .renaming import TitleTakenError, linkable, relink
 from .vault import Vault
 from .watcher import VaultWatcher
 
 log = logging.getLogger(__name__)
 
 
-UNDO_PREFIX = "undo "
 UNDO_LOOKBACK = 200  # commits searched for this device's latest change
 
 
@@ -138,9 +138,12 @@ class MemoryService:
         if not self.vault.is_note_path(path) or not path.exists():
             return False
         rel = self.vault.rel(path)
+        before = self.index.at(rel)
         changed = self._index_file(path, rel, path.stat().st_mtime)
         if changed:
             log.info("reindexed (outside edit): %s", rel)
+            if before:
+                self._follow_title(before, rel)
             self.embed_soon()
             if self.committer:
                 self.committer.touch(rel)
@@ -190,6 +193,73 @@ class MemoryService:
             raise RuntimeError(f"{rel} was written but not indexed")
         return note_id
 
+    def save(self, rel: str, text: str, message: str, device: str) -> str:
+        """Write a note as you edited it, as one history entry. If its title changed, its file is renamed to match
+        (when it was named for its title) and every link to it follows. Returns its path. Raises TitleTakenError if
+        another page has the new name."""
+        before = self.index.at(rel) if self.vault.abs(rel).exists() else None
+        title = parse_card(text, fallback_title=Path(rel).stem).title
+        to = self._renamed_path(before, title) if before else rel
+        changes = self._relinked(before, title, to, {rel: text}) if before else {}
+        if to == rel and not changes.keys() - {rel}:
+            self.write_note(rel, changes.get(rel, text), f"{message} [{device}]")
+            return rel
+        written: dict[str, str | None] = {**changes, to: changes.get(rel, text)}
+        if to != rel:
+            written[rel] = None
+            message = rename_message(rel, to)
+        self.rewrite(written, f"{message} [{device}]")
+        return to
+
+    def _renamed_path(self, before: NoteRow, title: str) -> str:
+        """Where a note belongs once it has this title: pages, and cards named for their title, are found by it."""
+        path = PurePosixPath(before.path)
+        titled = parse_card(self.vault.read(before.path)).title  # "" if it only goes by its file's name
+        named_for_title = path.parts[0] in ENTITY_FOLDERS or path.stem == safe_filename(titled)
+        to = path.with_name(f"{safe_filename(title)}.md").as_posix()
+        if title == before.title or not named_for_title or to.casefold() == before.path.casefold():
+            return before.path
+        if self.vault.abs(to).exists():
+            raise TitleTakenError(title)
+        return to
+
+    def _relinked(self, before: NoteRow, title: str, to: str, edited: Mapping[str, str]) -> dict[str, str]:
+        """The new text of each note with a link that would no longer lead to `before`, once it has this title and
+        path. A link that could also have meant another note is left as it is. `edited`: texts not written yet."""
+        stem = PurePosixPath(to).stem
+        lost = {norm_key(before.title), norm_key(PurePosixPath(before.path).stem)} - {norm_key(title), norm_key(stem)}
+        if not lost:
+            return {}
+        others = {name: [n for n in self.index.resolve(name) if n.id != before.id] for name in lost}
+
+        def led_here(name: str, kind: EntityKind | None) -> bool:
+            if norm_key(name) not in lost:
+                return False
+            all_named = [before, *others[norm_key(name)]]
+            return ([n for n in all_named if n.type == kind] or all_named) == [before]
+
+        def free(name: str) -> bool:
+            return linkable(name) and all(n.id == before.id for n in self.index.resolve(name))
+
+        target = next((name for name in (title, stem) if free(name)), before.id)
+        changes = {}
+        for path in self.vault.iter_notes():
+            rel = self.vault.rel(path)
+            text = edited.get(rel) or path.read_text(encoding="utf-8", errors="replace")
+            if any(name in norm_key(text) for name in lost) and (new := relink(text, led_here, target)) != text:
+                changes[rel] = new
+        return changes
+
+    def _follow_title(self, before: NoteRow, rel: str) -> None:
+        """Links follow a title changed in an editor. The file keeps its name: the editor has it open."""
+        after = self.index.at(rel)
+        if after is None or after.title == before.title:
+            return
+        for other, text in self._relinked(before, after.title, rel, {}).items():
+            self._put_back(other, text)
+            if self.committer:
+                self.committer.touch(other)
+
     def remember(self, draft: CardDraft, created: datetime | None = None) -> tuple[str, str]:
         """Create a new card from a draft. Returns (id, vault-relative path)."""
         when = (created or datetime.now().astimezone()).replace(microsecond=0)
@@ -233,8 +303,7 @@ class MemoryService:
         if self.history:
             self.history.commit("external edit")
         with self._write_lock:
-            for rel, text in changes.items():
-                self._put_back(rel, text)
+            self._put_all_back(changes)
             if self.history:
                 self.history.commit(message)
 
@@ -308,8 +377,7 @@ class MemoryService:
             for path in target.paths:
                 if self._current(path) != self.history.read(target.sha, path):
                     raise UndoError("That note was changed since, so I left it. Its history is in the web UI.")
-            for path in target.paths:
-                self._put_back(path, self.history.before(target.sha, path))
+            self._put_all_back({path: self.history.before(target.sha, path) for path in target.paths})
             self.history.commit(f"{UNDO_PREFIX}{target.sha[:8]}: {target.message}")
         return target.message.removesuffix(f" [{device}]")
 
@@ -340,6 +408,10 @@ class MemoryService:
             return self.vault.read(rel)
         except FileNotFoundError:
             return None
+
+    def _put_all_back(self, texts: Mapping[str, str | None]) -> None:
+        for rel, text in sorted(texts.items(), key=lambda t: t[1] is not None):  # a renamed note's old file goes first
+            self._put_back(rel, text)
 
     def _put_back(self, rel: str, text: str | None) -> None:
         if text is None:

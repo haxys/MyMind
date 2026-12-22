@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ..certs import fingerprint
 from ..core.index import SearchFilters
 from ..core.markdown import split_frontmatter
+from ..core.renaming import TitleTakenError
 from ..core.service import MemoryService
 from ..saying import replies_for
 from ..speech.stt import english_only
@@ -103,7 +104,16 @@ def _backlinks(memory: MemoryService, note_id: str | None) -> list[dict[str, Any
 
 
 def _read_version(memory: MemoryService, rel: str, sha: str) -> str | None:
-    return memory.history.read(sha, rel) if memory.history else None
+    return memory.history.read_of(sha, rel) if memory.history else None
+
+
+def _saved(memory: MemoryService, rel: str, text: str, message: str, device: str) -> dict[str, str]:
+    """Save a note; `path` is where it is now, since a new title can rename its file."""
+    try:
+        path = memory.save(rel, text, message, device)
+    except TitleTakenError as e:
+        raise HTTPException(409, f'there is already a page called "{e}"; choose another title') from e
+    return {"path": path, "version": version_of(memory.vault.read(path))}
 
 
 @router.get("/", include_in_schema=False)
@@ -171,8 +181,7 @@ def save(req: NoteWrite, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     if (current is None) != (req.version is None) or (current is not None and version_of(current) != req.version):
         raise HTTPException(409, "the note changed since you opened it; reload it and edit again")
     verb = "add" if current is None else "edit"
-    s.memory.write_note(rel, req.text, f"{verb}: {rel} [{device}]")
-    return {"path": rel, "version": version_of(req.text.replace("\r\n", "\n"))}
+    return _saved(s.memory, rel, req.text, f"{verb}: {rel}", device)
 
 
 @router.delete("/api/note")
@@ -211,7 +220,7 @@ def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str
 @router.get("/api/history")
 def history(_device: DeviceDep, s: ServicesDep, path: str, n: int = 50) -> dict[str, Any]:
     rel = note_path(s.memory, path)
-    commits = s.memory.history.log(limit=max(1, min(n, MAX_NOTES)), path=rel) if s.memory.history else []
+    commits = s.memory.history.log_of(rel, max(1, min(n, MAX_NOTES))) if s.memory.history else []
     return {"versions": [{"sha": c.sha, "message": c.message, "time": c.time} for c in commits]}
 
 
@@ -221,8 +230,7 @@ def restore(req: RestoreRequest, device: DeviceDep, s: ServicesDep) -> dict[str,
     text = _read_version(s.memory, rel, req.sha)
     if text is None:
         raise HTTPException(404, "no such version")
-    s.memory.write_note(rel, text, f"restore: {rel} to {req.sha[:8]} [{device}]")
-    return {"path": rel, "version": version_of(text)}
+    return _saved(s.memory, rel, text, f"restore: {rel} to {req.sha[:8]}", device)
 
 
 # ------------------------------------------------------------ devices
