@@ -68,11 +68,11 @@ def test_the_page_moves_to_its_new_name_and_stays_the_same_note(alice):
     assert not alice.index.resolve("Alice")  # free for someone new
 
 
-def test_people_listed_on_a_card_follow_with_or_without_brackets(alice):
-    listed = note(alice, "Hi.", front="people: ['[[Alice]]', Bob]")
+def test_people_listed_on_a_card_are_listed_by_the_new_name(alice):
+    listed = note(alice, "Hi.", front="people: ['[[Alice]]', Bob, '[[Alice|Al]]']")
     plain = note(alice, "Hi.", "Supper", front="people: Alice\nhost: '[[Alice]]'")
     retitle(alice, PAGE, "Alice", "Alice O'Neil")
-    assert parse_card(alice.vault.read(listed)).meta["people"] == ["[[Alice O'Neil|Alice]]", "Bob"]
+    assert parse_card(alice.vault.read(listed)).meta["people"] == ["[[Alice O'Neil]]", "Bob"]
     assert parse_card(alice.vault.read(plain)).meta["host"] == "[[Alice O'Neil|Alice]]"
     assert "people/Alice O'Neil.md" in leads_to(alice, listed) & leads_to(alice, plain)
 
@@ -114,7 +114,7 @@ def test_a_name_also_used_by_a_place_follows_only_where_the_person_is_meant(memo
     rel = note(memory, "[[Jordan]]", front="people: ['[[Jordan]]']\nplaces: ['[[Jordan]]']")
     retitle(memory, "people/Jordan.md", "Jordan", "Jordan Lee")
     card = parse_card(memory.vault.read(rel))
-    assert (card.meta["people"], card.meta["places"]) == (["[[Jordan Lee|Jordan]]"], ["[[Jordan]]"])
+    assert (card.meta["people"], card.meta["places"]) == (["[[Jordan Lee]]"], ["[[Jordan]]"])
     assert body(memory, rel) == "[[Jordan]]"  # could have been either
 
 

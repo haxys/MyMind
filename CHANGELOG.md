@@ -16,7 +16,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - **Renaming a page keeps its links:** change a page's title and every link to it follows, still reading as it did
-  (`[[Alice]]` becomes `[[Alice Reyes|Alice]]`). The page's file is renamed to match, its history goes with it, and one
+  (`[[Alice]]` becomes `[[Alice Reyes|Alice]]`; the people, places and topics listed at the top of a card just get
+  the new name). The page's file is renamed to match, its history goes with it, and one
   "undo" takes it all back. A title another page already has is refused.
 - **Named events** ("Burning Man") are listed on the card under topics, and offered a page like people and places.
 - **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;

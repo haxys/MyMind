@@ -29,8 +29,9 @@ def link_to(target: str, shown: str, heading: str = "") -> str:
 
 
 def relink(text: str, led_here: LedHere, target: str) -> str:
-    """A note's text with each link that `led_here` pointed at `target`, showing the words it showed before. Nothing
-    else changes, and a summary made from its transcript still counts as made from it."""
+    """A note's text with each link that `led_here` pointed at `target`. In the text, links still show the words they
+    did; the lists of people, places… at the top give the new name. Nothing else changes, and a summary made from its
+    transcript still counts as made from it."""
     meta, body = split_frontmatter(text)
 
     def in_text(s: str) -> str:
@@ -44,13 +45,12 @@ def relink(text: str, led_here: LedHere, target: str) -> str:
         return SHOWN_LINK_RE.sub(moved, s)
 
     def in_list(value: Any, kind: EntityKind) -> Any:
-        """A person, place… listed by name, in brackets or not."""
+        """The people, places… a card lists, in brackets or not: always by their page's own name, and once each."""
         if isinstance(value, list):
-            return [in_list(v, kind) for v in value]
-        if not isinstance(value, str) or not led_here(strip_wikilink(value), kind):
-            return value
-        m = SHOWN_LINK_RE.fullmatch(value.strip())
-        return link_to(target, ((m and m.group(2)) or strip_wikilink(value)).strip())
+            moved = [in_list(v, kind) for v in value]
+            return moved if moved == value else [v for i, v in enumerate(moved) if v not in moved[:i]]
+        here = isinstance(value, str) and led_here(strip_wikilink(value), kind)
+        return f"[[{target}]]" if here else value
 
     def in_field(value: Any) -> Any:
         if isinstance(value, list):
