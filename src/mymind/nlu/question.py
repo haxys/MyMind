@@ -116,7 +116,7 @@ class QuestionWriter:
                 return None
             if (wrong := self._wrong_with(question, topic, said)) is None:
                 return question
-            log.info("the model's interview question was sent back (%s): %r", wrong, question)
+            log.warning("the model's interview question was sent back (%s): %r", wrong, question)
             prompt = f"{_prompt(topic, said)}\nNot this question: {question}\n{wrong}"
         return None
 
