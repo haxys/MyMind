@@ -10,6 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in the web UI, saving keeps both. Only when both change the same part is the save refused.
 - An interview says "Tell me something about Oregon." when it has no better question, and in place of "What does Oregon
   mean to you?".
+- **Shorter titles:** a new note whose title comes back as long as the note is given a shorter one ("Cat naps on my
+  keyboard").
 - Saving is faster in a big vault: the history entry looks only at the files that changed.
 
 ### Fixed

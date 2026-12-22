@@ -13,6 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..core.card import CARD_TYPES
+from ..core.passages import terms
 from .intents import Guessed, Intent, InterviewAnswer, Recall, Remember, Undo, Unknown
 from .llm import LlmClient, LlmError
 from .phrasebook import PhraseBook, phrases_for
@@ -34,8 +35,11 @@ _FIELDS: dict[str, Any] = {
 }
 ENRICH_SCHEMA: dict[str, Any] = {"type": "object", "properties": _FIELDS, "required": list(_FIELDS)}
 
-_DETAILS = """For a memory, also give:
-- title: at most 8 words, in the speaker's terms, no final full stop.
+TITLE_WORDS = 8
+
+_DETAILS = f"""For a memory, also give:
+- title: a short name for it, not the whole sentence: at most {TITLE_WORDS} words, in the speaker's terms, no final
+  full stop.
 - type: one of event, thought, fact, quote, recommendation, idea, task.
 - when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
 - people, places, events: every proper noun they said that names a person, a place or an event, exactly as said
@@ -73,6 +77,17 @@ Reply with JSON only."""
 
 ENRICH_PROMPT = f"""You read one memory a person asked their memory assistant to keep.
 {_DETAILS}
+Reply with JSON only."""
+
+
+TITLE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"title": {"type": "string"}},
+    "required": ["title"],
+}
+TITLE_PROMPT = f"""You shorten the title of a note to at most {TITLE_WORDS} words, keeping who or what it is about.
+Leave out when, where and why, and words like "likes to". For example, "The cat likes to nap on my keyboard when I'm
+trying to work" becomes "Cat naps on my keyboard". Use only what the title says, in its own language.
 Reply with JSON only."""
 
 
@@ -149,6 +164,8 @@ class Parser:
             intent = self._classify(text, situation, language)  # a memory comes back with its details filled in
         elif isinstance(intent, Remember):
             intent = self._enrich(intent, language)
+        if isinstance(intent, Remember):
+            return replace(intent, title=self._short(intent.title))
         if isinstance(intent, Recall):  # names and times in a question are matched in code, not by the model
             return replace(intent, when=find_when(intent.question, language))
         return intent
@@ -161,6 +178,15 @@ class Parser:
         except LlmError as e:
             log.warning("model unavailable, using phrases only: %s", e)
             return None
+
+    def _short(self, title: str | None) -> str | None:
+        """A title that came back too long, shortened by the model; as it was if that doesn't help."""
+        if title is None or len(title.split()) <= TITLE_WORDS:
+            return title
+        shorter = _text((self._ask(TITLE_PROMPT, title, TITLE_SCHEMA) or {}).get("title"))
+        if shorter is None or len(shorter.split()) >= len(title.split()) or not terms(shorter) & terms(title):
+            return title  # (a title with none of its words is made up)
+        return shorter
 
     def _enrich(self, intent: Remember, language: str) -> Remember:
         data = self._ask(ENRICH_PROMPT, intent.text, ENRICH_SCHEMA)
