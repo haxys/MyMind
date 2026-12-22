@@ -22,8 +22,11 @@ class PhraseFileError(ValueError):
     """A phrase file that can't be used: caught when it is loaded, not when someone speaks."""
 
 
+_AROUND = "\"'“”‘’()[]*.…,!?-–— \t\n"  # speech recognition adds these around short replies: "- No.", "Undo…"
+
+
 def _bare(text: str) -> str:
-    return re.sub(r"[.!?,]+$", "", text).strip().lower()
+    return text.strip(_AROUND).lower()
 
 
 @dataclass(frozen=True)
@@ -85,7 +88,7 @@ class PhraseBook:
 
     def match(self, said: str, situation: Situation = NOTHING_WAITING) -> Intent | None:
         """The intent of the first phrase that matches, else None (the model decides)."""
-        text = said.strip().replace("\u2019", "'")
+        text = said.strip().lstrip("-–—… ").replace("\u2019", "'")
         return next((i for p in self._phrases if (i := p.match(text, situation)) is not None), None)
 
     def summary_of(self, said: str) -> str:
@@ -100,7 +103,9 @@ class PhraseBook:
 
 @cache
 def phrases_for(language: str) -> PhraseBook:
-    """The phrase file shipped for a language ("en"); an empty book if there is none."""
+    """The phrase file shipped for a language ("en", "en-US"); an empty book if there is none. With no language set,
+    the English one."""
+    language = language.lower().replace("_", "-").split("-")[0] or "en"
     file = resources.files("mymind.nlu").joinpath("phrases", f"{language}.yaml")
     if not file.is_file():
         return PhraseBook()

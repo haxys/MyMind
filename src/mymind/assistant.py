@@ -49,6 +49,7 @@ from .saying import Replies, replies_for
 log = logging.getLogger(__name__)
 
 FRESH = timedelta(minutes=5)  # a change older than this is named, and asked about, before it is undone
+SAID_BACK = 3  # as many words, at most, are said back when they weren't understood
 
 
 class Assistant:
@@ -112,7 +113,7 @@ class Assistant:
             session.language, session.say = language, self.replies(language)
             if isinstance(intent, Skip) and session.questions:
                 intent = Confirm(yes=False)  # "skip" a name or link: no
-            if not isinstance(intent, Confirm) and session.questions:
+            if not isinstance(intent, Confirm | Unknown) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
             turn = Turn(text, device, when, session)
@@ -150,7 +151,18 @@ class Assistant:
             case Guessed(intent=change):
                 return self._guessed(change, turn)
             case Unknown():
-                return Reply(session.say("not_sure"))
+                return self._not_understood(turn)
+
+    def _not_understood(self, turn: Turn) -> Reply:
+        """A yes or no that was misheard leaves its question open. A few words are said back, so you can tell whether
+        you were misheard or misunderstood."""
+        session, heard = turn.session, turn.said.strip().rstrip(".!?,…")
+        short = len(heard.split()) <= SAID_BACK
+        if not session.questions:
+            return Reply(session.say("heard_unsure", heard=heard) if short else session.say("not_sure"))
+        question = session.questions[0].ask(session.say)
+        said = session.say("heard_then_ask", heard=heard, question=question) if short else question
+        return Reply(said, session.focus, asks=True)
 
     # ------------------------------------------------------------ remember
     def _remember(self, intent: Remember, turn: Turn) -> Reply:

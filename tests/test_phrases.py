@@ -12,6 +12,7 @@ from mymind.nlu.intents import (
     StopInterview,
     Undo,
 )
+from mymind.nlu.parser import Parser
 from mymind.nlu.phrasebook import PhraseBook, PhraseFileError, phrases_for
 from mymind.nlu.registry import Situation
 from mymind.testdata.seed import FRIEND
@@ -197,3 +198,13 @@ def test_a_language_without_a_phrase_file_leaves_everything_to_the_model():
 def test_a_broken_phrase_file_is_caught_when_it_is_loaded(bad):
     with pytest.raises(PhraseFileError):
         PhraseBook.from_yaml(bad)
+
+
+@pytest.mark.parametrize("said", ["- No.", "No…", '"No."', "[No]", "— no"])
+def test_marks_speech_recognition_adds_around_a_short_reply_are_ignored(said):
+    assert parse_rules(said) == Confirm(yes=False)
+
+
+@pytest.mark.parametrize("language", ["", "en-US", "EN"])
+def test_english_commands_work_however_the_language_setting_is_written(language):
+    assert Parser(None).parse("Undo.", language=language) == Undo()

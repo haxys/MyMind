@@ -8,6 +8,8 @@
 # --- saving
 saved: "Saved: {title}"
 reminded_me: reminded me
+heard_unsure: I heard "{heard}", and I'm not sure what you meant.
+heard_then_ask: I heard "{heard}". {question}
 not_sure: I'm not sure what you meant. To save something, start with "remember".
 didnt_catch: I didn't catch that.
 
