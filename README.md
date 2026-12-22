@@ -66,7 +66,8 @@ developing it.
 On macOS (add `--extra client` to use push-to-talk on the server's computer too):
 
 ```bash
-uv sync --extra server --extra stt-whispercpp
+uv sync --extra server --extra stt-mlx         # Apple Silicon
+uv sync --extra server --extra stt-whispercpp  # Intel
 ```
 
 On Windows or Linux:
@@ -95,7 +96,7 @@ By hand instead: `uv run mymind init` (config, notes folder and certificate), `o
 the computer).
 
 - The first transcription downloads the Whisper speech model (`small.en`, about 500 MB). On Apple Silicon,
-  `--extra stt-mlx` is an alternative; set `[stt] backend` in the config to switch.
+  whisper.cpp (`--extra stt-whispercpp`) works too; set `[stt] backend` in the config to switch.
 - **Voice on a macOS server:** `[tts] backend = "say"` uses the system voices. To pick one, set `[tts] voice` to its name, such
   as `"Samantha"`; `say -v '?'` lists those installed, and more (including higher-quality "Premium" ones) are in
   System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.

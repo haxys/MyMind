@@ -11,6 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Saving is faster in a big vault: the history entry looks only at the files that changed.
 
 ### Fixed
+- On Apple Silicon (MLX), a `.en` speech model now loads the English model, as set, rather than the multilingual one
+  of the same size. It's downloaded the first time you speak after updating (`small.en`: about 500 MB).
 - When a yes or no is misheard, the question stays open and is asked again, instead of being dropped.
 - A few words MyMind doesn't understand are said back ('I heard "Now"'), so you can tell when you were misheard.
 - Commands ("undo", "yes", "no") are recognised with stray punctuation around them, and when the language setting is
