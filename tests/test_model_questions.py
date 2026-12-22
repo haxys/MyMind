@@ -388,11 +388,20 @@ def test_a_question_the_model_says_is_about_the_subject_is_asked_whatever_its_ve
     assert ask.text == question
 
 
-def test_so_is_one_about_you_on_your_own_page(memory, tmp_path):
-    memory.about_me("About Me", "laptop")
+@pytest.mark.parametrize("about", ["the person being asked (person)", "Alice Reyes"])
+def test_so_is_one_about_you_on_your_own_page(memory, tmp_path, about):
+    memory.about_me("Alice Reyes", "laptop")
     question = "What does a good day look like?"
-    model = Writer(question, strays={question: "the person being asked (person)"})
+    model = Writer(question, strays={question: about})
     ask = source(memory, tmp_path, model).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+def test_a_question_that_says_most_of_a_cards_title_is_about_that_card(memory, tmp_path):
+    card(memory, "Bob likes to nap on my keyboard when I'm using my computer")
+    question = "What happens when Bob naps on your keyboard while you're using your computer?"
+    ask = source(memory, tmp_path, Writer(question, strays={question: "Bob"})).new_subject()
     assert ask is not None
     assert ask.text == question
 

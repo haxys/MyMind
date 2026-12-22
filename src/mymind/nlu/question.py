@@ -129,8 +129,7 @@ class QuestionWriter:
         will, or if the model didn't say."""
         if any(_same_question(question, q) for q in (*topic.asked, *(q for q, _ in said))):
             return "They have already answered that. Ask something else."
-        subject = "the person being asked" if topic.you else topic.title
-        lines = [f"subject: {subject} ({topic.kind})"]
+        lines = [f"subject: {_subject(topic)} ({topic.kind})"]
         lines += [f"just asked: {q}\nthey said: {a}" for q, a in said[-1:]]
         try:
             data = self.llm.complete_json(ABOUT_PROMPT, "\n".join([*lines, f"question: {question}"]), ABOUT_SCHEMA)
@@ -139,7 +138,7 @@ class QuestionWriter:
             return None
         about = str(data.get("mainly_about") or "")
         # A small model often names the subject itself, then says the question isn't about it: the name is right
-        if data.get("about_subject") is not False or _is_subject(about, subject, topic.kind):
+        if data.get("about_subject") is not False or _is_subject(about, question, topic):
             return None
         return f"That is about {about or 'something else'}. Ask about {topic.title}."
 
@@ -175,16 +174,22 @@ def _askable(question: str) -> bool:
     return not re.search(r"[.!?？]\s+\S", question[:-1])
 
 
-def _is_subject(about: str, subject: str, kind: str) -> bool:
-    """What the model says a question is about is the subject itself, give or take its kind ("Oregon (place)") and
-    words left out: any of a name's ("Alice" for "Alice Reyes"), but most of a card's title must be there ("Bob" isn't
-    "Dinner with Bob")."""
+def _is_subject(about: str, question: str, topic: Topic) -> bool:
+    """What the model says `question` is about is the subject itself, give or take its kind ("Oregon (place)") and
+    words left out. Part of a name is enough for a page ("Alice" for "Alice Reyes"). For a card, the question must
+    also be about most of its title: "What does Bob do?" isn't about "Dinner with Bob"."""
     about = re.sub(r"\s*\([^)]*\)\s*$", "", about).strip()
-    if about.casefold() == subject.casefold():
+    if about.casefold() in (topic.title.casefold(), _subject(topic).casefold()):
         return True
-    named, whole = terms(about), terms(subject)
-    enough = 0 if kind in ENTITY_KINDS else len(whole) / 2
-    return named <= whole and len(named) > enough
+    named, title = terms(about), terms(topic.title)
+    if not named or not named <= title:
+        return False
+    return topic.kind in ENTITY_KINDS or len(title & (named | terms(question))) > len(title) / 2
+
+
+def _subject(topic: Topic) -> str:
+    """The subject as the model is told it when it checks a question."""
+    return "the person being asked" if topic.you else topic.title
 
 
 def _same_question(a: str, b: str) -> bool:
