@@ -66,9 +66,6 @@ class IntentSpec:
 
 
 TARGET = Slot("target", "the note or page to delete, as named")
-CHOICE = Slot(
-    "choice", "yes if they agree; no if they decline, hesitate or would rather not", said=False, choices=("yes", "no")
-)
 
 
 def _const(intent: Intent) -> Callable[[str, Slots], Intent]:

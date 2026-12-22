@@ -16,14 +16,6 @@ from mymind.testdata.seed import COWORKER_NICKNAME, FRIEND, MISHEARD, NEIGHBOR
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 
 
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=0.2)
-    m.scan()
-    yield m
-    m.close()
-
-
 def assistant(memory, **answer):
     llm = FakeLlm({"intent": "remember", "type": "event", "when": None, "places": [], "tags": [], **answer})
     return Assistant(memory, Parser(llm))
@@ -130,6 +122,22 @@ def test_saying_something_else_drops_the_open_question(memory):
     a = assistant(memory, title="Spare key under the pot", people=[])
     assert say(a, "Remember the spare key is under the blue pot.") == "Saved: Spare key under the pot."
     assert say(a, "yes") == "There's nothing to confirm."
+
+
+def test_an_answer_that_was_misheard_leaves_the_question_open(memory):
+    a = assistant(memory, title="Coffee with Zanele", people=["Zanele"])
+    say(a, "Remember I had coffee with Zanele.")
+    a.use_llm(FakeLlm({"intent": "other"}))
+    reply = a.handle("Now.", device="air", spoken_at=SPOKEN)
+    assert reply.text == 'I heard "Now". Zanele is new. Create a page for them?'
+    assert reply.asks
+    assert say(a, "No.") == "OK, no page."
+
+
+def test_a_few_words_that_mean_nothing_to_it_are_said_back(memory):
+    a = Assistant(memory, Parser(FakeLlm({"intent": "other"})))
+    assert say(a, "And do.") == 'I heard "And do", and I\'m not sure what you meant.'
+    assert "I heard" not in say(a, "Well, the thing about the garden is that it was sort of, um, you know.")
 
 
 def test_each_device_has_its_own_questions(memory):

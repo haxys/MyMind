@@ -10,6 +10,7 @@ from .core.index import NoteRow
 from .core.markdown import parse_card, render_card
 from .core.naming import norm_key
 from .core.service import MemoryService
+from .core.undo import signed
 from .questions import ANSWER_HEADING, is_answer
 
 UNDO_AS = "merge-answers"  # the "device" these changes are made by
@@ -65,7 +66,7 @@ class AnswerMerger:
             subjects[rel] = _merged(card, self._card(move.path))
             texts[move.path] = None
         texts |= {rel: render_card(card) for rel, card in subjects.items()}
-        self.memory.rewrite(texts, f"merge {len(plan.moves)} interview answer(s) into their cards [{UNDO_AS}]")
+        self.memory.rewrite(texts, signed(f"merge {len(plan.moves)} interview answer(s) into their cards", UNDO_AS))
 
     def _card(self, rel: str) -> Card:
         return parse_card(self.memory.vault.read(rel))

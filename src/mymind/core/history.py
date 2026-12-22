@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,9 +63,12 @@ class History:
             gi.write_text(GITIGNORE, encoding="utf-8", newline="\n")
         self.commit("init: start version history")
 
-    def commit(self, message: str) -> str | None:
-        """Stage every change in the vault and commit it. Returns the sha, or None if nothing changed."""
+    def commit(self, message: str, paths: Iterable[str] | None = None) -> str | None:
+        """Commit the changes to these files, added and deleted ones too; without `paths`, every change in the vault
+        (slow in a big one: it looks at every file). Returns the sha, or None if nothing changed."""
         with self._lock, closing(Repo(str(self.vault))) as repo:
+            if paths is not None and self._has_head(repo):
+                return self._commit_files(repo, message, paths)
             self._stage_all(repo)
             if not self._has_staged_changes(repo) and self._has_head(repo):
                 return None
@@ -79,6 +82,19 @@ class History:
             )
             log.info("history: %s (%s)", message, sha[:8].decode())
             return sha.decode()
+
+    @staticmethod
+    def _commit_files(repo: Repo, message: str, paths: Iterable[str]) -> str | None:
+        tree = repo.get_worktree()
+        tree.stage(sorted(paths))
+        head = repo[repo.head()]
+        if isinstance(head, GitCommit) and repo.open_index().commit(repo.object_store) == head.tree:
+            return None
+        sha = tree.commit(
+            message=message.encode("utf-8"), author=AUTHOR, committer=AUTHOR, sign=False, no_verify=True
+        ).decode()
+        log.info("history: %s (%s)", message, sha[:8])
+        return sha
 
     def _stage_all(self, repo: Repo) -> None:
         porcelain.add(repo)  # new and modified files, respecting .gitignore
@@ -189,6 +205,11 @@ class DebouncedCommitter:
             self._timer = threading.Timer(self.quiet_s, self.flush)
             self._timer.daemon = True
             self._timer.start()
+
+    def waiting(self, relpath: str) -> bool:
+        """Whether an edit to this file has no history entry yet."""
+        with self._lock:
+            return relpath in self._paths
 
     def flush(self) -> str | None:
         with self._lock:

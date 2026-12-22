@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -80,11 +81,10 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_reindex(args: argparse.Namespace) -> int:
-    eng = _mymind(_cfg(args), history=False, embed=True)
     t0 = time.perf_counter()
-    stats = eng.rebuild() if args.full else eng.scan()
-    search = _embed_all(eng)
-    eng.close()
+    with closing(_mymind(_cfg(args), history=False, embed=True)) as eng:
+        stats = eng.rebuild() if args.full else eng.scan()
+        search = _embed_all(eng)
     print(f"{stats} in {time.perf_counter() - t0:.2f}s\n{search}")
     return 0
 
@@ -170,8 +170,6 @@ def cmd_say(args: argparse.Namespace) -> int:
 def cmd_find(args: argparse.Namespace) -> int:
     from .core.index import SearchFilters
 
-    eng = _mymind(_cfg(args), history=False)
-    eng.scan()
     filters = SearchFilters(
         type=args.type,
         people=tuple(args.person or ()),
@@ -179,8 +177,9 @@ def cmd_find(args: argparse.Namespace) -> int:
         since=args.since,
         until=args.until,
     )
-    hits = eng.find(" ".join(args.query), filters, limit=args.n)
-    eng.close()
+    with closing(_mymind(_cfg(args), history=False)) as eng:
+        eng.scan()
+        hits = eng.find(" ".join(args.query), filters, limit=args.n)
     if not hits:
         print("nothing found")
         return 1
@@ -191,17 +190,20 @@ def cmd_find(args: argparse.Namespace) -> int:
 
 
 def cmd_merge_answers(args: argparse.Namespace) -> int:
-    from .core.service import UndoError
+    from .core.undo import UndoError
     from .merge_answers import UNDO_AS, AnswerMerger
+    from .phrasing import change_said
+    from .saying import ENGLISH, replies_for
 
+    say = replies_for(ENGLISH)
     eng = _mymind(_cfg(args))
     try:
         eng.scan()
         if args.undo:
             try:
-                print(f"undone: {eng.undo(UNDO_AS)}")
+                print(say("undone", what=change_said(eng.undo(UNDO_AS), say)))
             except UndoError as e:
-                print(e)
+                print(say(e.why))
                 return 1
             return 0
         merger = AnswerMerger(eng)
@@ -488,8 +490,10 @@ def cmd_translate_replies(args: argparse.Namespace) -> int:
 
 
 def cmd_bench_questions(args: argparse.Namespace) -> int:
-    from .nlu.llm import LlmError, OpenAICompatClient
-    from .questions import bench
+    from .assistant import your_name
+    from .nlu.llm import KnowsYou, LlmError, OpenAICompatClient
+    from .questions import PLAIN_QUESTION, bench
+    from .saying import ENGLISH, replies_for
 
     cfg = _cfg(args)
     model = args.model or cfg.llm.model
@@ -499,14 +503,14 @@ def cmd_bench_questions(args: argparse.Namespace) -> int:
     except LlmError as e:
         print(f"{model}: no answer: {e}")
         return 1
-    eng = _mymind(cfg, history=False)
-    try:
+    with closing(_mymind(cfg, history=False)) as eng:
         eng.scan()
-        written = bench(eng.index, client, args.n, cfg.llm.answer_temperature, args.language)
-    finally:
-        eng.close()
+        you = your_name(eng.index, replies_for(ENGLISH))  # the server's model is told, so this one is
+        written = bench(eng.index, KnowsYou(client, lambda: you), args.n, cfg.llm.answer_temperature, args.language)
+    say = replies_for(args.language)
     for w in written:
-        print(f"{w.title}\n  {w.question or '(none usable: the plain question is asked)'}  [{w.seconds:.1f}s]")
+        plain = f"{say(PLAIN_QUESTION, name=w.title)}  (the plain question)"
+        print(f"{w.title}\n  {w.question or plain}  [{w.seconds:.1f}s]")
     usable = sum(w.question is not None for w in written)
     seconds = sum(w.seconds for w in written) / len(written) if written else 0.0
     print(f"{model}: {usable} of {len(written)} questions usable, {seconds:.1f}s each")

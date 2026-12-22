@@ -9,7 +9,6 @@ from mymind.answering import Answers
 from mymind.core.card import CardDraft, EntityKind
 from mymind.core.markdown import parse_card, render_card
 from mymind.core.passages import excerpt, passages
-from mymind.core.service import MemoryService
 from mymind.recall import Searcher
 
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
@@ -17,12 +16,8 @@ FILLER = "Nothing much to say about this part of it, really, but here it is all 
 
 
 @pytest.fixture
-def memory(tmp_path):
-    (tmp_path / "vault").mkdir()
-    m = MemoryService(tmp_path / "vault", tmp_path / "s", history=False)
-    m.scan()
-    yield m
-    m.close()
+def memory(empty_memory):
+    return empty_memory
 
 
 def written(memory, body, rel="cards/house.md"):

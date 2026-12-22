@@ -1,8 +1,35 @@
 # Changelog
 
-Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-21
+
+### Changed
+- **Edit a page while MyMind changes it:** if an interview answer (or anything else) is added to a page you have open
+  in the web UI, saving keeps both. Only when both change the same part is the save refused.
+- An interview says "Tell me something about Oregon." when it has no better question, and in place of "What does Oregon
+  mean to you?".
+- **Shorter titles:** a new note whose title comes back as long as the note is given a shorter one ("Cat naps on my
+  keyboard").
+- Saving is faster in a big vault: the history entry looks only at the files that changed.
+
+### Fixed
+- Interviews fell back to "What would you like to remember about…?" too often: good questions were turned down as not
+  being about their subject, even when the model had just named that subject.
+- The model is no longer told it may have nothing to ask when an interview opens a subject. When it writes no usable
+  question and the plain one is asked instead, the server's log says why.
+- On Apple Silicon (MLX), a `.en` speech model now loads the English model, as set, rather than the multilingual one
+  of the same size. It's downloaded the first time you speak after updating (`small.en`: about 500 MB).
+- When a yes or no is misheard, the question stays open and is asked again, instead of being dropped.
+- A few words MyMind doesn't understand are said back ('I heard "Now"'), so you can tell when you were misheard.
+- Commands ("undo", "yes", "no") are recognised with stray punctuation around them, and when the language setting is
+  blank or has a region (`en-US`).
+- "Undo" says what it takes back in plain words ("Undone: renaming Alice to Alice Reyes"), in your language.
+- Undoing a change no longer takes back an edit made in another editor just before it.
+- Two changes to one note at the same moment can no longer overwrite each other.
 
 ## [0.6.0] - 2026-12-21
 

@@ -40,21 +40,25 @@ A voice-first, local-only personal memory. Design: `docs/MVP-DESIGN.md`. Status 
 Write as if the project were already public.
 - `README.md`: what MyMind is, requirements, setup, usage, links. No progress notes or test results.
 - `CHANGELOG.md`: user-facing changes under `[Unreleased]`, concise ([Keep a Changelog](https://keepachangelog.com)).
-- **Versions:** each `dev` → `main` PR bumps the version (`pyproject.toml` and `src/mymind/__init__.py`, then
-  `uv lock`) and turns `[Unreleased]` into a dated release heading. Before 1.0: minor for features, patch for fixes.
+- **Versions** follow [Semantic Versioning](https://semver.org). What it promises to keep working: the commands,
+  the settings, the server's API and how notes are stored. Each `dev` → `main` PR bumps the version (`pyproject.toml`
+  and `src/mymind/__init__.py`, then `uv lock`) and turns `[Unreleased]` into a dated release heading. Before 1.0: minor for features and breaking changes,
+  patch for fixes. From 1.0: major for breaking changes.
 - `docs/testing.md`: testing beyond the automated suite (hardware checks, the release walkthrough) and benchmarks.
 - `docs/`: design.
 - Never name the owner's devices, accounts or personal details anywhere committed. Describe hardware by kind
   ("a 16 GB Apple Silicon server", "a Windows client"). Personal scratch notes go in `.scratch/` (ignored).
 
-## Quality gate (CI runs the same; all must pass)
+## Quality gate (all must pass)
+
+Run it before every push to `dev`. CI runs the same on pull requests and on `main`, not on pushes to `dev`.
 
 ```bash
 uv sync --extra server --extra client --group dev
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run mypy src
-uv run pytest --cov=mymind
+uv run pytest -n auto --cov=mymind
 ```
 
 - ruff and mypy (strict) at zero findings. A `noqa` or `type: ignore` carries its reason on the same line.

@@ -1,5 +1,6 @@
 import plistlib
 import re
+import shutil
 import socket
 import threading
 import time
@@ -18,20 +19,46 @@ from mymind.config import (
     TtsConfig,
     WatchConfig,
 )
+from mymind.core.service import MemoryService
 from mymind.nlu.llm import LlmError
 from mymind.testdata.seed import generate
 
 
-@pytest.fixture
-def vault(tmp_path) -> Path:
-    v = tmp_path / "vault"
-    generate(v)
-    return v
+@pytest.fixture(scope="session")
+def seeded(tmp_path_factory) -> Path:
+    """The sample vault, with its history begun and its index built, once for all tests: they get copies."""
+    folder = tmp_path_factory.mktemp("seeded")
+    generate(folder / "vault")
+    m = MemoryService(folder / "vault", folder / "state")
+    m.scan()
+    m.close()
+    return folder
 
 
 @pytest.fixture
-def cfg(tmp_path, vault) -> Config:
-    c = Config(state_dir=tmp_path / "state", vault=vault)
+def vault(tmp_path, seeded) -> Path:
+    return Path(shutil.copytree(seeded / "vault", tmp_path / "vault"))
+
+
+@pytest.fixture
+def memory(vault, tmp_path, seeded):
+    """The sample vault, open."""
+    m = MemoryService(vault, shutil.copytree(seeded / "state", tmp_path / "s"), commit_quiet_s=60)
+    yield m
+    m.close()
+
+
+@pytest.fixture
+def empty_memory(tmp_path):
+    """A vault with nothing in it yet, and no history."""
+    m = MemoryService(tmp_path / "vault", tmp_path / "s", history=False)
+    yield m
+    m.close()
+
+
+@pytest.fixture
+def cfg(tmp_path, vault, seeded) -> Config:
+    c = Config(state_dir=Path(shutil.copytree(seeded / "state", tmp_path / "state")), vault=vault)
     c.stt = SttConfig(backend="dummy", text="remember that Sam recommended Piranesi")
     c.tts = TtsConfig(backend="dummy")
     c.llm = LlmConfig(backend="none")  # tests never reach for a real model

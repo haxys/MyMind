@@ -8,6 +8,8 @@
 # --- saving
 saved: "Saved: {title}"
 reminded_me: reminded me
+heard_unsure: I heard "{heard}", and I'm not sure what you meant.
+heard_then_ask: I heard "{heard}". {question}
 not_sure: I'm not sure what you meant. To save something, start with "remember".
 didnt_catch: I didn't catch that.
 
@@ -21,6 +23,23 @@ cards:
 # --- undo and corrections
 undone: "Undone: {what}."
 ask_undo: Undo {what}?
+undo_off: Version history is off, so I can't undo.
+undo_nothing: There's nothing of yours to undo.
+undo_changed_since: That note was changed since, so I left it. Its history is in the web UI.
+# what was changed, as {what} above
+change_remember: saving {of}
+change_page: making a page for {of}
+change_add: adding {of}
+change_edit: the edit to {of}
+change_rename: renaming {of} to {to}
+change_restore: going back to an earlier {of}
+change_delete: deleting {of}
+change_answer: your answer about {of}
+change_correct: correcting {of} to {to}
+change_link: linking {of} to {to}
+change_me: making {of} your own page
+change_merge: moving your interview answers onto their cards
+change_other: your last change
 fixed_name: "Fixed: {name}."
 left_it: OK, I left it.
 
@@ -53,6 +72,10 @@ nothing_to_ask: I don't have anything to ask right now.
 nothing_to_skip: There's no question to skip.
 all_asked: That's all I have to ask for now.
 skipped: OK.
+tell_me: Tell me something about {name}.
+tell_me_topic: "{name}"
+# never asked: a question the model writes that says no more than this is asked as `tell_me` instead
+vague_question: What does {name} mean to you?
 saved_answer: Saved as your answer about {topic}.
 person_meet: How did you meet {name}?
 person_meet_topic: meeting {name}

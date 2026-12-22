@@ -6,20 +6,11 @@ import pytest
 
 from conftest import FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND
 
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 KEY = "Remember that the spare key is under the blue pot."
-
-
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=60)
-    m.scan()
-    yield m
-    m.close()
 
 
 @pytest.fixture
@@ -58,7 +49,7 @@ def test_a_deletion_is_undone_like_any_other_change(memory):
     rel = path_of(memory, "Rafael's paella")
     before = memory.vault.read(rel)
     memory.delete(rel, "delete: Rafael's paella [air]")
-    assert memory.undo("air") == "delete: Rafael's paella"
+    assert memory.undo("air").of == "Rafael's paella"
     assert memory.vault.read(rel) == before
     assert rel in {h.note.path for h in memory.find("paella")}
 

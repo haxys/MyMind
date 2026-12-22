@@ -15,8 +15,10 @@ from pydantic import BaseModel, Field
 from ..certs import fingerprint
 from ..core.index import SearchFilters
 from ..core.markdown import split_frontmatter
+from ..core.merging import ClashError, merge
 from ..core.renaming import TitleTakenError
 from ..core.service import MemoryService
+from ..core.undo import signed
 from ..saying import replies_for
 from ..speech.stt import english_only
 from .auth import PairingError
@@ -47,6 +49,7 @@ class NoteWrite(BaseModel):
     path: str
     text: str
     version: str | None  # the version this edit started from; None for a new note
+    base: str | None = None  # its text, so that an edit made meanwhile can be combined with this one
 
 
 class SettingsChange(BaseModel):
@@ -83,6 +86,15 @@ def _read(memory: MemoryService, rel: str) -> str | None:
         return memory.vault.read(rel)
     except FileNotFoundError:
         return None
+
+
+def _check_version(memory: MemoryService, rel: str, version: str) -> None:
+    """Refuse if the note isn't the version you're looking at."""
+    current = _read(memory, rel)
+    if current is None:
+        raise HTTPException(404, "no such note")
+    if version_of(current) != version:
+        raise HTTPException(409, "the note changed since you opened it; reload it and try again")
 
 
 def _backlinks(memory: MemoryService, note_id: str | None) -> list[dict[str, Any]]:
@@ -158,8 +170,7 @@ def note(_device: DeviceDep, s: ServicesDep, path: str, version: str | None = No
     text = _read_version(s.memory, rel, version) if version else _read(s.memory, rel)
     if text is None:
         raise HTTPException(404, "no such note")
-    note_id = s.memory.index.id_for_path(rel)
-    row = s.memory.index.get(note_id or "")
+    row = s.memory.index.at(rel)
     meta, body = split_frontmatter(text)
     return {
         "path": rel,
@@ -169,31 +180,48 @@ def note(_device: DeviceDep, s: ServicesDep, path: str, version: str | None = No
         "meta": jsonable_encoder(meta),
         "body": body,
         "links": [asdict(link) for link in s.memory.links(text)],
-        "backlinks": _backlinks(s.memory, note_id),
+        "backlinks": _backlinks(s.memory, row.id if row else None),
         "stale": version is None and s.memory.is_stale(rel),  # transcript corrected after you edited the summary
     }
 
 
 @router.put("/api/note")
-def save(req: NoteWrite, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
+def save(req: NoteWrite, device: DeviceDep, s: ServicesDep) -> dict[str, Any]:
+    """Save your edit. If the note was changed since you opened it, both edits are kept (`combined`), unless they
+    change the same part."""
     rel = note_path(s.memory, req.path)
-    current = _read(s.memory, rel)
-    if (current is None) != (req.version is None) or (current is not None and version_of(current) != req.version):
-        raise HTTPException(409, "the note changed since you opened it; reload it and edit again")
-    verb = "add" if current is None else "edit"
-    return _saved(s.memory, rel, req.text, f"{verb}: {rel}", device)
+    with s.memory.alone():
+        current = _read(s.memory, rel)
+        text = _combined(req, current)
+        saved = _saved(s.memory, rel, text, f"{'add' if current is None else 'edit'}: {rel}", device)
+    return {**saved, "combined": current is not None and version_of(current) != req.version}
+
+
+def _combined(req: NoteWrite, current: str | None) -> str:
+    """The text to save: yours, with any change made to the note since you opened it."""
+    if current is None and req.version is None:
+        return req.text
+    if current is None or req.version is None:
+        raise HTTPException(409, "the note was added, moved or deleted since you opened it; copy your text and reload")
+    if version_of(current) == req.version:
+        return req.text
+    try:
+        if req.base is None or version_of(req.base) != req.version:
+            raise ClashError
+        return merge(req.base, req.text, current)
+    except ClashError as e:
+        raise HTTPException(
+            409, "the same part of this note was changed since you opened it; copy your text, reload and edit again"
+        ) from e
 
 
 @router.delete("/api/note")
 def delete(device: DeviceDep, s: ServicesDep, path: str, version: str) -> dict[str, str | None]:
     """Delete a note, if it's still the version you're looking at. `restore`: the version that puts it back."""
     rel = note_path(s.memory, path)
-    current = _read(s.memory, rel)
-    if current is None:
-        raise HTTPException(404, "no such note")
-    if version_of(current) != version:
-        raise HTTPException(409, "the note changed since you opened it; reload it and try again")
-    s.memory.delete(rel, f"delete: {rel} [{device}]")
+    with s.memory.alone():
+        _check_version(s.memory, rel, version)
+        s.memory.delete(rel, signed(f"delete: {rel}", device))
     versions = s.memory.history.log(limit=2, path=rel) if s.memory.history else []
     return {"restore": versions[1].sha if len(versions) > 1 else None}  # the one before the deletion
 
@@ -208,12 +236,9 @@ def about_me(device: DeviceDep, devices: DevicesDep, s: ServicesDep) -> dict[str
 @router.post("/api/resummarize")
 def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
     rel = note_path(s.memory, req.path)
-    current = _read(s.memory, rel)
-    if current is None:
-        raise HTTPException(404, "no such note")
-    if version_of(current) != req.version:
-        raise HTTPException(409, "the note changed since you opened it; reload it and try again")
-    s.memory.resummarize(rel, f"resummarize: {rel} [{device}]")
+    with s.memory.alone():
+        _check_version(s.memory, rel, req.version)
+        s.memory.resummarize(rel, signed(f"resummarize: {rel}", device))
     return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
 
 

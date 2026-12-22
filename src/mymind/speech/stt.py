@@ -49,6 +49,11 @@ def english_only(model: str) -> bool:
     return model.removesuffix("/").endswith(".en")
 
 
+def mlx_repo(model: str) -> str:
+    """Where MLX gets a Whisper model ("small.en"); a full repository name or path is used as it is."""
+    return model if "/" in model else f"mlx-community/whisper-{model}-mlx"
+
+
 def hint_prompt(hints: list[str] | None) -> str | None:
     """Whisper's initial prompt nudges spelling toward these names."""
     if not hints:
@@ -122,10 +127,6 @@ class MlxSTT(_Base):
 
     name = "mlx"
 
-    def _repo(self) -> str:
-        m = self.model_name
-        return m if "/" in m else f"mlx-community/whisper-{m.replace('.en', '')}-mlx"
-
     def load(self) -> None:
         with installed("stt-mlx"):
             import mlx_whisper  # noqa: F401  (model loads lazily on first call)
@@ -133,7 +134,8 @@ class MlxSTT(_Base):
     def _transcribe(self, audio: np.ndarray, prompt: str | None, language: str | None) -> str:
         import mlx_whisper
 
-        out = mlx_whisper.transcribe(audio, path_or_hf_repo=self._repo(), initial_prompt=prompt, language=language)
+        repo = mlx_repo(self.model_name)
+        out = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, initial_prompt=prompt, language=language)
         return str(out.get("text", ""))
 
 

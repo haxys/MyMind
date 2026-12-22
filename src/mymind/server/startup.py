@@ -22,7 +22,7 @@ from ..nlu.llm import check as check_llm
 from ..nlu.parser import Parser
 from ..nlu.phrasebook import phrases_for
 from ..questions import ModelQuestions, VaultQuestions
-from ..saying import REPLIES, replies_for
+from ..saying import REPLIES, Replies, replies_for
 from ..speech.stt import STT, make_stt
 from ..speech.tts import TTS, make_tts
 from .auth import Devices
@@ -62,6 +62,10 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
         _in_background("mymind-llm", _warm_up, parser.llm, health)
     if memory.embedder is not None:
         _in_background("mymind-embed", _embed_cards, memory, health)
+
+    def replies(language: str) -> Replies:
+        return replies_for(language, cfg.state_dir / REPLIES)
+
     assistant = Assistant(
         memory,
         parser,
@@ -72,9 +76,10 @@ def start(cfg: Config, parts: Parts) -> tuple[Services, Callable[[], None]]:
             VaultQuestions(memory.index, cfg.state_dir / "interview.json"),
             lambda: parser.llm,  # the model in use: settings can switch it
             temperature=cfg.llm.answer_temperature,
+            replies=replies,
         ),
         interview_wait=timedelta(seconds=cfg.interview.wait_s),
-        replies=lambda language: replies_for(language, cfg.state_dir / REPLIES),
+        replies=replies,
         answer_temperature=cfg.llm.answer_temperature,
     )
     devices = Devices(cfg.state_dir)

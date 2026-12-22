@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..core.files import write_whole
+
 CODE_TTL_S = 300
 MAX_ATTEMPTS = 5
 DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$")
@@ -42,11 +44,7 @@ class Devices:
             return {}
 
     def _save(self, path: Path, data: dict[str, Any]) -> None:
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(path)
+        write_whole(path, json.dumps(data, indent=2))
 
     # ------------------------------------------------------------ pairing
     def new_code(self, ttl_s: int = CODE_TTL_S) -> str:

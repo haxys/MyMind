@@ -10,7 +10,6 @@ from conftest import FakeLlm
 from mymind.assistant import Assistant
 from mymind.core.card import CardDraft, EntityKind
 from mymind.core.markdown import parse_card
-from mymind.core.service import MemoryService
 from mymind.interview import Interview
 from mymind.nlu.llm import LlmError
 from mymind.nlu.parser import Parser
@@ -18,16 +17,12 @@ from mymind.questions import REST, ModelQuestions, VaultQuestions, bench
 
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 LONG = " ".join(["The day was long and full of small things worth keeping."] * 8)
-TEMPLATE = "What would you like to remember about {}?"  # asked when the model can't write a question
+TEMPLATE = "Tell me something about {}."  # asked when the model can't write a question
 
 
 @pytest.fixture
-def memory(tmp_path):
-    (tmp_path / "vault").mkdir()
-    m = MemoryService(tmp_path / "vault", tmp_path / "s", history=False)
-    m.scan()
-    yield m
-    m.close()
+def memory(empty_memory):
+    return empty_memory
 
 
 class Clock:
@@ -41,7 +36,7 @@ class Clock:
 class Writer:
     """A model that writes interview questions: the ones given, in turn, or else one about the note's title.
     Records what it was shown and how freely it was asked to write. Asked whether a question is about its subject, it
-    says no to those in `strays`."""
+    says no to those in `strays`, which may give what it says each is about instead (Bob, otherwise)."""
 
     name = "fake-writer"
 
@@ -54,8 +49,10 @@ class Writer:
 
     def complete_json(self, system, user, schema, temperature=0.0):
         if "about_subject" in schema["properties"]:
-            stray = any(user.endswith(f"question: {q}") for q in self.strays)
-            return {"mainly_about": "Bob" if stray else "the subject", "about_subject": not stray}
+            question = user.rpartition("question: ")[2]
+            about = self.strays.get(question, "Bob") if isinstance(self.strays, dict) else "Bob"
+            stray = question in self.strays
+            return {"mainly_about": about if stray else "the subject", "about_subject": not stray}
         self.shown.append(f"{system}\n{user}")
         self.temperatures.append(temperature)
         if self.error:
@@ -356,3 +353,97 @@ def test_the_question_bench_shows_what_the_model_would_ask_first(memory):
         ("Florida Keys", "What did you do there?"),
         ("Sunburn", None),
     ]
+
+
+def test_the_model_may_have_nothing_more_to_ask_but_never_nothing_to_start_with(memory, tmp_path):
+    card(memory, "Oregon")
+    model = Writer("What brought you to Oregon?", "What was the first spring in Oregon like?")
+    questions = source(memory, tmp_path, model)
+    asked = questions.new_subject()
+    questions.follow_up(asked, "We moved there in spring.")
+    opening, follow_up = model.shown
+    assert "nothing more worth asking" not in opening
+    assert "nothing more worth asking" in follow_up
+
+
+@pytest.mark.parametrize(
+    ("kind", "title", "about"),
+    [
+        (EntityKind.PLACE, "Oregon", "Oregon"),
+        (EntityKind.PLACE, "Oregon", "Oregon (place)"),
+        (EntityKind.PERSON, "Alice Reyes", "Alice (person)"),
+        (None, "Cardboard castle movie review", "Cardboard castle movie"),
+    ],
+)
+def test_a_question_the_model_says_is_about_the_subject_is_asked_whatever_its_verdict(
+    memory, tmp_path, kind, title, about
+):
+    if kind:
+        page(memory, kind, title)
+    else:
+        card(memory, title)
+    question = "What was it like for you?"
+    ask = source(memory, tmp_path, Writer(question, strays={question: about})).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+@pytest.mark.parametrize("about", ["the person being asked (person)", "Alice Reyes"])
+def test_so_is_one_about_you_on_your_own_page(memory, tmp_path, about):
+    memory.about_me("Alice Reyes", "laptop")
+    question = "What does a good day look like?"
+    model = Writer(question, strays={question: about})
+    ask = source(memory, tmp_path, model).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+def test_a_question_that_says_most_of_a_cards_title_is_about_that_card(memory, tmp_path):
+    card(memory, "Bob likes to nap on my keyboard when I'm using my computer")
+    question = "What happens when Bob naps on your keyboard while you're using your computer?"
+    ask = source(memory, tmp_path, Writer(question, strays={question: "Bob"})).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+@pytest.mark.parametrize(("title", "about"), [("Alice", "Alice's parents"), ("Dinner with Bob", "Bob")])
+def test_someone_connected_to_the_subject_is_not_the_subject(memory, tmp_path, title, about):
+    if title == "Alice":
+        page(memory, EntityKind.PERSON, title)
+    else:
+        card(memory, title)
+    question = "What do they do for a living?"
+    model = Writer(question, "What do you remember best?", strays={question: about})
+    ask = source(memory, tmp_path, model).new_subject()
+    assert ask is not None
+    assert ask.text == "What do you remember best?"
+
+
+@pytest.mark.parametrize(
+    ("title", "question"),
+    [
+        ("Oregon", "What does Oregon mean to you?"),
+        ("Alice Anne Reyes", "What does Alice mean to you?"),
+        ("My book club", "What does the term 'book club' mean to you?"),
+    ],
+)
+def test_what_does_it_mean_to_you_is_asked_openly_instead(memory, tmp_path, title, question):
+    card(memory, title)
+    ask = source(memory, tmp_path, Writer(question)).new_subject()
+    assert ask is not None
+    assert ask.text == TEMPLATE.format(title)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What does the lighthouse in Oregon mean to you?",
+        "What did Oregon look like to you?",
+        "What does moving to Oregon mean to you now that you've lived there a year?",
+    ],
+)
+def test_a_question_that_asks_more_than_that_is_asked(memory, tmp_path, question):
+    card(memory, "Oregon")
+    ask = source(memory, tmp_path, Writer(question)).new_subject()
+    assert ask is not None
+    assert ask.text == question

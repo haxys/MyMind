@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime
 
+from .answering import Reply
 from .core.card import EntityKind
 from .interview import Ask, Interview
 from .nlu.intents import Undo
@@ -98,6 +100,16 @@ class Session:
     say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
     # reply file for it)
 
+    def reply(self, said: str, card: str | None) -> Reply:
+        """The reply, with the next question: a yes-or-no question first, then the interview's next one."""
+        if self.questions:
+            said = f"{said} {self.questions[0].ask(self.say)}".strip()
+        elif self.asks_next and self.interview:
+            said = f"{said} {self.interview.question.said(self.say)}".strip()
+        if not self.questions:
+            self.asks_next = False
+        return Reply(said, card, asks=bool(self.questions))
+
     def go(self, card: str) -> None:
         self.focus = card
 
@@ -105,3 +117,21 @@ class Session:
         """A card is gone: "that reminds me…" no longer leads to it."""
         if self.focus == card:
             self.focus = None
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One thing said on a device, and the conversation it's part of."""
+
+    said: str
+    device: str
+    when: datetime
+    session: Session
+
+    @property
+    def say(self) -> Replies:
+        return self.session.say
+
+    @property
+    def language(self) -> str:
+        return self.session.language

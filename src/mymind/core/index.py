@@ -152,6 +152,11 @@ class NoteRow:
         return "\n\n".join(dict.fromkeys(t for t in map(str.strip, (self.summary, self.raw, self.sections)) if t))
 
     @property
+    def is_page(self) -> bool:
+        """A person's, place's or project's page, rather than a card."""
+        return self.type in ENTITY_TYPES
+
+    @property
     def day(self) -> str | None:
         """When it happened, else when it was written down (YYYY-MM-DD)."""
         return self.occurred or (self.created or "")[:10] or None

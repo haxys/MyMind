@@ -670,8 +670,9 @@ stop_on_silence  = false
 - **A browser is a paired device.** It signs in with a pairing code like any client; its token lives in an HttpOnly,
   Secure, SameSite=Strict cookie that scripts can't read. Changes from a browser must also carry an `X-MyMind`
   header, which a page on another site can't add. Signing out unpairs it. Apps keep using the bearer token.
-- **Edits are checked against the version they started from**: if the file changed meanwhile (Obsidian, another
-  browser), the save is refused rather than overwriting it. Every save and restore is one history entry naming the
+- **Edits are checked against the version they started from**: if the file changed meanwhile (an interview
+  answer, Obsidian, another browser), both changes are kept: line by line in the text, field by field in the
+  frontmatter. If they change the same part, the save is refused rather than overwriting it. Every save and restore is one history entry naming the
   device. Paths outside the vault's notes (`..`, `.git`, non-markdown files) are refused.
 - **Live settings** cover the swappable parts: speech recognition, voice, language model, embeddings and the
   similarity cutoff. A change is tried before it's applied (the model loads, or answers a probe); if any part of
@@ -903,7 +904,7 @@ the hardware checks in [testing](testing.md), are for the server.
      model sees its title, type, text and up to ten linked notes (300 characters of each), plus this subject's
      questions and answers so far, and writes one question at `[llm] answer_temperature` in the listener's language, or "" when there's nothing more to ask
      (the subject then ends). A question that isn't one spoken question (no "?", two sentences, over 25 words, a note
-     number) or a model that doesn't reply gives "What would you like to remember about …?" instead. Asked subjects
+     number) or a model that doesn't reply gives "Tell me something about …" instead, as does a question too vague to mean much ("What does … mean to you?"). Asked subjects
      rest 30 days, like skipped ones; the answers on them make them less sparse anyway. `mymind
      bench-questions` shows the first questions the model would ask, and how fast.
    - **As built, without a model:** the gaps are people named on two or more cards whose notes don't say how you met (family, by

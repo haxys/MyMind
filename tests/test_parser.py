@@ -222,3 +222,38 @@ def test_a_named_event_is_kept_and_an_ordinary_one_is_not():
     intent = Parser(llm).parse(said)
     assert isinstance(intent, Remember)
     assert intent.events == ("Burning Man",)  # said, and as a name
+
+
+NAP = "Bob likes to nap on my keyboard when I'm using my computer"
+
+
+class Titler:
+    """A model that gives a memory `title`, and shortens it to `shorter` when asked for only a title."""
+
+    name = "titler"
+
+    def __init__(self, title, shorter):
+        self.title, self.shorter = title, shorter
+
+    def complete_json(self, system, user, schema, temperature=0.0):
+        if set(schema["properties"]) == {"title"}:
+            if self.shorter is None:
+                raise LlmError("gone")
+            return {"title": self.shorter}
+        return {"intent": "remember", "title": self.title, "type": "fact"}
+
+
+@pytest.mark.parametrize("said", [f"Remember {NAP}.", f"{NAP}."])
+def test_a_title_as_long_as_the_sentence_is_shortened(said):
+    assert Parser(Titler(NAP, "Bob naps on my keyboard.")).parse(said).title == "Bob naps on my keyboard"
+
+
+@pytest.mark.parametrize("shorter", [None, "", NAP, f"Note: {NAP}", "Cats are great"])
+def test_a_long_title_stays_if_the_model_cant_shorten_it(shorter):
+    assert Parser(Titler(NAP, shorter)).parse(f"Remember {NAP}.").title == NAP
+
+
+def test_a_short_title_is_kept_as_it_is():
+    assert Parser(Titler("Bob naps on my keyboard", "Bob naps")).parse(f"Remember {NAP}.").title == (
+        "Bob naps on my keyboard"
+    )

@@ -26,6 +26,8 @@ RELATED = 10  # linked notes shown with it
 RELATED_CHARS = 300  # of each
 SAME_QUESTION = 85  # out of 100: questions this alike, naming the same people and places, ask the same thing
 
+SAME_REST = 80  # out of 100: how alike, word for word, once the subject's name is left out
+
 ENTITY_KINDS = frozenset(k.value for k in EntityKind)
 
 SCHEMA: dict[str, Any] = {
@@ -38,8 +40,9 @@ QUESTION_PROMPT = """You help a person add to their personal notes by asking the
 You get the note to ask about, some background from notes linked to it, and what they've said so far about it today.
 - Ask about the note's own subject, its title: the person, place, project, event or idea it is about. The background
   is only there so you don't ask what they've already said: never ask about someone or something else from it.
-- If the note is about a person, ask about that person and what they are like or mean to the one you're asking, not
-  about anyone they know. If it's about a place, a project or anything else, ask about that. Say its name.
+- If the note is about a person, ask about that person: what they are like, or have done with the one
+  you're asking, not about anyone they know. If it's about a place, a project or anything else, ask about that. Say
+  its name.
 - Ask about something that neither the note nor the background says yet and they'd want to remember: what
   happened, who was there, how it felt, why it mattered, what came of it. One short, open question,
   spoken to them ("you", "your").
@@ -48,10 +51,12 @@ You get the note to ask about, some background from notes linked to it, and what
 - Use only names and details that appear in the note, the background or their answers. Never assume a detail
   they haven't given (don't ask "how was the snorkeling?" if no one mentioned snorkeling).
 - One question only, no preamble, no note numbers, no brackets.
-- If there is nothing more worth asking about this note, question is "".
-- Write the question in {language}.
+{ending}- Write the question in {language}.
 Reply with JSON only."""
 
+
+# Only once something has been asked: a small model told this at the start takes the easy way out of a sparse note
+NOTHING_MORE = '- If there is nothing more worth asking about this note, question is "".\n'
 
 ABOUT_CHARS = 60
 ABOUT_SCHEMA: dict[str, Any] = {
@@ -66,6 +71,8 @@ ABOUT_SCHEMA: dict[str, Any] = {
 ABOUT_PROMPT = """You check a question that someone is about to be asked. Is this question about the subject?
 - mainly_about: who or what its answer would mostly tell you about.
 - about_subject: true only if that is the subject, or a part of it. Mentioning the subject isn't enough.
+- Every question is put to the person being asked, so "What was it like for you?" isn't about them: name them only
+  if the subject is the person being asked.
 - "She", "it" or "there" is the subject, unless what was just said makes it someone or something else.
 Examples:
 subject: Alice (person). "How did meeting Bob through Alice change you?" -> Bob, false
@@ -111,7 +118,7 @@ class QuestionWriter:
         the model had nothing to ask, didn't reply, or wrote something that can't be asked."""
         prompt = _prompt(topic, said)
         for _ in range(ATTEMPTS):
-            question = self._written(prompt, language)
+            question = self._written(prompt, language, opening=not said)
             if question is None:
                 return None
             if (wrong := self._wrong_with(question, topic, said)) is None:
@@ -125,21 +132,22 @@ class QuestionWriter:
         will, or if the model didn't say."""
         if any(_same_question(question, q) for q in (*topic.asked, *(q for q, _ in said))):
             return "They have already answered that. Ask something else."
-        subject = "the person being asked" if topic.you else topic.title
-        lines = [f"subject: {subject} ({topic.kind})"]
+        lines = [f"subject: {_subject(topic)} ({topic.kind})"]
         lines += [f"just asked: {q}\nthey said: {a}" for q, a in said[-1:]]
         try:
             data = self.llm.complete_json(ABOUT_PROMPT, "\n".join([*lines, f"question: {question}"]), ABOUT_SCHEMA)
         except LlmError as e:
             log.warning("an interview question wasn't checked: %s", e)
             return None
-        if data.get("about_subject") is not False:
+        about = str(data.get("mainly_about") or "")
+        # A small model often names the subject itself, then says the question isn't about it: the name is right
+        if data.get("about_subject") is not False or _is_subject(about, question, topic):
             return None
-        return f"That is about {data.get('mainly_about') or 'something else'}. Ask about {topic.title}."
+        return f"That is about {about or 'something else'}. Ask about {topic.title}."
 
-    def _written(self, prompt: str, language: str) -> str | None:
+    def _written(self, prompt: str, language: str, *, opening: bool) -> str | None:
         """What the model asks, if it can be asked aloud."""
-        system = QUESTION_PROMPT.format(language=_language_name(language))
+        system = QUESTION_PROMPT.format(language=_language_name(language), ending="" if opening else NOTHING_MORE)
         try:
             data = self.llm.complete_json(system, prompt, SCHEMA, self.temperature)
         except LlmError as e:
@@ -151,6 +159,8 @@ class QuestionWriter:
             return None
         question = " ".join(unlink(question).split())
         if not question:
+            if opening:
+                log.warning("the model had nothing to ask")
             return None
         if not _askable(question):
             log.warning("the model's interview question can't be asked: %r", question)
@@ -167,9 +177,38 @@ def _askable(question: str) -> bool:
     return not re.search(r"[.!?？]\s+\S", question[:-1])
 
 
+def _is_subject(about: str, question: str, topic: Topic) -> bool:
+    """What the model says `question` is about is the subject itself, give or take its kind ("Oregon (place)") and
+    words left out. Part of a name is enough for a page ("Alice" for "Alice Reyes"). For a card, the question must
+    also be about most of its title: "What does Bob do?" isn't about "Dinner with Bob"."""
+    about = re.sub(r"\s*\([^)]*\)\s*$", "", about).strip()
+    if about.casefold() in (topic.title.casefold(), _subject(topic).casefold()):
+        return True
+    named, title = terms(about), terms(topic.title)
+    if not named or not named <= title:
+        return False
+    return topic.kind in ENTITY_KINDS or len(title & (named | terms(question))) > len(title) / 2
+
+
+def _subject(topic: Topic) -> str:
+    """The subject as the model is told it when it checks a question."""
+    return "the person being asked" if topic.you else topic.title
+
+
 def _same_question(a: str, b: str) -> bool:
     """The same question, give or take a word; "How did you meet Ana?" and "How did you meet Dan?" are not."""
     return _names(a) == _names(b) and fuzz.token_sort_ratio(a.casefold(), b.casefold()) >= SAME_QUESTION
+
+
+def says_no_more_than(question: str, plain: str, title: str) -> bool:
+    """Whether `question` asks only what `plain` does ("What does … mean to you?", the name left out),
+    whatever `title` is called in it: some of a name, or "the word 'polycule'"."""
+    name = terms(title)
+
+    def rest(text: str) -> list[str]:
+        return [w for w in re.findall(r"\w+", text.casefold()) if w not in name]
+
+    return fuzz.ratio(rest(question), rest(plain)) >= SAME_REST
 
 
 def _names(question: str) -> set[str]:
