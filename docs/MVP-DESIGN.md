@@ -670,8 +670,9 @@ stop_on_silence  = false
 - **A browser is a paired device.** It signs in with a pairing code like any client; its token lives in an HttpOnly,
   Secure, SameSite=Strict cookie that scripts can't read. Changes from a browser must also carry an `X-MyMind`
   header, which a page on another site can't add. Signing out unpairs it. Apps keep using the bearer token.
-- **Edits are checked against the version they started from**: if the file changed meanwhile (Obsidian, another
-  browser), the save is refused rather than overwriting it. Every save and restore is one history entry naming the
+- **Edits are checked against the version they started from**: if the file changed meanwhile (an interview
+  answer, Obsidian, another browser), both changes are kept: line by line in the text, field by field in the
+  frontmatter. If they change the same part, the save is refused rather than overwriting it. Every save and restore is one history entry naming the
   device. Paths outside the vault's notes (`..`, `.git`, non-markdown files) are refused.
 - **Live settings** cover the swappable parts: speech recognition, voice, language model, embeddings and the
   similarity cutoff. A change is tried before it's applied (the model loads, or answers a probe); if any part of

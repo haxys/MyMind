@@ -290,3 +290,23 @@ def test_a_title_another_page_has_is_refused_with_the_reason(cfg, browser):
     r = browser.put("/api/note", json={"path": "people/Zoe.md", "text": "# Alice\n", "version": version}, headers=SAFE)
     assert r.status_code == 409
     assert "Alice" in r.json()["detail"]
+
+
+def test_an_edit_is_combined_with_a_change_made_meanwhile(cfg, browser):
+    _log_in(cfg, browser)
+    path = _paella_path(browser)
+    opened = browser.get("/api/note", params={"path": path}).json()
+    memory = browser.app.state.services.memory
+    memory.edit_card(path, lambda card: card.with_answer("Who cooked?", "Grandpa.", "2026-05-01"), "answer")
+    title = opened["title"]
+    body = {
+        "path": path,
+        "text": opened["text"].replace(f"# {title}", f"# {title}!"),
+        "version": opened["version"],
+        "base": opened["text"],
+    }
+    saved = browser.put("/api/note", json=body, headers=SAFE).json()
+    assert saved["combined"]
+    now = browser.get("/api/note", params={"path": saved["path"]}).json()
+    assert now["title"] == f"{title}!"
+    assert "Grandpa." in now["text"]

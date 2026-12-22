@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ["login", "ask", "notes", "note", "devices", "settings"];
-let open = null; // the note being edited: {path, title, version} (version null for a new note)
+let open = null; // the note being edited: {path, title, version, base} (version null for a new note; base: its text then)
 let deleted = null; // the note just deleted, for "Undo": {path, title, restore}
 
 async function api(method, url, body) {
@@ -196,7 +196,7 @@ async function openNote(path, version) {
   if (version) q.set("version", version.sha);
   const n = await api("GET", `/api/note?${q}`);
   const current = version ? await api("GET", `/api/note?${new URLSearchParams({ path })}`) : n;
-  open = { path: n.path, title: current.title, version: current.version, old: Boolean(version) };
+  open = { path: n.path, title: current.title, version: current.version, base: current.text, old: Boolean(version) };
   $("note-path").textContent = n.path;
   $("note-text").value = current.text;
   const links = showMeta(n);
@@ -261,8 +261,9 @@ async function listVersions(path) {
 
 $("save").addEventListener("click", run(async () => {
   const from = open.path, isNew = open.version === null;
-  const r = await api("PUT", "/api/note", { path: from, text: $("note-text").value, version: open.version });
+  const r = await api("PUT", "/api/note", { path: from, text: $("note-text").value, version: open.version, base: open.base });
   await openNote(r.path);
+  if (r.combined) { $("saved").textContent = "Saved, together with a change made while you were editing."; return; }
   $("saved").textContent = isNew || r.path === from ? "Saved." : `Saved. Its file is now ${r.path}, and links to it follow.`;
 }));
 

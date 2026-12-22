@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -73,7 +74,7 @@ class MemoryService:
         self.committer = DebouncedCommitter(self.history, commit_quiet_s) if self.history else None
         self.watch_quiet_s = watch_quiet_s
         self._watcher: VaultWatcher | None = None
-        self._write_lock = threading.Lock()
+        self._write_lock = threading.RLock()
         self.vectors = Vectors(self.index, embedder)
         self.summarize = summarize  # a card's summary from its transcript; None: summaries are never remade
 
@@ -138,12 +139,13 @@ class MemoryService:
         if not self.vault.is_note_path(path) or not path.exists():
             return False
         rel = self.vault.rel(path)
-        before = self.index.at(rel)
-        changed = self._index_file(path, rel, path.stat().st_mtime)
+        with self.alone():
+            before = self.index.at(rel)
+            changed = self._index_file(path, rel, path.stat().st_mtime)
+            if changed and before:
+                self._follow_title(before, rel)
         if changed:
             log.info("reindexed (outside edit): %s", rel)
-            if before:
-                self._follow_title(before, rel)
             self.embed_soon()
             if self.committer:
                 self.committer.touch(rel)
@@ -180,6 +182,10 @@ class MemoryService:
         self.index.close()
 
     # ------------------------------------------------------------ system writes
+    def alone(self) -> AbstractContextManager[object]:
+        """While this is held, nothing else changes the vault: for reading a note, then changing it by what it says."""
+        return self._write_lock
+
     def write_note(self, rel: str, text: str, message: str | None) -> str:
         """Write a file, index it immediately, and commit it as one history entry. Returns the note's id."""
         with self._write_lock:
@@ -272,8 +278,9 @@ class MemoryService:
 
     def edit_card(self, rel: str, change: Callable[[Card], Card], message: str) -> str:
         """Read a note, apply `change`, write it back as one history entry. Returns the note's id."""
-        card = parse_card(self.vault.read(rel), fallback_title=Path(rel).stem)
-        return self.write_note(rel, render_card(change(card)), message)
+        with self.alone():
+            card = parse_card(self.vault.read(rel), fallback_title=Path(rel).stem)
+            return self.write_note(rel, render_card(change(card)), message)
 
     def add_entity(self, kind: EntityKind, name: str, device: str | None = None) -> str:
         """Create a page for a person, place or project, unless there already is one. Returns its path."""
@@ -292,10 +299,11 @@ class MemoryService:
         """Apply `change` to a person's, place's or project's page, made first if there's none, as one history
         entry. Returns its path."""
         rel = self.vault.entity_path(kind, name)
-        if self.vault.abs(rel).exists():
-            self.edit_card(rel, change, message)
-        else:
-            self.write_note(rel, render_card(change(self.blank_page(kind, name))), message)
+        with self.alone():
+            if self.vault.abs(rel).exists():
+                self.edit_card(rel, change, message)
+            else:
+                self.write_note(rel, render_card(change(self.blank_page(kind, name))), message)
         return rel
 
     def rewrite(self, changes: Mapping[str, str | None], message: str) -> None:
