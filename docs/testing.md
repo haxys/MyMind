@@ -307,9 +307,9 @@ vault works), say each and check the spoken reply and the notes in the web UI:
 
 1. "Ask me something." A question the model wrote about a sparse note, such as "How did you and Theo first get to
    know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
-2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. The new
-   card has your words, a `## Question` section, and is linked to the note (a person under people); Theo's page
-   lists it. Check that no question assumes a detail your notes don't have.
+2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. Theo's
+   page now has an `## Interview` section with the question, the date and your words, and no new card was made.
+   Check that no question assumes a detail your notes don't have.
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.
@@ -317,7 +317,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
    model judges it isn't an answer; if it was taken for the answer, "That wasn't an answer" takes it back and the
    question is asked again.
 6. "Skip." A question on another subject. Start a new interview later: the skipped subject isn't asked about.
-7. "Undo" right after an answer removes its card.
+7. "Undo" right after an answer removes it from the card, and asks its question again.
+   Then ask "How did I meet Theo?" about an answer you kept: the reply comes from his page.
 8. "That's enough." "OK.", and the icon goes back to idle.
 9. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
    what you say next is handled as usual.

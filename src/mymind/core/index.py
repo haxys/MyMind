@@ -21,18 +21,19 @@ from typing import Any
 
 from .card import ENTITY_FOLDERS, Card, EntityKind
 from .naming import norm_key
+from .passages import passages
 from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "5"
+SCHEMA_VERSION = "6"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS notes(
     id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
-    created TEXT, occurred TEXT, summary TEXT, raw TEXT, mtime REAL, hash TEXT,
+    created TEXT, occurred TEXT, summary TEXT, raw TEXT, sections TEXT, mtime REAL, hash TEXT,
     dated INTEGER NOT NULL,  -- the note says when it happened (else `occurred` is when it was written)
     me INTEGER NOT NULL DEFAULT 0  -- a person page marked `me: true`: the person using MyMind
 );
@@ -48,9 +49,10 @@ CREATE TABLE IF NOT EXISTS links(src_id TEXT NOT NULL, target TEXT NOT NULL, tar
                                  reason TEXT, kind TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS links_src ON links(src_id);
 CREATE INDEX IF NOT EXISTS links_target ON links(target_key);
-CREATE TABLE IF NOT EXISTS note_vec(note_id TEXT PRIMARY KEY, vec BLOB NOT NULL);  -- float32, unit length
+CREATE TABLE IF NOT EXISTS note_vec(note_id TEXT NOT NULL, part INTEGER NOT NULL, vec BLOB NOT NULL,
+                                    PRIMARY KEY(note_id, part));  -- one per passage: float32, unit length
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
-    note_id UNINDEXED, title, summary, raw, extra, tokenize='porter unicode61 remove_diacritics 2'
+    note_id UNINDEXED, title, summary, raw, extra, sections, tokenize='porter unicode61 remove_diacritics 2'
 );
 """
 TABLES = ("notes", "note_keys", "note_entities", "links", "notes_fts", "note_vec", "meta")
@@ -71,9 +73,9 @@ _FILTERS = """
          OR n.occurred BETWEEN coalesce(?, '0000') AND coalesce(?, '9999')
          OR substr(n.created, 1, 10) BETWEEN coalesce(?, '0000') AND coalesce(?, '9999'))
 """
-# bm25 column weights: note_id, title, summary, raw, extra. Built from constants only, hence the noqa.
+# bm25 column weights: note_id, title, summary, raw, extra, sections. Built from constants only, hence the noqa.
 _KEYWORD_SQL = (
-    "SELECT n.*, bm25(notes_fts, 0.0, 6.0, 3.0, 1.5, 2.5) AS score,"  # noqa: S608
+    "SELECT n.*, bm25(notes_fts, 0.0, 6.0, 3.0, 1.5, 2.5, 2.0) AS score,"  # noqa: S608
     " snippet(notes_fts, -1, '[', ']', '…', 12) AS snip"
     " FROM notes_fts JOIN notes n ON n.id = notes_fts.note_id"
     " WHERE notes_fts MATCH ? AND" + _FILTERS + " ORDER BY score LIMIT ?"
@@ -82,8 +84,10 @@ _VECTOR_SQL = (
     "SELECT v.note_id, v.vec FROM note_vec v JOIN notes n ON n.id = v.note_id WHERE" + _FILTERS  # noqa: S608
 )
 # Notes still to be embedded: every kind, pages for people, places and projects included.
-_UNEMBEDDED_SQL = "SELECT id, title, summary, raw FROM notes WHERE id NOT IN (SELECT note_id FROM note_vec) LIMIT ?"
-EMBED_CHARS = 2000  # of a card's text: enough for its gist
+_UNEMBEDDED_SQL = (
+    "SELECT id, title, summary, raw, sections FROM notes WHERE id NOT IN (SELECT note_id FROM note_vec) LIMIT ?"
+)
+EMBED_CHARS = 2000  # of a card's text in one vector: enough for a passage's gist
 _FILTER_ONLY_SQL = "SELECT n.* FROM notes n WHERE" + _FILTERS + " ORDER BY n.occurred DESC LIMIT ?"  # noqa: S608
 _RECENT_SQL = (
     "SELECT * FROM notes WHERE (? IS NULL OR type = ?)"
@@ -140,6 +144,12 @@ class NoteRow:
     occurred: str | None
     summary: str
     raw: str
+    sections: str = ""  # its other "## " sections, as written
+
+    @property
+    def text(self) -> str:
+        """Everything written on it, once (a new card's summary and transcript are often the same words)."""
+        return "\n\n".join(dict.fromkeys(t for t in map(str.strip, (self.summary, self.raw, self.sections)) if t))
 
     @property
     def day(self) -> str | None:
@@ -151,13 +161,21 @@ class NoteRow:
 
 
 @dataclass(frozen=True)
+class Related:
+    """A note at the other end of a link (None: a name with no page), and what it's called."""
+
+    title: str
+    note: NoteRow | None = None
+
+
+@dataclass(frozen=True)
 class Connected:
     """A note and how connected it is: what it links to or lists, and the other notes that link to it or list it."""
 
     note: NoteRow
     links_out: int
     mentioned_in: int
-    related: tuple[str, ...]  # the titles of the notes on both ends of those links
+    related: tuple[Related, ...]  # the notes at the other end of those links, those it links to first
 
 
 @dataclass(frozen=True)
@@ -195,6 +213,13 @@ class _Keys:
 
     def add(self, *items: str) -> None:
         self.values.update(k for k in map(norm_key, items) if k)
+
+
+def _texts_to_embed(title: str, summary: str | None, raw: str | None, sections: str | None) -> list[str]:
+    """What a card is found by: its summary and transcript, then each of its sections, all under its title."""
+    said = "\n".join(filter(None, (summary, raw)))
+    pieces = [*passages(said, EMBED_CHARS), *passages(sections or "", EMBED_CHARS)]
+    return ["\n".join(filter(None, (title, piece))) for piece in pieces or [""]]
 
 
 class Index:
@@ -277,8 +302,8 @@ class Index:
             said = _iso_date(card.meta.get("occurred")) or _iso_date(card.meta.get("date"))
             occurred = said or _iso_date(created)
             self.db.execute(
-                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, mtime, hash, dated, me)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, sections,"
+                " mtime, hash, dated, me) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     note_id,
                     relpath,
@@ -288,6 +313,7 @@ class Index:
                     occurred,
                     card.summary,
                     card.raw,
+                    "\n\n".join(filter(None, (card.extra, card.link_notes))),
                     mtime,
                     hash_,
                     bool(said),
@@ -308,8 +334,8 @@ class Index:
             )
             extra = " ".join([*card.tags, *(r.name for r in refs), *card.aliases])
             self.db.execute(
-                "INSERT INTO notes_fts(note_id, title, summary, raw, extra) VALUES(?,?,?,?,?)",
-                (note_id, title, card.summary, card.raw, extra),
+                "INSERT INTO notes_fts(note_id, title, summary, raw, extra, sections) VALUES(?,?,?,?,?,?)",
+                (note_id, title, card.summary, card.raw, extra, "\n".join((card.extra, card.link_notes))),
             )
         return note_id
 
@@ -341,23 +367,24 @@ class Index:
             self.db.execute("DELETE FROM note_vec")
             self.db.execute("INSERT OR REPLACE INTO meta VALUES('embed_model', ?)", (name,))
 
-    def unembedded(self, limit: int) -> list[tuple[str, str]]:
-        """Cards without a vector yet: (id, the text to embed)."""
+    def unembedded(self, limit: int) -> list[tuple[str, list[str]]]:
+        """Cards without vectors yet: (id, the texts to embed: what it says first, then each section)."""
         with self._lock:
             rows = self.db.execute(_UNEMBEDDED_SQL, (limit,)).fetchall()
-        return [(r["id"], "\n".join(filter(None, (r["title"], r["summary"], r["raw"])))[:EMBED_CHARS]) for r in rows]
+        return [(r["id"], _texts_to_embed(r["title"], r["summary"], r["raw"], r["sections"])) for r in rows]
 
     def unembedded_count(self) -> int:
         with self._lock:
             sql = "SELECT count(*) FROM (" + _UNEMBEDDED_SQL.removesuffix(" LIMIT ?") + ")"  # noqa: S608 - constants
             return int(self.db.execute(sql).fetchone()[0])
 
-    def store_vectors(self, vectors: Iterable[tuple[str, bytes]]) -> None:
+    def store_vectors(self, vectors: Iterable[tuple[str, int, bytes]]) -> None:
+        """(id, which of its texts, vector) for each text of `unembedded`."""
         with self._lock, self.db:
-            self.db.executemany("INSERT OR REPLACE INTO note_vec VALUES(?,?)", list(vectors))
+            self.db.executemany("INSERT OR REPLACE INTO note_vec VALUES(?,?,?)", list(vectors))
 
     def vectors(self, filters: SearchFilters | None = None) -> list[tuple[str, bytes]]:
-        """(id, vector) for every embedded card that passes `filters`."""
+        """(id, vector) for every embedded passage of the cards that pass `filters`."""
         with self._lock:
             rows = self.db.execute(_VECTOR_SQL, self._filter_params(filters or SearchFilters())).fetchall()
         return [(r["note_id"], r["vec"]) for r in rows]
@@ -366,8 +393,9 @@ class Index:
     @staticmethod
     def _row(r: sqlite3.Row) -> NoteRow:
         return NoteRow(
-            r["id"], r["path"], r["title"], r["type"], r["created"], r["occurred"], r["summary"] or "", r["raw"] or ""
-        )
+            r["id"], r["path"], r["title"], r["type"], r["created"], r["occurred"], r["summary"] or "", r["raw"] or "",
+            r["sections"] or "",
+        )  # fmt: skip
 
     def recent(self, limit: int = 50, type: str | None = None) -> list[NoteRow]:
         """The newest notes first (by when they happened, else when they were written), optionally of one type."""
@@ -484,9 +512,17 @@ class Index:
                 incoming.setdefault(dst, {})[src] = None
         connected = []
         for note_id, note in notes.items():
-            sources = [notes[i].title for i in incoming.get(note_id, {}) if i in notes]
-            related = tuple(dict.fromkeys([*names.get(note_id, {}), *sources]))
-            connected.append(Connected(note, links_out.get(note_id, 0), len(sources), related))
+            sources = [notes[i] for i in incoming.get(note_id, {}) if i in notes]
+            found: dict[str, Related] = {}
+            for name in names.get(note_id, {}):
+                ends: list[NoteRow | None] = [
+                    notes[i] for i in owner.get(norm_key(name), ()) if i in notes and i != note_id
+                ]
+                for end in ends or [None]:
+                    found.setdefault(end.id if end else name, Related(end.title if end else name, end))
+            for source in sources:
+                found.setdefault(source.id, Related(source.title, source))
+            connected.append(Connected(note, links_out.get(note_id, 0), len(sources), tuple(found.values())))
         return connected
 
     def backlinks(self, note_id: str) -> list[dict[str, Any]]:

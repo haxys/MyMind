@@ -25,10 +25,11 @@ class Ask:
 
     subject: str  # what it's about, as a key: asked about again only once it's no longer resting
     text: str  # the question, in English
-    about: str = ""  # the name of the person or place, or the title of the card, the answer is linked to
+    about: str = ""  # the name of the person or place, or the title of the card, the answer is added to
     kind: str = ""  # "person", "place" or "card"
     topic: str = ""  # what the answer is about, said when it's filed: "meeting Annabel"
     key: str = ""  # the question's reply entry, to ask it in the listener's language ({name} is `about`)
+    note: str = ""  # the id of the note it's about, if it has one
 
     def said(self, say: Replies) -> str:
         """The question in `say`'s language."""

@@ -17,7 +17,7 @@ from .llm import LlmClient, LlmError
 
 log = logging.getLogger(__name__)
 
-NOTE_CHARS = 600  # of each note's own words: enough for a memory, short enough to stay fast
+NOTE_CHARS = 1200  # of each note's own words: enough for a memory, short enough to stay fast
 ANSWER_CHARS = 300  # one or two short sentences fit with room to spare; a model that loops is stopped here
 
 

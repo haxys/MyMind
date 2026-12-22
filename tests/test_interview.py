@@ -179,36 +179,67 @@ def test_without_a_working_model_what_the_rules_dont_recognise_is_the_answer(mem
     assert say(a, "Mostly roses.").text.endswith("What else about the garden?")
 
 
-def test_an_answer_becomes_a_card_in_your_words_with_the_question_linked_to_what_it_is_about(memory):
-    a = assistant(memory, "the garden", title="Roses and a fig tree")
-    say(a, "Ask me something.")
-    said = "Mostly roses, and a fig tree by the wall."
-    reply = say(a, said)
-    assert reply.text == "Saved as your answer about the garden. What else about the garden?"
-    card = the_card(memory, reply)
-    assert card.title == "Roses and a fig tree"
-    assert card.raw == said
-    assert "Tell me about the garden." in card.extra
-    assert card.meta["places"] == ["[[the garden]]"]
-
-
-def test_an_answer_about_someone_shows_on_their_page(memory):
-    a = assistant(memory, FRIEND, kind="person")
-    say(a, "Ask me something.")
-    reply = say(a, "At a film club in our first year of college.")
-    page = memory.index.resolve(FRIEND)[0]
-    card = memory.index.id_for_path(reply.card)
-    assert card in {b["id"] for b in memory.index.backlinks(page.id)}
-
-
-def test_an_answer_about_a_card_links_to_it_and_leaves_it_as_it_was(memory):
+def test_an_answer_goes_on_the_card_it_is_about_in_your_words_with_the_question(memory):
     rel = memory.remember(CardDraft("Saw the northern lights", "Saw the northern lights.", type="event"))[1]
-    before = memory.vault.read(rel)
     a = assistant(memory, "Saw the northern lights", kind="card")
+    before = memory.index.count()
     say(a, "Ask me something.")
-    reply = say(a, "In Tromsø, the winter before last.")
-    assert [link.target for link in the_card(memory, reply).links] == ["Saw the northern lights"]
+    said = "In Tromsø, the winter before last."
+    reply = say(a, said)
+    assert reply.text.startswith("Saved as your answer about Saw the northern lights.")
+    assert reply.card == rel
+    assert memory.index.count() == before  # no new card
+    card = the_card(memory, reply)
+    assert card.summary == "Saw the northern lights."
+    assert "### Tell me about Saw the northern lights." in card.extra
+    assert said in card.extra
+
+
+def test_a_second_answer_follows_the_first_on_the_same_card(memory):
+    a = assistant(memory, "the garden")
+    say(a, "Ask me something.")
+    first = say(a, "Mostly roses.")
+    second = say(a, "A fig tree by the wall.")
+    assert second.card == first.card
+    extra = the_card(memory, second).extra
+    assert extra.count("## Interview\n") == 1
+    assert extra.index("Mostly roses.") < extra.index("What else about the garden?") < extra.index("A fig tree")
+
+
+def test_an_answer_about_someone_with_no_page_yet_makes_one_and_one_undo_takes_it_back(memory):
+    a = assistant(memory, "Zanele", kind="person")
+    say(a, "Ask me something.")
+    rel = say(a, "At a film club in our first year of college.").card
+    assert memory.index.resolve("Zanele")[0].path == rel
+    assert rel.startswith("people/")
+    say(a, "undo")
+    assert memory.index.resolve("Zanele") == []
+
+
+def test_people_an_answer_names_are_linked_from_the_card(memory):
+    a = assistant(memory, "the garden", people=[FRIEND])
+    say(a, "Ask me something.")
+    reply = say(a, f"{FRIEND} helped me plant it.")
+    assert the_card(memory, reply).meta["people"] == [f"[[{FRIEND}]]"]
+
+
+def test_undoing_an_answer_leaves_the_rest_of_its_card(memory):
+    rel = memory.remember(CardDraft("The garden", "Behind the old house."))[1]
+    before = memory.vault.read(rel)
+    a = assistant(memory, "The garden", kind="card")
+    say(a, "Ask me something.")
+    say(a, "Mostly roses.")
+    assert say(a, "undo").text.endswith("Tell me about The garden.")
     assert memory.vault.read(rel) == before
+
+
+def test_an_answer_about_a_card_deleted_meanwhile_is_still_saved(memory):
+    rel = memory.remember(CardDraft("The garden", "Behind the old house."))[1]
+    a = assistant(memory, "The garden", kind="card")
+    say(a, "Ask me something.")
+    memory.delete(rel, "delete")
+    reply = say(a, "Mostly roses.")
+    assert the_card(memory, reply).raw == "Mostly roses."
 
 
 def test_new_names_in_an_answer_are_offered_pages_before_the_next_question(memory):

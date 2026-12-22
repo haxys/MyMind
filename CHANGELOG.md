@@ -4,6 +4,22 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Changed
+- **Interview answers go on the card they're about** instead of becoming new cards: the question and your own words
+  are added under `## Interview`, and "undo" takes them back off.
+- **Interview questions know what you've already said:** the model reads what linked notes say, not only their
+  titles, and a question already answered isn't asked again.
+
+### Added
+- **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;
+  `--apply` does it, and `--undo` takes it back.
+
+### Fixed
+- **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.
+  The index is rebuilt once, by itself, when the server starts.
+- Interviews no longer ask about the answers you just gave.
+- Lines under `## Links` that aren't links to notes are kept when MyMind changes a card.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

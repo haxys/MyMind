@@ -101,6 +101,11 @@ def _links(sections: dict[str, str], preamble: str) -> list[Link]:
     return links
 
 
+def _link_notes(section: str) -> str:
+    """What is written under "## Links" besides links to notes: a web address, a remark."""
+    return "\n".join(line for line in section.split("\n") if line.strip() and not LINK_LINE_RE.match(line))
+
+
 def parse_card(text: str, fallback_title: str = "") -> Card:
     meta, body = split_frontmatter(text)
     title, preamble, sections, headings = _sections(body)
@@ -114,6 +119,7 @@ def parse_card(text: str, fallback_title: str = "") -> Card:
         raw=_unquote(sections.get(RAW_HEADING, "")),
         links=_links(sections, preamble),
         extra=extra,
+        link_notes=_link_notes(sections.get(LINKS_HEADING, "")),
     )
 
 
@@ -134,9 +140,10 @@ def render_card(card: Card) -> str:
     if card.extra.strip():  # sections of your own, as you wrote them
         parts.append(f"\n{card.extra.strip()}\n")
     explicit = [ln for ln in card.links if ln.kind == LinkKind.EXPLICIT]
-    if explicit:
+    if explicit or card.link_notes:
         parts.append("\n## Links\n")
         parts += [f"- [[{ln.target}]]" + (f": {ln.reason}" if ln.reason else "") + "\n" for ln in explicit]
+        parts += [f"{card.link_notes}\n"] if card.link_notes else []
     if card.raw.strip():
         quoted = "\n".join(f"> {line}" if line else ">" for line in card.raw.strip().split("\n"))
         parts.append(f"\n## Raw capture\n{quoted}\n")

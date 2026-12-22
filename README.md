@@ -241,12 +241,14 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **Be interviewed:** "Ask me something" (or "interview me") starts questions about the sparse parts of your notes:
   the ones with little written and few links, those you mention most first. The language model writes each question
   from the note, and follow-ups from what you answer (without a model, fixed questions ask how you met someone, the
-  story behind a place, or when something happened). Each answer is saved as a new card in your own words, with the
-  question, linked to what it's about, and the next question follows (up to two more on the same subject, then
+  story behind a place, or when something happened). Each answer is added to the card it's about, in your own words
+  under the question (`## Interview`), and the next question follows (up to two more on the same subject, then
   another). A subject you've been asked about rests for a month. Something else said in between is handled as usual, and the question
   stays open. "Skip" or "next" moves on and leaves that subject alone for a month; "stop", "that's enough" or "not
   now" ends it, as does two minutes without a reply. "Undo" (or "that wasn't an answer") takes back the last answer
-  and asks its question again. MyMind never starts an interview by itself.
+  and asks its question again. MyMind never starts an interview by itself. Answers from before 0.6 are cards of
+  their own: `mymind merge-answers`, on the server, shows which card each would move to, `--apply` moves them, and
+  `--undo` takes that back.
 - **Notes on people and places:** what you write on a person's or place's page ("We got together in June 2015") is
   found like any card when you ask about them.
 - **Web UI:** open `https://<server>:8443/` in a browser. The certificate is the server's own, so the browser warns

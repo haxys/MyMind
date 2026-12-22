@@ -79,10 +79,11 @@ Question = NewName | GuessName | AddLink | DoChange | DeleteNote
 
 @dataclass(frozen=True)
 class FiledAnswer:
-    """The card an interview answer was saved as: undoing it asks its question again."""
+    """The card an interview answer was added to, and how it reads there: undoing it asks its question again."""
 
     card: str
     asked: Ask
+    section: str  # "" for an answer saved as a card of its own
 
 
 @dataclass

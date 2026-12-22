@@ -211,18 +211,81 @@ def test_a_skipped_subject_rests_too(memory, tmp_path):
     assert Interview.start(source(memory, tmp_path, Writer(), clock)) is None
 
 
-def test_an_answer_is_filed_as_a_card_linked_to_the_subject(memory, tmp_path):
-    card(memory, "Saw a heron")
-    writer = Writer("Where did you see the heron?")
-    llm = FakeLlm({"intent": "remember", "title": "Heron by the canal", "type": "event", "when": None, "people": [],
+def interviewed(memory, tmp_path, writer):
+    llm = FakeLlm({"intent": "remember", "title": "An answer", "type": "event", "when": None, "people": [],
                    "places": [], "tags": []})  # fmt: skip
     a = Assistant(memory, Parser(llm), questions=source(memory, tmp_path, writer))
-    assert a.handle("Ask me a question.", device="air", spoken_at=NOW).text == "Where did you see the heron?"
-    reply = a.handle("By the canal, on my walk.", device="air", spoken_at=NOW)
-    assert reply.card is not None
+    return lambda text: a.handle(text, device="air", spoken_at=NOW)
+
+
+def test_an_answer_is_added_to_the_card_it_is_about(memory, tmp_path):
+    card(memory, "Saw a heron")
+    say = interviewed(memory, tmp_path, Writer("Where did you see the heron?"))
+    assert say("Ask me a question.").text == "Where did you see the heron?"
+    reply = say("By the canal, on my walk.")
     filed = parse_card(memory.vault.read(reply.card))
-    assert "Saw a heron" in [link.target for link in filed.links]
+    assert filed.title == "Saw a heron"
     assert "Where did you see the heron?" in filed.extra
+    assert "By the canal, on my walk." in filed.extra
+
+
+def test_answers_never_become_something_to_ask_about(memory, tmp_path):
+    card(memory, "Saw a heron")
+    card(memory, "Trip journal", summary=LONG)
+    say = interviewed(memory, tmp_path, Writer("Where was it?", "", "What was the trip?", ""))
+    say("Ask me a question.")
+    assert say("By the canal.").text.endswith("What was the trip?")
+    assert say("A week in the hills.").text.endswith("That's all I have to ask for now.")
+
+
+def answer_card(memory, title, question, words, **details):
+    """An interview answer as saved before 0.6: a card of its own."""
+    draft = CardDraft(title, words, words, extra=f"## Question\n\n{question}", **details)
+    return memory.remember(draft, created=NOW)[1]
+
+
+def test_an_old_answer_card_is_not_asked_about(memory, tmp_path):
+    page(memory, EntityKind.PERSON, "Alice")
+    answer_card(memory, "Met on an app", "How did you meet Alice?", "On a dating app.", people=["Alice"])
+    assert first_subjects(source(memory, tmp_path, Writer())) == ["Alice"]
+
+
+def test_the_model_reads_what_linked_notes_say_both_ways(memory, tmp_path):
+    page(memory, EntityKind.PLACE, "The river", "Cold even in August.")
+    card(memory, "Picnic", places=["The river"])
+    for i in range(12):
+        card(memory, f"Swim {i}", places=["The river"], summary=LONG)
+    answer_card(memory, "Found on a map", "How did you find it?", "On an old map.", places=["The river"])
+    model = Writer()
+    questions = source(memory, tmp_path, model)
+    covered = []
+    while ask := questions.new_subject(avoid=covered):
+        covered.append(ask.subject)
+    shown = {re.search(r"^title: (.*)$", s, re.MULTILINE).group(1): s for s in model.shown}
+    assert "Cold even in August." in shown["Picnic"]  # what it links to
+    assert "On an old map." in shown["The river"]  # what links to it, answers first
+    assert max(map(len, model.shown)) < 10_000  # about 2,500 tokens
+
+
+@pytest.mark.parametrize("again", ["How did you meet Alice?", "How did you first meet Alice?"])
+def test_an_answered_question_is_not_asked_again_about_a_linked_note(memory, tmp_path, again):
+    page(memory, EntityKind.PERSON, "Alice", LONG)
+    rel = memory.index.resolve("Alice")[0].path
+    memory.edit_card(rel, lambda c: c.with_answer("How did you meet Alice?", "On an app.", "2026-12-18"), "answer")
+    card(memory, "Dinner", people=["Alice"])
+    ask = source(memory, tmp_path, Writer(again)).new_subject()
+    assert ask is not None
+    assert ask.text == TEMPLATE.format("Dinner")
+
+
+def test_the_same_question_about_someone_else_can_be_asked(memory, tmp_path):
+    page(memory, EntityKind.PERSON, "Alice", LONG)
+    rel = memory.index.resolve("Alice")[0].path
+    memory.edit_card(rel, lambda c: c.with_answer("How did you meet Alice?", "On an app.", "2026-12-18"), "answer")
+    card(memory, "Dinner", people=["Alice", "Alicia"])
+    ask = source(memory, tmp_path, Writer("How did you meet Alicia?")).new_subject()
+    assert ask is not None
+    assert ask.text == "How did you meet Alicia?"
 
 
 def test_the_question_bench_shows_what_the_model_would_ask_first(memory):

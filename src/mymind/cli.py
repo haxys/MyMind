@@ -190,6 +190,38 @@ def cmd_find(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_merge_answers(args: argparse.Namespace) -> int:
+    from .core.service import UndoError
+    from .merge_answers import UNDO_AS, AnswerMerger
+
+    eng = _mymind(_cfg(args))
+    try:
+        eng.scan()
+        if args.undo:
+            try:
+                print(f"undone: {eng.undo(UNDO_AS)}")
+            except UndoError as e:
+                print(e)
+                return 1
+            return 0
+        merger = AnswerMerger(eng)
+        plan = merger.plan()
+        for move in plan.moves:
+            print(f"{move.title}\n  -> {move.subject.title}{'' if move.subject.path else ' (a new page)'}")
+        for title, why in plan.left:
+            print(f"{title}\n  left as it is: {why}")
+        if not plan.moves:
+            print("No interview answers to merge.")
+        elif args.apply:
+            merger.apply(plan)
+            print(f"Merged {len(plan.moves)}. To take it all back: mymind merge-answers --undo")
+        else:
+            print(f"{len(plan.moves)} to merge; nothing is changed yet. To do it: mymind merge-answers --apply")
+    finally:
+        eng.close()
+    return 0
+
+
 def cmd_watch(args: argparse.Namespace) -> int:
     logging.getLogger().setLevel(logging.INFO)
     eng = _mymind(_cfg(args))
@@ -533,6 +565,13 @@ def _vault_and_server_commands(sub: argparse._SubParsersAction[argparse.Argument
     p = sub.add_parser("watch", help="reindex on edits until stopped (the server does this itself)")
     p.add_argument("--vault")
     p.set_defaults(fn=cmd_watch)
+
+    p = sub.add_parser("merge-answers", help="move old interview answers onto the cards they're about (a preview)")
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--apply", action="store_true", help="make the changes the preview shows")
+    how.add_argument("--undo", action="store_true", help="take back the last --apply")
+    p.add_argument("--vault")
+    p.set_defaults(fn=cmd_merge_answers)
 
     p = sub.add_parser("history", help="show the vault's version history")
     p.add_argument("-n", type=int, default=20)

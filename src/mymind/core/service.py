@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -207,10 +207,36 @@ class MemoryService:
         """Create a page for a person, place or project, unless there already is one. Returns its path."""
         rel = self.vault.entity_path(kind, name)
         if not self.vault.abs(rel).exists():
-            page = Card(meta={"id": str(ULID()), "type": kind.value}, title=name)
             where = f" [{device}]" if device else ""
-            self.write_note(rel, render_card(page), f"add {kind.value}: {name}{where}")
+            self.write_note(rel, render_card(self.blank_page(kind, name)), f"add {kind.value}: {name}{where}")
         return rel
+
+    @staticmethod
+    def blank_page(kind: EntityKind, name: str) -> Card:
+        """A page for a person, place or project, not written yet."""
+        return Card(meta={"id": str(ULID()), "type": kind.value}, title=name)
+
+    def edit_page(self, kind: EntityKind, name: str, change: Callable[[Card], Card], message: str) -> str:
+        """Apply `change` to a person's, place's or project's page, made first if there's none, as one history
+        entry. Returns its path."""
+        rel = self.vault.entity_path(kind, name)
+        if self.vault.abs(rel).exists():
+            self.edit_card(rel, change, message)
+        else:
+            self.write_note(rel, render_card(change(self.blank_page(kind, name))), message)
+        return rel
+
+    def rewrite(self, changes: Mapping[str, str | None], message: str) -> None:
+        """Write (or, for None, delete) many notes as one history entry, so one undo takes it all back."""
+        if self.committer:
+            self.committer.flush()  # outside edits get their own entry first
+        if self.history:
+            self.history.commit("external edit")
+        with self._write_lock:
+            for rel, text in changes.items():
+                self._put_back(rel, text)
+            if self.history:
+                self.history.commit(message)
 
     def set_me(self, name: str, device: str | None = None) -> str:
         """Mark `name`'s person page (made if need be) as you, and no other. Returns its path."""

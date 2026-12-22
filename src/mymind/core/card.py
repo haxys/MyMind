@@ -6,7 +6,8 @@ Pure data; no file formats or storage here. Serialization lives in `markdown.py`
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Collection
+import re
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, Literal
@@ -52,6 +53,17 @@ class EntityRef:
     name: str
 
 
+INTERVIEW_HEADING = "## Interview"  # the section of a card that holds what you answered about it
+_INTERVIEW = re.compile(rf"^{INTERVIEW_HEADING}[ \t]*$", re.MULTILINE)
+_NEXT_SECTION = re.compile(r"^## ", re.MULTILINE)
+
+
+def answered_section(question: str, answer: str, day: str) -> str:
+    """One interview answer as written on a card: the question, the day it was answered, and your words."""
+    words = "\n".join(f"\\{line}" if line.startswith("#") else line for line in answer.strip().split("\n"))
+    return f"### {' '.join(question.split())}\n\n*{day}*\n\n{words}"  # (a "#" of yours isn't a heading)
+
+
 GENERATED = "generated"  # frontmatter: fingerprints of the transcript and the summary made from it
 SummaryState = Literal["untracked", "current", "rewrite", "stale"]
 
@@ -84,6 +96,7 @@ class Card:
     raw: str = ""
     links: list[Link] = field(default_factory=list)
     extra: str = ""  # any other "## " sections, kept as written
+    link_notes: str = ""  # lines under "## Links" that aren't links to notes, kept as written
 
     @property
     def id(self) -> str | None:
@@ -122,6 +135,27 @@ class Card:
             return "current"
         return "rewrite" if self.summary_is_generated() else "stale"
 
+    def with_answer(
+        self, question: str, answer: str, day: str, people: Iterable[str] = (), places: Iterable[str] = ()
+    ) -> Card:
+        """This card with an interview answer added, after any earlier ones; nothing already on it changes. `people`
+        and `places`: those the answer names, added to the card's."""
+        section = answered_section(question, answer, day)
+        extra = self.extra.strip()
+        if found := _INTERVIEW.search(extra):
+            after = _NEXT_SECTION.search(extra, found.end())
+            end = after.start() if after else len(extra)
+            extra = f"{extra[:end].rstrip()}\n\n{section}\n\n{extra[end:]}".strip()
+        else:
+            extra = f"{extra}\n\n{INTERVIEW_HEADING}\n\n{section}".strip()
+        meta = dict(self.meta)
+        for fld, names in (("people", people), ("places", places)):
+            listed = _as_list(meta.get(fld))
+            known = {norm_key(n) for n in (self.title, *self.aliases, *map(strip_wikilink, listed))}
+            if new := [f"[[{n}]]" for n in dict.fromkeys(names) if norm_key(n) not in known]:
+                meta[fld] = [*listed, *new]
+        return replace(self, meta=meta, extra=extra)
+
     def rename_entity(self, old: str, new: str, kinds: Collection[EntityKind] = tuple(EntityKind)) -> Card:
         """This card with `old` as a person, place or project (of these kinds) changed to `new`."""
         meta, key = dict(self.meta), norm_key(old)
@@ -154,7 +188,7 @@ class CardDraft:
     places: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
-    extra: str = ""  # further "## " sections (an interview answer's question)
+    extra: str = ""  # further "## " sections
     source: str = "voice"
     device: str | None = None
 

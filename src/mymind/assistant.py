@@ -18,7 +18,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from .answering import Answers, Reply
-from .core.card import CardDraft, EntityKind
+from .core.card import Card, CardDraft, EntityKind, answered_section
 from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.service import MemoryService, UndoError
@@ -49,21 +49,8 @@ from .saying import Replies, replies_for
 
 log = logging.getLogger(__name__)
 
-QUESTION = "## Question"
 INTERVIEW_WAIT = timedelta(minutes=2)  # with no reply for this long, the interview ends quietly
 FRESH = timedelta(minutes=5)  # a change older than this is named, and asked about, before it is undone
-
-
-def answer_to(draft: CardDraft, asked: Ask, say: Replies) -> CardDraft:
-    """An answer's card: what you said, with the question it answers (as it was asked), linked to what it's about."""
-    extra = f"{QUESTION}\n\n{asked.said(say)}"
-    match asked.kind:
-        case "person":
-            return replace(draft, extra=extra, people=list(dict.fromkeys([*draft.people, asked.about])))
-        case "place":
-            return replace(draft, extra=extra, places=list(dict.fromkeys([*draft.places, asked.about])))
-        case _:
-            return replace(draft, extra=extra, links=[*draft.links, CardLink(asked.about, asked.topic or None)])
 
 
 class Assistant:
@@ -241,7 +228,7 @@ class Assistant:
             session.focus = None
         said = session.say("undone", what=what)
         filed = session.last_answer
-        if filed and session.interview and not self.memory.vault.abs(filed.card).exists():  # an answer: ask again
+        if filed and session.interview and not self._still_there(filed):  # it was an answer: ask again
             session.last_answer, session.asks_next = None, False
             if again := session.interview.reopen():
                 said = f"{said} {again.said(session.say)}"
@@ -299,14 +286,13 @@ class Assistant:
         return self._ask(ask, session.say, session.say("skipped"))
 
     def _take_answer(self, intent: InterviewAnswer, said: str, device: str, when: datetime, session: Session) -> Reply:
-        """Save the answer as a new card about what was asked, then ask the next question (after any names)."""
+        """Add the answer to the card it was asked about, then ask the next question (after any names)."""
         if session.interview is None:  # it ended meanwhile (another capture from this device)
             return self._remember(intent.memory, said, device, when, session)
         asked = session.interview.question
         draft, matches = self._draft(intent.memory, said, device, when, session.language)
-        rel = self._save(answer_to(self._about_you(draft, intent.memory, device, session), asked, session.say), when,
-                         session)  # fmt: skip
-        session.last_answer = FiledAnswer(rel, asked)
+        filed = self._file_answer(self._about_you(draft, intent.memory, device, session), asked, when, session)
+        session.last_answer, rel = filed, filed.card
         session.questions.extend(self._questions(rel, matches))
         reply = session.say("saved_answer", topic=asked.topic_said(session.say))
         if session.interview.answered(intent.memory.text) is None:
@@ -317,6 +303,38 @@ class Assistant:
         else:
             reply = f"{reply} {session.interview.question.said(session.say)}"
         return self._with_next(reply, session, rel)
+
+    def _file_answer(self, draft: CardDraft, asked: Ask, when: datetime, session: Session) -> FiledAnswer:
+        """Add what was said to the card asked about: its page is made if there's none yet. If that card was deleted
+        meanwhile, the answer becomes a card of its own."""
+        question, day = asked.said(session.say), when.date().isoformat()
+
+        def add(card: Card) -> Card:
+            return card.with_answer(question, draft.raw, day, draft.people, draft.places)
+
+        message = f"answer about {asked.about} [{draft.device}]"
+        if note := self._asked_about(asked):
+            rel = note.path
+            self.memory.edit_card(rel, add, message)
+        elif asked.kind in (EntityKind.PERSON, EntityKind.PLACE):
+            rel = self.memory.edit_page(EntityKind(asked.kind), asked.about, add, message)
+        else:
+            return FiledAnswer(self._save(draft, when, session), asked, "")
+        session.go(rel)
+        return FiledAnswer(rel, asked, answered_section(question, draft.raw, day))
+
+    def _asked_about(self, asked: Ask) -> NoteRow | None:
+        """The note a question was about, as it is now."""
+        if asked.note and (note := self.memory.index.get(asked.note)):
+            return note
+        named = self.memory.index.resolve(asked.about)
+        if asked.kind in (EntityKind.PERSON, EntityKind.PLACE):
+            named = [n for n in named if n.type == asked.kind]
+        return named[0] if named else None
+
+    def _still_there(self, filed: FiledAnswer) -> bool:
+        path = self.memory.vault.abs(filed.card)
+        return path.exists() and filed.section in self.memory.vault.read(filed.card)
 
     @staticmethod
     def _ask(ask: Ask, say: Replies, said: str = "") -> Reply:

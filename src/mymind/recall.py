@@ -137,7 +137,7 @@ class Searcher:
             )
             for i in rows
         ]
-        hits.sort(key=lambda h: (h.note.type in ENTITY_TYPES, -h.score, h.note.occurred or ""))
+        hits.sort(key=lambda h: (_is_bio(h.note), -h.score, h.note.occurred or ""))
         return hits[:limit]
 
     def _by_words(self, words: str, filters: SearchFilters) -> list[NoteRow]:
@@ -163,7 +163,10 @@ class Searcher:
             log.warning("stored vectors don't match the model's; re-embedding is needed")
             return {}
         sims = matrix @ (meaning / (np.linalg.norm(meaning) or 1.0))
-        return {note_id: float(sim) for (note_id, _), sim in zip(stored, sims, strict=True)}
+        closest: dict[str, float] = {}  # a card is as close as its closest passage
+        for (note_id, _), sim in zip(stored, sims, strict=True):
+            closest[note_id] = max(float(sim), closest.get(note_id, -1.0))
+        return closest
 
     def _closest(self, similarity: dict[str, float]) -> list[NoteRow]:
         """The cards close enough to the question by meaning alone, closest first."""
@@ -173,12 +176,18 @@ class Searcher:
 
 
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:
-    return sorted(notes, key=lambda n: n.type in ENTITY_TYPES)  # stable: each keeps its order
+    return sorted(notes, key=_is_bio)  # stable: each keeps its order
+
+
+def _is_bio(note: NoteRow) -> bool:
+    """A page with only a line or two about who or what it is. With sections of its own (what you answered about
+    someone, say) it holds memories, and ranks like any card."""
+    return note.type in ENTITY_TYPES and not note.sections.strip()
 
 
 def can_answer(note: NoteRow) -> bool:
     """A card, or a page with something written on it: a page that is only a name holds no answer."""
-    return note.type not in ENTITY_TYPES or bool(note.summary.strip() or note.raw.strip())
+    return note.type not in ENTITY_TYPES or bool(note.text)
 
 
 def _weights(index: Index, words: str) -> dict[str, float]:
