@@ -17,7 +17,7 @@ from mymind.questions import REST, ModelQuestions, VaultQuestions, bench
 
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 LONG = " ".join(["The day was long and full of small things worth keeping."] * 8)
-TEMPLATE = "What would you like to remember about {}?"  # asked when the model can't write a question
+TEMPLATE = "Tell me something about {}."  # asked when the model can't write a question
 
 
 @pytest.fixture
@@ -417,3 +417,33 @@ def test_someone_connected_to_the_subject_is_not_the_subject(memory, tmp_path, t
     ask = source(memory, tmp_path, model).new_subject()
     assert ask is not None
     assert ask.text == "What do you remember best?"
+
+
+@pytest.mark.parametrize(
+    ("title", "question"),
+    [
+        ("Oregon", "What does Oregon mean to you?"),
+        ("Alice Anne Reyes", "What does Alice mean to you?"),
+        ("My book club", "What does the term 'book club' mean to you?"),
+    ],
+)
+def test_what_does_it_mean_to_you_is_asked_openly_instead(memory, tmp_path, title, question):
+    card(memory, title)
+    ask = source(memory, tmp_path, Writer(question)).new_subject()
+    assert ask is not None
+    assert ask.text == TEMPLATE.format(title)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What does the lighthouse in Oregon mean to you?",
+        "What did Oregon look like to you?",
+        "What does moving to Oregon mean to you now that you've lived there a year?",
+    ],
+)
+def test_a_question_that_asks_more_than_that_is_asked(memory, tmp_path, question):
+    card(memory, "Oregon")
+    ask = source(memory, tmp_path, Writer(question)).new_subject()
+    assert ask is not None
+    assert ask.text == question

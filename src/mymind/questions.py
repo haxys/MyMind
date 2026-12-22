@@ -13,9 +13,10 @@ left unanswered (you stopped, or went quiet) can come back.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import chain, zip_longest
@@ -27,12 +28,15 @@ from .core.index import Connected, Index, NoteRow
 from .core.markdown import unlink
 from .interview import Ask
 from .nlu.llm import LlmClient
-from .nlu.question import Linked, QuestionWriter, Topic
-from .saying import ENGLISH, replies_for
+from .nlu.question import Linked, QuestionWriter, Topic, says_no_more_than
+from .saying import ENGLISH, Replies, replies_for
+
+log = logging.getLogger(__name__)
 
 REST = timedelta(days=30)  # how long a skipped subject (or, with a model, one asked about) isn't asked about
 WORDS_STEP = 25  # with a model: a note this many words longer counts as half as sparse
-PLAIN_QUESTION = "family_remember"  # "What would you like to remember about {name}?": when the model writes none
+PLAIN_QUESTION = "tell_me"  # "Tell me something about {name}.": when the model writes nothing better
+VAGUE_QUESTION = "vague_question"  # "What does {name} mean to you?": hardly makes sense of most things
 OFTEN = 2  # cards naming someone before "how did you meet?" is worth asking
 STORY = 2  # cards about a place before it has a story
 MET = re.compile(
@@ -243,9 +247,18 @@ def bench(index: Index, llm: LlmClient, n: int, temperature: float, language: st
     written = []
     for c in ranked(index)[:n]:
         t0 = time.perf_counter()
-        question = writer.write(topic_of(index, c), language=language)
+        topic = topic_of(index, c)
+        question = _specific(writer.write(topic, language=language), topic, replies_for(language))
         written.append(Written(c.note.title, question, time.perf_counter() - t0))
     return written
+
+
+def _specific(question: str | None, topic: Topic, say: Replies) -> str | None:
+    """`question`, unless it's too vague to be worth asking."""
+    if question is None or not says_no_more_than(question, say(VAGUE_QUESTION, name=""), topic.title):
+        return question
+    log.info("the model's interview question was too vague: %r", question)
+    return None
 
 
 def _kind(note_type: str) -> str:
@@ -259,14 +272,18 @@ class ModelQuestions:
 
     PREFIX = "note:"
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - what it asks about, and what writes the questions
         self,
         index: Index,
         gaps: VaultQuestions,
         llm: Callable[[], LlmClient | None],
+        *,
         temperature: float = 0.0,
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+        replies: Callable[[str], Replies] = replies_for,
     ):
+        """`replies`: what is said in a language ("en")."""
+        self.replies = replies
         self.index = index
         self.gaps = gaps
         self.llm = llm
@@ -286,7 +303,7 @@ class ModelQuestions:
                 continue
             self._topics[subject] = topic = topic_of(self.index, c)
             self._said[subject] = []
-            written = QuestionWriter(llm, self.temperature).write(topic, language=language)
+            written = self._written(llm, topic, (), language)
             return self._ask(subject, written)
         return None
 
@@ -298,7 +315,7 @@ class ModelQuestions:
             return None
         said = self._said.setdefault(asked.subject, [])
         said.append((asked.text, answer))
-        written = QuestionWriter(llm, self.temperature).write(topic, said, language)
+        written = self._written(llm, topic, said, language)
         return self._ask(asked.subject, written) if written else None
 
     def answered(self, asked: Ask) -> None:
@@ -319,6 +336,10 @@ class ModelQuestions:
 
     def rest(self, subject: str) -> None:
         self.gaps.rest(subject)
+
+    def _written(self, llm: LlmClient, topic: Topic, said: Sequence[tuple[str, str]], language: str) -> str | None:
+        written = QuestionWriter(llm, self.temperature).write(topic, said, language)
+        return _specific(written, topic, self.replies(language))
 
     def _ask(self, subject: str, written: str | None) -> Ask:
         topic, note = self._topics[subject], subject.removeprefix(self.PREFIX)

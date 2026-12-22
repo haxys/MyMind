@@ -26,6 +26,8 @@ RELATED = 10  # linked notes shown with it
 RELATED_CHARS = 300  # of each
 SAME_QUESTION = 85  # out of 100: questions this alike, naming the same people and places, ask the same thing
 
+SAME_REST = 80  # out of 100: how alike, word for word, once the subject's name is left out
+
 ENTITY_KINDS = frozenset(k.value for k in EntityKind)
 
 SCHEMA: dict[str, Any] = {
@@ -38,8 +40,9 @@ QUESTION_PROMPT = """You help a person add to their personal notes by asking the
 You get the note to ask about, some background from notes linked to it, and what they've said so far about it today.
 - Ask about the note's own subject, its title: the person, place, project, event or idea it is about. The background
   is only there so you don't ask what they've already said: never ask about someone or something else from it.
-- If the note is about a person, ask about that person and what they are like or mean to the one you're asking, not
-  about anyone they know. If it's about a place, a project or anything else, ask about that. Say its name.
+- If the note is about a person, ask about that person: what they are like, or have done with the one
+  you're asking, not about anyone they know. If it's about a place, a project or anything else, ask about that. Say
+  its name.
 - Ask about something that neither the note nor the background says yet and they'd want to remember: what
   happened, who was there, how it felt, why it mattered, what came of it. One short, open question,
   spoken to them ("you", "your").
@@ -195,6 +198,17 @@ def _subject(topic: Topic) -> str:
 def _same_question(a: str, b: str) -> bool:
     """The same question, give or take a word; "How did you meet Ana?" and "How did you meet Dan?" are not."""
     return _names(a) == _names(b) and fuzz.token_sort_ratio(a.casefold(), b.casefold()) >= SAME_QUESTION
+
+
+def says_no_more_than(question: str, plain: str, title: str) -> bool:
+    """Whether `question` asks only what `plain` does ("What does … mean to you?", the name left out),
+    whatever `title` is called in it: some of a name, or "the word 'polycule'"."""
+    name = terms(title)
+
+    def rest(text: str) -> list[str]:
+        return [w for w in re.findall(r"\w+", text.casefold()) if w not in name]
+
+    return fuzz.ratio(rest(question), rest(plain)) >= SAME_REST
 
 
 def _names(question: str) -> set[str]:

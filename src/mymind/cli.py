@@ -492,7 +492,7 @@ def cmd_translate_replies(args: argparse.Namespace) -> int:
 def cmd_bench_questions(args: argparse.Namespace) -> int:
     from .assistant import your_name
     from .nlu.llm import KnowsYou, LlmError, OpenAICompatClient
-    from .questions import bench
+    from .questions import PLAIN_QUESTION, bench
     from .saying import ENGLISH, replies_for
 
     cfg = _cfg(args)
@@ -507,8 +507,10 @@ def cmd_bench_questions(args: argparse.Namespace) -> int:
         eng.scan()
         you = your_name(eng.index, replies_for(ENGLISH))  # the server's model is told, so this one is
         written = bench(eng.index, KnowsYou(client, lambda: you), args.n, cfg.llm.answer_temperature, args.language)
+    say = replies_for(args.language)
     for w in written:
-        print(f"{w.title}\n  {w.question or '(none usable: the plain question is asked)'}  [{w.seconds:.1f}s]")
+        plain = f"{say(PLAIN_QUESTION, name=w.title)}  (the plain question)"
+        print(f"{w.title}\n  {w.question or plain}  [{w.seconds:.1f}s]")
     usable = sum(w.question is not None for w in written)
     seconds = sum(w.seconds for w in written) / len(written) if written else 0.0
     print(f"{model}: {usable} of {len(written)} questions usable, {seconds:.1f}s each")

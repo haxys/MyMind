@@ -72,6 +72,10 @@ nothing_to_ask: I don't have anything to ask right now.
 nothing_to_skip: There's no question to skip.
 all_asked: That's all I have to ask for now.
 skipped: OK.
+tell_me: Tell me something about {name}.
+tell_me_topic: "{name}"
+# never asked: a question the model writes that says no more than this is asked as `tell_me` instead
+vague_question: What does {name} mean to you?
 saved_answer: Saved as your answer about {topic}.
 person_meet: How did you meet {name}?
 person_meet_topic: meeting {name}
