@@ -213,7 +213,7 @@ def ranked(index: Index) -> list[Connected]:
     return sorted(notes, key=lambda c: (-sparseness(c), c.note.title))
 
 
-def topic_of(c: Connected) -> Topic:
+def topic_of(index: Index, c: Connected) -> Topic:
     """A note as the model is shown it, to ask about, with what the notes linked to it (either way) say: answers
     about it first, then what it links to, then the newest of those that link to it."""
     note, own = c.note, len(c.related) - c.mentioned_in
@@ -224,8 +224,9 @@ def topic_of(c: Connected) -> Topic:
         note.title,
         note.type,
         unlink(note.text),
-        tuple(Linked(r.title, unlink(r.note.text) if r.note else "") for r in linked),
+        tuple(Linked(r.title, unlink(r.note.text), r.note.type) if r.note else Linked(r.title) for r in linked),
         tuple(unlink(q) for text in texts for q in questions_in(text)),
+        you=any(me.id == note.id for me in index.me()),
     )
 
 
@@ -244,7 +245,7 @@ def bench(index: Index, llm: LlmClient, n: int, temperature: float, language: st
     written = []
     for c in ranked(index)[:n]:
         t0 = time.perf_counter()
-        question = writer.write(topic_of(c), language=language)
+        question = writer.write(topic_of(index, c), language=language)
         written.append(Written(c.note.title, question, time.perf_counter() - t0))
     return written
 
@@ -285,7 +286,7 @@ class ModelQuestions:
             subject = f"{self.PREFIX}{c.note.id}"
             if subject in avoid or self.gaps.asked.rests(subject, now):
                 continue
-            self._topics[subject] = topic = topic_of(c)
+            self._topics[subject] = topic = topic_of(self.index, c)
             self._said[subject] = []
             written = QuestionWriter(llm, self.temperature).write(topic, language=language)
             return self._ask(subject, written)

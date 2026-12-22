@@ -8,7 +8,8 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - **Interview answers go on the card they're about** instead of becoming new cards: the question and your own words
   are added under `## Interview`, and "undo" takes them back off.
 - **Interview questions know what you've already said:** the model reads what linked notes say, not only their
-  titles, and a question already answered isn't asked again.
+  titles, and a question already answered isn't asked again. Each
+  question is about its own subject, not about someone or something linked to it.
 
 ### Added
 - **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;

@@ -878,6 +878,11 @@ the hardware checks in [testing](testing.md), are for the server.
      those onto the cards they're about.)
    - **It knows what you've said.** The model reads the note and an excerpt of each note linked to it, either way.
      A question already answered on any of them isn't asked again.
+   - **It stays on its subject.** Linked notes are background, so the model doesn't ask what you've said there; they
+     aren't what it asks about, whether it's a person, a place, a project, an event or an idea. Of another page the
+     model sees only what mentions the subject. Each question it writes is checked by asking it, separately, "is this
+     question about the subject?" (what is it mainly about, then yes or no). One that strays, or repeats, is sent back
+     once with the reason; after that the plain question is asked.
    - **Telling answers from other things:** your next push-to-talk is taken as the answer only if the model judges
      that it answers the question; otherwise it's handled as usual (a question, a note, "open…") and the interview
      question stays open. The reply says how an answer was filed ("saved as your answer about meeting Annabel");

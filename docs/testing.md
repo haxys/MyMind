@@ -309,7 +309,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
    know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
 2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. Theo's
    page now has an `## Interview` section with the question, the date and your words, and no new card was made.
-   Check that no question assumes a detail your notes don't have.
+   Check that no question assumes a detail your notes don't have, and that each is about its own subject rather than
+   someone or something linked to it (the server log says "sent back" for each one that was written again).
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.
