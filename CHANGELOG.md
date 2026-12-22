@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Changed
 - **Edit a page while MyMind changes it:** if an interview answer (or anything else) is added to a page you have open
   in the web UI, saving keeps both. Only when both change the same part is the save refused.

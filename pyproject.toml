@@ -1,6 +1,6 @@
 [project]
 name = "mymind"
-version = "0.6.0"
+version = "0.7.0"
 description = "Voice-first, local-only personal memory: a wiki for your brain, reached with push-to-talk."
 readme = "README.md"
 requires-python = ">=3.12"
