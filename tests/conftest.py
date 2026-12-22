@@ -131,11 +131,13 @@ class FakeLlm:
         self.answers = answers  # whether what was said answers the interview's question
         self.error = error
         self.asked: list[str] = []
+        self.told: list[str] = []  # its instructions, call by call
         self.offered: list[str] = []  # the intents the model was last offered to choose from
         self.temperatures: list[float] = []  # how freely it was asked to answer, call by call
 
     def complete_json(self, system, user, schema, temperature=0.0):
         self.asked.append(user)
+        self.told.append(system)
         self.temperatures.append(temperature)
         self.offered = schema.get("properties", {}).get("intent", {}).get("enum", self.offered)
         if self.error:

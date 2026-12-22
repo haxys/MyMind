@@ -16,7 +16,7 @@ from .card import Card, Link, LinkKind
 
 WIKILINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]")
 # "- [[Target]]: reason", "- [[Target]] — reason", "* [[Target]]"
-LINK_LINE_RE = re.compile(r"^\s*[-*+]\s*\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]\s*(?:[:—–-]\s*(.*))?$")
+LINK_LINE_RE = re.compile(r"^\s*[-*+]\s*\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|([^\]]*))?\]\]\s*(?:[:—–-]\s*(.*))?$")
 # a wikilink's page, and the text shown for it if given: "[[Page#Heading|shown]]"
 SHOWN_LINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|([^\]]*))?\]\]")
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
@@ -89,7 +89,8 @@ def _links(sections: dict[str, str], preamble: str) -> list[Link]:
     for line in sections.get(LINKS_HEADING, "").split("\n"):
         if m := LINK_LINE_RE.match(line):
             target = m.group(1).strip()
-            links.append(Link(target, (m.group(2) or "").strip() or None, LinkKind.EXPLICIT))
+            shown, reason = ((m.group(i) or "").strip() or None for i in (2, 3))
+            links.append(Link(target, reason, LinkKind.EXPLICIT, shown))
             seen.add(target.lower())
     others = [preamble, *(v for k, v in sections.items() if k != LINKS_HEADING)]
     for text in others:
@@ -99,6 +100,11 @@ def _links(sections: dict[str, str], preamble: str) -> list[Link]:
                 seen.add(target.lower())
                 links.append(Link(target, None, LinkKind.MENTION))
     return links
+
+
+def _link_notes(section: str) -> str:
+    """What is written under "## Links" besides links to notes: a web address, a remark."""
+    return "\n".join(line for line in section.split("\n") if line.strip() and not LINK_LINE_RE.match(line))
 
 
 def parse_card(text: str, fallback_title: str = "") -> Card:
@@ -114,6 +120,7 @@ def parse_card(text: str, fallback_title: str = "") -> Card:
         raw=_unquote(sections.get(RAW_HEADING, "")),
         links=_links(sections, preamble),
         extra=extra,
+        link_notes=_link_notes(sections.get(LINKS_HEADING, "")),
     )
 
 
@@ -134,9 +141,12 @@ def render_card(card: Card) -> str:
     if card.extra.strip():  # sections of your own, as you wrote them
         parts.append(f"\n{card.extra.strip()}\n")
     explicit = [ln for ln in card.links if ln.kind == LinkKind.EXPLICIT]
-    if explicit:
+    if explicit or card.link_notes:
         parts.append("\n## Links\n")
-        parts += [f"- [[{ln.target}]]" + (f": {ln.reason}" if ln.reason else "") + "\n" for ln in explicit]
+        for ln in explicit:
+            shown = f"|{ln.shown}" if ln.shown else ""
+            parts.append(f"- [[{ln.target}{shown}]]" + (f": {ln.reason}" if ln.reason else "") + "\n")
+        parts += [f"{card.link_notes}\n"] if card.link_notes else []
     if card.raw.strip():
         quoted = "\n".join(f"> {line}" if line else ">" for line in card.raw.strip().split("\n"))
         parts.append(f"\n## Raw capture\n{quoted}\n")

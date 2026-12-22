@@ -268,7 +268,10 @@ meta(key, value)                                  -- embed_model, schema_version
 
 - `meta.embed_model` is checked at startup. If it doesn't match the configured model, everything is re-embedded.
 - The index is rebuilt from the vault with `mymind reindex`. Incremental updates are keyed on `mtime` and `hash`.
-- **Embedding unit:** title, summary and the first part of the raw capture, as one vector per card. Long raw captures get extra chunk vectors (post-MVP if not needed).
+- **Every section counts.** Whatever is under a card's headings is searched by keyword and by meaning, read to answer
+  questions, and counted when judging how sparse a card is.
+- **Embedding unit:** a passage. A card's summary and transcript are one, each section another, all under the card's
+  title (a passage over 2,000 characters is split). A card is as close to a question as its closest passage.
 
 ### 7.1 Change propagation
 
@@ -295,7 +298,11 @@ file (transcript, summary, title, frontmatter, links)   ← you edit here, anywh
 
 **Corrections also improve recognition.** When you correct a name, the system offers to add it to the speech recognizer's hint list, or as an alias ("Andy" is a different person from "Annabel", or another spelling of the same person). Voice works too: *"No, that was Andy, not Annabel"* becomes a `correct` intent on the focus card's transcript.
 
-**Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Renaming an entity page offers to rewrite `[[links]]` that point to it (Obsidian does this itself only for renames done in Obsidian).
+**Renames and moves:** a card is matched by its frontmatter `id`, not its path, so moving or renaming a file in Obsidian keeps its index entry and links. Changing a note's title in the web UI rewrites every link that led to it, in the text and in the frontmatter. In the text, each still shows the words it did: `[[Alice]]` becomes `[[Alice Reyes|Alice]]`, `[[Alice|this example]]` becomes `[[Alice Reyes|this example]]`. The people, places, projects and topics listed in the frontmatter get the new title alone (`[[Alice Reyes]]`). No alias is made, so the old name is free for someone else.
+- *The file is renamed too* if it's a page or is named for its title, because Obsidian finds pages by file name. If another page has that file, the save is refused. Cards named for their date keep their file. A page whose file doesn't match its title (an About Me page still in `Me.md`) is put right the next time it's saved in the web UI, title changed or not; MyMind knows your page by `me: true`, not by its file.
+- *One history entry* holds the title, the file and the links, so one undo takes them all back. The note's history continues from before the rename; a new page with the old name starts its own.
+- *A link that could have meant another note* of the same name is left alone. A person or place listed in the frontmatter is matched by its kind first.
+- *A title changed in an editor* takes the links along as well, but the file keeps its name, since the editor has it open. (Obsidian updates links itself when a file is renamed there.)
 
 **Deletions:** the card is removed from the index. Links pointing to it are shown as broken in the UI, not silently removed.
 Deleting by voice ("delete this", "delete the page for Annabel") or with the web UI's Delete button is one history
@@ -689,9 +696,13 @@ stop_on_silence  = false
   reverts that device's latest entry not yet undone (an undo entry records what it undid). If any file in it was
   changed since, nothing is undone, rather than losing that change.
 - **Pages count.** Every note is embedded, pages included. A search narrowed to a name includes that person's or
-  place's own page; a page with no text of its own is never an answer. Cards rank before pages within each search,
-  so a page that only shares a word ("book club") doesn't beat the card that holds the answer; the model still reads
-  the top 3, pages included.
+  place's own page; a page with no text of its own is never an answer. Cards rank before pages that are
+  only a line or two within each search, so one that only shares a word ("book club") doesn't beat the card that holds
+  the answer; a page with sections (interview answers, say) holds memories, and ranks like a card.
+- **It knows who's asking.** Only you can ask, so every request to the model, whatever it's for, says who you are (the
+  title of your About Me page, once it's your name), and it reads that page with every question, beside what
+  the search found. When the search found nothing ("Who am I?" has no words to look for), it reads the latest cards
+  about you too, and only then says it couldn't find anything.
 
 **As built in milestone 6 (second part, correct):**
 - **"No, call it …"** renames the focus card; **"that was X, not Y"** replaces Y with X (whole words, any case) in
@@ -866,10 +877,20 @@ the hardware checks in [testing](testing.md), are for the server.
      fixed list; follow-ups build on what you just said. Without a model, fixed questions about simple gaps.
    - **It keeps going by itself.** After each answer it asks a follow-up on the same subject (at most two), then
      moves to another sparse part of the vault; you never have to say "ask me another".
-   - **Answers add, never rewrite.** An answer becomes a card in your own words with the question attached, linked
-     to what it's about (so Annabel's page shows how you met), and new people and places mentioned are offered pages
-     as usual. Existing cards are never edited by the model, so undo and re-filing stay one simple step. Name
-     confirmations come before the next question.
+   - **Answers go on the card they're about.** An interview fills in the notes you have, so Annabel's page itself says
+     how you met: the question, the day and your own words are added under `## Interview`, in the order you gave them
+     (a person or place with no page gets one). People and places you mention are linked from the card, and new ones
+     are offered pages as usual. Nothing already written there changes, and the model never writes on a card, so undo
+     is one simple step. Name confirmations come before the next question. (Until 0.6 each answer was a card of its
+     own: the card asked about stayed sparse, and the answers were asked about in turn. `mymind merge-answers` moves
+     those onto the cards they're about.)
+   - **It knows what you've said.** The model reads the note and an excerpt of each note linked to it, either way.
+     A question already answered on any of them isn't asked again.
+   - **It stays on its subject.** Linked notes are background, so the model doesn't ask what you've said there; they
+     aren't what it asks about, whether it's a person, a place, a project, an event or an idea. Of another page the
+     model sees only what mentions the subject. Each question it writes is checked by asking it, separately, "is this
+     question about the subject?" (what is it mainly about, then yes or no). One that strays, or repeats, is sent back
+     once with the reason; after that the plain question is asked.
    - **Telling answers from other things:** your next push-to-talk is taken as the answer only if the model judges
      that it answers the question; otherwise it's handled as usual (a question, a note, "open…") and the interview
      question stays open. The reply says how an answer was filed ("saved as your answer about meeting Annabel");
@@ -879,11 +900,11 @@ the hardware checks in [testing](testing.md), are for the server.
      minutes it ends quietly, and the tray shows it's no longer waiting.
    - **As built, with a model (0.4):** every note is scored (1 + notes linking to it) / ((1 + words / 25) × (1 +
      links out)), a person or place listed on a card counting as a link. The best not resting is asked about; the
-     model sees its title, type, text and linked titles, plus this subject's questions and answers so far, and writes
-     one question at `[llm] answer_temperature` in the listener's language, or "" when there's nothing more to ask
+     model sees its title, type, text and up to ten linked notes (300 characters of each), plus this subject's
+     questions and answers so far, and writes one question at `[llm] answer_temperature` in the listener's language, or "" when there's nothing more to ask
      (the subject then ends). A question that isn't one spoken question (no "?", two sentences, over 25 words, a note
      number) or a model that doesn't reply gives "What would you like to remember about …?" instead. Asked subjects
-     rest 30 days, like skipped ones; answers filed against them make them less sparse anyway. `mymind
+     rest 30 days, like skipped ones; the answers on them make them less sparse anyway. `mymind
      bench-questions` shows the first questions the model would ask, and how fast.
    - **As built, without a model:** the gaps are people named on two or more cards whose notes don't say how you met (family, by
      name or a page starting "Cousin…", is asked for a memory instead), places with fewer than two cards, and events

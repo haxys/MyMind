@@ -15,6 +15,7 @@ class Remember:
     when: str | None = None  # the time phrase as spoken ("the other day"); resolved in code
     people: tuple[str, ...] = ()
     places: tuple[str, ...] = ()
+    events: tuple[str, ...] = ()  # named ones: "Burning Man", not "dinner"
     tags: tuple[str, ...] = ()
     link_to_focus: bool = False  # "that reminds me…": offer to link it to the card just talked about
     link_reason: str | None = None

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +29,8 @@ audio/
 Thumbs.db
 """
 
+UNDO_PREFIX = "undo "
+_RENAMED = re.compile(r"rename: (?P<old>.+?\.md) to (?P<new>.+?\.md)(?: \[.*\])?$")
 AUTHOR = b"MyMind <mymind@localhost>"
 
 
@@ -36,6 +40,11 @@ class Commit:
     message: str
     time: float
     paths: list[str]
+
+
+def rename_message(old: str, new: str) -> str:
+    """The history entry of a note whose file was renamed; `History.log_of` follows it."""
+    return f"rename: {old} to {new}"
 
 
 class History:
@@ -90,7 +99,7 @@ class History:
             return False
         return True
 
-    def log(self, limit: int = 20, path: str | None = None) -> list[Commit]:
+    def log(self, limit: int | None = 20, path: str | None = None) -> list[Commit]:
         """Most recent commits first; with `path`, only commits that touched that file."""
         with self._lock, closing(Repo(str(self.vault))) as repo:
             try:
@@ -98,6 +107,37 @@ class History:
             except KeyError:  # no commits yet
                 return []
             return [self._to_commit(entry) for entry in walker]
+
+    def log_of(self, path: str, limit: int = 20) -> list[Commit]:
+        """One note's commits, most recent first: from before it was renamed too, and none of another note that had
+        this file name before it."""
+        return [commit for commit, _ in self._story(path, limit)][:limit]
+
+    def read_of(self, sha: str, path: str) -> str | None:
+        """A note as it was in commit `sha`, whatever its file was called then."""
+        text = self.read(sha, path)
+        if text is None:
+            was = next((name for commit, name in self._story(path) if commit.sha == sha), None)
+            text = self.read(sha, was) if was else None
+        return text
+
+    def _story(self, path: str, limit: int | None = None) -> Iterator[tuple[Commit, str]]:
+        """Each commit of a note, most recent first, with its file name then."""
+        name: str | None = path
+        after = ""  # the rename that gave the file its later name
+        while name:
+            commits, now, name = self.log(limit if not after else None, name), name, None
+            shas = [c.sha for c in commits]
+            newer = ""
+            for commit in commits[shas.index(after) + 1 if after in shas else 0 :]:
+                renamed = _RENAMED.match(commit.message)
+                if renamed and renamed["old"] == now and not newer.startswith(f"{UNDO_PREFIX}{commit.sha[:8]}"):
+                    return  # that note moved on; what came before is its story
+                yield commit, now
+                newer = commit.message
+                if renamed and renamed["new"] == now:
+                    name, after = renamed["old"], commit.sha
+                    break
 
     def read(self, sha: str, path: str) -> str | None:
         """The file as it was in commit `sha`, or None if that commit or file doesn't exist."""

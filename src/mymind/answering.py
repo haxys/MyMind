@@ -8,9 +8,9 @@ from datetime import datetime
 
 from rapidfuzz import fuzz
 
-from .core.index import NoteRow
+from .core.index import NoteRow, SearchFilters
 from .core.naming import norm_key
-from .nlu.answer import Answerer, Unusable
+from .nlu.answer import Answer, Answerer, Unusable
 from .nlu.llm import LlmClient
 from .nlu.when import find_when
 from .phrasing import as_note, sentence_end, spoken_answer
@@ -79,27 +79,40 @@ class Answers:
         say = say or replies_for(ENGLISH)
         phrase = when or find_when(question, language)
         hits = self.searcher.ask(question, phrase, spoken_at, limit=MATCHES, language=language)
+        chosen = _different(h.note for h in hits)
+        me = next(iter(self.searcher.memory.index.me()), None)
+        if me:  # only you can ask, so the model always knows who you are, whatever the search found
+            chosen += [(note, []) for note in self._about(me, {n.id for n, again in chosen for n in (n, *again)})]
+        if not chosen:
+            return Reply(say("nothing_found"), how=HOW_NOTHING)
+        read = [note for note, _ in chosen]
+        today = spoken_at.date()
+        notes = [as_note(note, today, again, question) for note, again in chosen]
+        answer = self.answerer.answer(question, notes, me.title if me else None)
+        found = tuple(Found.of(h) for h in hits)
+        if isinstance(answer, Answer) and answer.found:
+            note = read[answer.sources[0]] if answer.sources else read[0]
+            if not hits:
+                found = (Found(note.title, note.path, note.day, None, ()),)
+            return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)
         if not hits:
             return Reply(say("nothing_found"), how=HOW_NOTHING)
-        found = tuple(Found.of(h) for h in hits)
-        today = spoken_at.date()
-        chosen = _different(h.note for h in hits)
-        read = [note for note, _ in chosen]
-        me = self.searcher.memory.index.me()
-        you = me[0].title if me else None
-        answer = self.answerer.answer(question, [as_note(note, today, again) for note, again in chosen], you)
+        top = hits[0]
         if answer is None or isinstance(answer, Unusable):  # the best card, in your own words
-            note = hits[0].note
             how = HOW_NO_MODEL if answer is None else f"{HOW_UNUSABLE} ({answer.said})"
-            return Reply(spoken_answer(note, today, say, question), note.path, found, how)
-        if not answer.found:
-            top = hits[0]
-            if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
-                said = say("unsure", said=spoken_answer(top.note, today, say, question))
-                return Reply(said, top.note.path, found, HOW_UNSURE)
-            return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
-        note = read[answer.sources[0]] if answer.sources else read[0]
-        return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)
+            return Reply(spoken_answer(top.note, today, say, question), top.note.path, found, how)
+        if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
+            said = say("unsure", said=spoken_answer(top.note, today, say, question))
+            return Reply(said, top.note.path, found, HOW_UNSURE)
+        return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
+
+    def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
+        """Your own page; when the search found nothing, the latest cards about you too, up to ANSWER_FROM in all."""
+        notes = [me]
+        if not have:
+            cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), ANSWER_FROM)
+            notes += [c.note for c in cards if c.note.id != me.id][: ANSWER_FROM - 1]
+        return [n for n in notes if n.id not in have]
 
 
 def _different(notes: Iterable[NoteRow]) -> list[tuple[NoteRow, list[NoteRow]]]:

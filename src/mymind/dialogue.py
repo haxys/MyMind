@@ -25,12 +25,13 @@ class NewName:
 
 @dataclass(frozen=True)
 class GuessName:
-    """Check a name that is close to one the vault knows ("Anabel" -> Annabel)."""
+    """Check a name that is close to one the vault knows ("Anabel" -> Annabel), or whose first name it is."""
 
     card: str
     heard: str
     guess: str
     kind: EntityKind
+    others: tuple[str, ...] = ()  # asked about in turn, if it isn't `guess`
 
     def ask(self, say: Replies) -> str:
         return say("ask_did_you_mean", name=self.guess)
@@ -79,10 +80,11 @@ Question = NewName | GuessName | AddLink | DoChange | DeleteNote
 
 @dataclass(frozen=True)
 class FiledAnswer:
-    """The card an interview answer was saved as: undoing it asks its question again."""
+    """The card an interview answer was added to, and how it reads there: undoing it asks its question again."""
 
     card: str
     asked: Ask
+    section: str  # "" for an answer saved as a card of its own
 
 
 @dataclass

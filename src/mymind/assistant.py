@@ -18,7 +18,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from .answering import Answers, Reply
-from .core.card import CardDraft, EntityKind
+from .core.card import Card, CardDraft, EntityKind, answered_section
 from .core.card import Link as CardLink
 from .core.index import NoteRow
 from .core.service import MemoryService, UndoError
@@ -39,7 +39,7 @@ from .nlu.intents import (
     Undo,
     Unknown,
 )
-from .nlu.llm import LlmClient
+from .nlu.llm import KnowsYou, LlmClient
 from .nlu.names import Match, NameMatch, NameResolver, names_in
 from .nlu.parser import Parser
 from .nlu.when import resolve_when
@@ -49,21 +49,8 @@ from .saying import Replies, replies_for
 
 log = logging.getLogger(__name__)
 
-QUESTION = "## Question"
 INTERVIEW_WAIT = timedelta(minutes=2)  # with no reply for this long, the interview ends quietly
 FRESH = timedelta(minutes=5)  # a change older than this is named, and asked about, before it is undone
-
-
-def answer_to(draft: CardDraft, asked: Ask, say: Replies) -> CardDraft:
-    """An answer's card: what you said, with the question it answers (as it was asked), linked to what it's about."""
-    extra = f"{QUESTION}\n\n{asked.said(say)}"
-    match asked.kind:
-        case "person":
-            return replace(draft, extra=extra, people=list(dict.fromkeys([*draft.people, asked.about])))
-        case "place":
-            return replace(draft, extra=extra, places=list(dict.fromkeys([*draft.places, asked.about])))
-        case _:
-            return replace(draft, extra=extra, links=[*draft.links, CardLink(asked.about, asked.topic or None)])
 
 
 class Assistant:
@@ -82,6 +69,7 @@ class Assistant:
         self.memory = memory
         self.replies = replies
         self.parser = parser
+        self.parser.llm = self._knowing_you(parser.llm)
         self.questions = questions
         self.interview_wait = interview_wait
         self.searcher = Searcher(memory, min_similarity)
@@ -97,8 +85,16 @@ class Assistant:
 
     def use_llm(self, llm: LlmClient | None) -> None:
         """Switch language model (or to none) for understanding and answering alike."""
-        self.parser.llm = llm
-        self.answers.use_llm(llm)
+        self.parser.llm = self._knowing_you(llm)
+        self.answers.use_llm(self.parser.llm)
+
+    def _knowing_you(self, llm: LlmClient | None) -> LlmClient | None:
+        return KnowsYou(llm, self._your_name) if llm else None
+
+    def _your_name(self) -> str | None:
+        """The title of your About Me page, once it's your name."""
+        me = self.memory.index.me()
+        return me[0].title if me and me[0].title != self.replies("en")("about_me_title") else None
 
     def use_min_similarity(self, value: float) -> None:
         """How close in meaning a card must be to count as found."""
@@ -169,17 +165,19 @@ class Assistant:
         session.questions.extend(self._questions(rel, matches))
         return self._with_next(session.say("saved", title=sentence_end(draft.title)), session, rel)
 
-    def _draft(
-        self, intent: Remember, said: str, device: str, when: datetime, language: str
+    def _draft(  # noqa: PLR0913 - what was said, and where, when and in what conversation
+        self, intent: Remember, said: str, device: str, when: datetime, language: str, *, about: str | None = None
     ) -> tuple[CardDraft, list[NameMatch]]:
-        """A new card from what was said, and the names in it as matched against the vault."""
+        """A new card from what was said, and the names in it as matched against the vault. `about`: the subject of
+        the interview question it answers, if it does."""
         people, places = intent.people, intent.places
         if not (people or places) and self.parser.llm is None:
             people, places = names_in(intent.text, self.memory.index.entities())
-        matches = [self.names.resolve(n, EntityKind.PERSON) for n in people]
+        matches = [self.names.resolve(n, EntityKind.PERSON, about) for n in people]
         matches += [self.names.resolve(n, EntityKind.PLACE) for n in places]
+        matches += [self.names.resolve(n, EntityKind.TOPIC) for n in intent.events]
 
-        named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: []}
+        named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: [], EntityKind.TOPIC: []}
         for m in matches:
             named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
         occurred = resolve_when(intent.when, when, future=intent.type == "task", language=language) or when.date()
@@ -191,6 +189,7 @@ class Assistant:
             occurred=occurred.isoformat(),
             people=list(dict.fromkeys(named[EntityKind.PERSON])),
             places=list(dict.fromkeys(named[EntityKind.PLACE])),
+            topics=list(dict.fromkeys(named[EntityKind.TOPIC])),
             tags=list(intent.tags),
             source="voice",
             device=device,
@@ -212,7 +211,9 @@ class Assistant:
 
     @staticmethod
     def _questions(rel: str, matches: list[NameMatch]) -> list[Question]:
-        guesses: list[Question] = [GuessName(rel, m.heard, m.name, m.kind) for m in matches if m.status == Match.MAYBE]
+        guesses: list[Question] = [
+            GuessName(rel, m.heard, m.name, m.kind, m.others) for m in matches if m.status == Match.MAYBE
+        ]
         new: list[Question] = [NewName(rel, m.name, m.kind) for m in matches if m.status == Match.NEW]
         return guesses + new
 
@@ -241,7 +242,7 @@ class Assistant:
             session.focus = None
         said = session.say("undone", what=what)
         filed = session.last_answer
-        if filed and session.interview and not self.memory.vault.abs(filed.card).exists():  # an answer: ask again
+        if filed and session.interview and not self._still_there(filed):  # it was an answer: ask again
             session.last_answer, session.asks_next = None, False
             if again := session.interview.reopen():
                 said = f"{said} {again.said(session.say)}"
@@ -299,14 +300,13 @@ class Assistant:
         return self._ask(ask, session.say, session.say("skipped"))
 
     def _take_answer(self, intent: InterviewAnswer, said: str, device: str, when: datetime, session: Session) -> Reply:
-        """Save the answer as a new card about what was asked, then ask the next question (after any names)."""
+        """Add the answer to the card it was asked about, then ask the next question (after any names)."""
         if session.interview is None:  # it ended meanwhile (another capture from this device)
             return self._remember(intent.memory, said, device, when, session)
         asked = session.interview.question
-        draft, matches = self._draft(intent.memory, said, device, when, session.language)
-        rel = self._save(answer_to(self._about_you(draft, intent.memory, device, session), asked, session.say), when,
-                         session)  # fmt: skip
-        session.last_answer = FiledAnswer(rel, asked)
+        draft, matches = self._draft(intent.memory, said, device, when, session.language, about=asked.about)
+        filed = self._file_answer(self._about_you(draft, intent.memory, device, session), asked, when, session)
+        session.last_answer, rel = filed, filed.card
         session.questions.extend(self._questions(rel, matches))
         reply = session.say("saved_answer", topic=asked.topic_said(session.say))
         if session.interview.answered(intent.memory.text) is None:
@@ -317,6 +317,40 @@ class Assistant:
         else:
             reply = f"{reply} {session.interview.question.said(session.say)}"
         return self._with_next(reply, session, rel)
+
+    def _file_answer(self, draft: CardDraft, asked: Ask, when: datetime, session: Session) -> FiledAnswer:
+        """Add what was said to the card asked about: its page is made if there's none yet. If that card was deleted
+        meanwhile, the answer becomes a card of its own."""
+        question, day = asked.said(session.say), when.date().isoformat()
+
+        named = {"people": draft.people, "places": draft.places, "topics": draft.topics}
+
+        def add(card: Card) -> Card:
+            return card.with_answer(question, draft.raw, day, named)
+
+        message = f"answer about {asked.about} [{draft.device}]"
+        if note := self._asked_about(asked):
+            rel = note.path
+            self.memory.edit_card(rel, add, message)
+        elif asked.kind in (EntityKind.PERSON, EntityKind.PLACE):
+            rel = self.memory.edit_page(EntityKind(asked.kind), asked.about, add, message)
+        else:
+            return FiledAnswer(self._save(draft, when, session), asked, "")
+        session.go(rel)
+        return FiledAnswer(rel, asked, answered_section(question, draft.raw, day))
+
+    def _asked_about(self, asked: Ask) -> NoteRow | None:
+        """The note a question was about, as it is now."""
+        if asked.note and (note := self.memory.index.get(asked.note)):
+            return note
+        named = self.memory.index.resolve(asked.about)
+        if asked.kind in (EntityKind.PERSON, EntityKind.PLACE):
+            named = [n for n in named if n.type == asked.kind]
+        return named[0] if named else None
+
+    def _still_there(self, filed: FiledAnswer) -> bool:
+        path = self.memory.vault.abs(filed.card)
+        return path.exists() and filed.section in self.memory.vault.read(filed.card)
 
     @staticmethod
     def _ask(ask: Ask, say: Replies, said: str = "") -> Reply:
@@ -343,7 +377,8 @@ class Assistant:
                 )
                 said = session.say("fixed_name", name=q.guess)
             case GuessName():
-                session.questions.appendleft(NewName(q.card, q.heard, q.kind))
+                again = replace(q, guess=q.others[0], others=q.others[1:]) if q.others else None
+                session.questions.appendleft(again or NewName(q.card, q.heard, q.kind))
                 return self._with_next("", session, q.card)
             case NewName() if yes:
                 self.memory.add_entity(q.kind, q.name, device)

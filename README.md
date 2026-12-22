@@ -211,8 +211,10 @@ Press **⌘ Shift Space** (macOS) or **Ctrl Shift Space** (Windows, Linux), spea
 closes by itself after 60 seconds. A chirp marks each start and stop, and the reply is spoken.
 
 - **Remember:** "Remember that…", or just tell it something. It saves a note with a title, the date it happened
-  ("the other day" and "last Tuesday" are worked out for you) and the people and places in it. If a name is new or
-  sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no, in any words ("Yes, please", "fo sho").
+  ("the other day" and "last Tuesday" are worked out for you) and the people, places and named events in it. If a name
+  is new or sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no, in any words ("Yes,
+  please", "fo sho"). A first name alone means the person with a page who has it; if several do, it asks which, every
+  time.
   While a question waits, the tray icon is blue with a "?", and your next push-to-talk is the answer.
 - **About you:** tell it about yourself ("I'm allergic to cats", "my name is…") and the note is linked to your
   **About Me** page, made the first time (a person page marked `me: true`). The web UI's **About me** opens it to
@@ -230,6 +232,7 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   back.
 - **Browse, link and edit in the web UI:** voice keeps to what needs no hidden context, so opening pages, following
   links, linking cards, renaming and fixing words are done in the web UI, where you can see what you're changing.
+  Change a page's title and every link to it follows, still showing the words it did.
   Fixing a transcript by hand there (or in Obsidian) also updates the summary, unless you've edited the summary
   yourself; then the web UI asks before rewriting it.
 - **When the server is away** (asleep, off, or you're out with a laptop): push-to-talk still records. A chirp and a
@@ -241,12 +244,14 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **Be interviewed:** "Ask me something" (or "interview me") starts questions about the sparse parts of your notes:
   the ones with little written and few links, those you mention most first. The language model writes each question
   from the note, and follow-ups from what you answer (without a model, fixed questions ask how you met someone, the
-  story behind a place, or when something happened). Each answer is saved as a new card in your own words, with the
-  question, linked to what it's about, and the next question follows (up to two more on the same subject, then
+  story behind a place, or when something happened). Each answer is added to the card it's about, in your own words
+  under the question (`## Interview`), and the next question follows (up to two more on the same subject, then
   another). A subject you've been asked about rests for a month. Something else said in between is handled as usual, and the question
   stays open. "Skip" or "next" moves on and leaves that subject alone for a month; "stop", "that's enough" or "not
   now" ends it, as does two minutes without a reply. "Undo" (or "that wasn't an answer") takes back the last answer
-  and asks its question again. MyMind never starts an interview by itself.
+  and asks its question again. MyMind never starts an interview by itself. Answers from before 0.6 are cards of
+  their own: `mymind merge-answers`, on the server, shows which card each would move to, `--apply` moves them, and
+  `--undo` takes that back.
 - **Notes on people and places:** what you write on a person's or place's page ("We got together in June 2015") is
   found like any card when you ask about them.
 - **Web UI:** open `https://<server>:8443/` in a browser. The certificate is the server's own, so the browser warns

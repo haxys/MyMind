@@ -1,12 +1,13 @@
 """Remembering and recalling, end to end: what you say, what it answers, and what ends up in the vault."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from conftest import FakeEmbedder, FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.card import CardDraft, strip_wikilink
+from mymind.core.card import CardDraft, EntityKind, strip_wikilink
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
@@ -394,10 +395,48 @@ def test_a_memory_not_about_you_makes_no_about_me_page(memory):
     assert me_pages(memory) == []
 
 
-def test_the_model_is_told_who_you_are_when_it_answers(memory):
+def test_the_model_is_told_who_you_are_whatever_it_is_asked(memory):
     memory.set_me("Alice")
+    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    a = assistant(memory, title="Lunch", people=[])
+    say(a, "Had lunch in the park.")
+    other = FakeLlm({"intent": "remember", "title": "Supper", "type": "event"})
+    a.use_llm(other)  # switched in settings
+    say(a, "Had supper by the canal.")
+    assert all("helping is Alice" in told for told in [*llm.told, *other.told])
+    assert llm.told
+    assert other.told
+
+
+def test_until_your_page_has_your_name_the_model_isnt_given_one(memory):
+    memory.about_me("Me")
+    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    assert "helping is" not in llm.told[-1]
+
+
+def test_who_am_i_is_answered_from_your_page_though_no_search_finds_it(memory):
+    rel = memory.set_me("Alice")
+    memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
+    memory.remember(CardDraft("Allergy", "Allergic to cats.", people=["Alice"]))
+    reply = {"found": True, "answer": "You're Alice, a nurse who paints.", "sources": [1]}
+    said, llm = ask_with(memory, "Who am I?", reply)
+    assert said.text == "You're Alice, a nurse who paints."
+    assert said.card == rel
+    assert "A nurse who paints." in llm.asked[-1]
+    assert "Allergic to cats." in llm.asked[-1]
+
+
+def test_your_page_is_read_beside_what_a_search_finds(memory):
+    rel = memory.set_me("Alice")
+    memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
     _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
-    assert "The person asking is Alice" in llm.asked[-1]
+    assert "A nurse who paints." in llm.asked[-1]
+
+
+def test_when_nothing_is_found_and_your_page_doesnt_say_it_says_so(memory):
+    memory.set_me("Alice")
+    said, _ = ask_with(memory, "Who am I?", {"found": False, "answer": "", "sources": []})
+    assert said.text == "I couldn't find anything about that."
 
 
 def test_a_note_read_out_says_the_linked_names_without_brackets(memory):
@@ -416,10 +455,42 @@ def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
 
 
 def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
-    a = assistant(memory, title="Bought a kite")
-    say(a, "I bought a kite.")
-    assert set(a.llm.temperatures) == {0.0}  # understanding what was said: the same every time
+    understanding = FakeLlm({"intent": "remember", "title": "Bought a kite", "type": "event"})
+    say(Assistant(memory, Parser(understanding)), "I bought a kite.")
+    assert set(understanding.temperatures) == {0.0}  # understanding what was said: the same every time
     llm = FakeLlm(reply={"found": True, "answer": "You bought a kite.", "sources": [1]})
     reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
     assert reply.text == "You bought a kite."
     assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom
+
+
+def test_a_new_named_event_is_on_the_card_and_offered_a_page(memory):
+    a = assistant(memory, intent="remember", title="A week in the desert", type="event", events=["Burning Man"])
+    reply = say(a, "I spent a week at Burning Man.")
+    assert reply == "Saved: A week in the desert. Burning Man is new. Create a page for it?"
+    assert card(memory, "A week in the desert")[0].meta["topics"] == ["[[Burning Man]]"]
+    say(a, "yes")
+    assert memory.index.resolve("Burning Man")[0].type == "topic"
+
+
+def test_a_first_name_links_to_the_only_one_who_has_it_and_asks_once_there_are_two(memory):
+    first = memory.add_entity(EntityKind.PERSON, "Zanele Moyo")
+    page = memory.vault.read(first)
+    assert say(assistant(memory, title="Lunch", people=["Zanele"]), "Remember lunch with Zanele.") == "Saved: Lunch."
+    assert card(memory, "Lunch")[0].meta["people"] == ["[[Zanele Moyo]]"]
+    memory.add_entity(EntityKind.PERSON, "Zanele Dube")
+    for title in ("Supper", "Brunch"):  # the first answer isn't remembered as a default
+        a = assistant(memory, title=title, people=["Zanele"])
+        assert say(a, f"Remember {title} with Zanele.") == f"Saved: {title}. Did you mean Zanele Dube?"
+        assert say(a, "yes") == "Fixed: Zanele Dube."
+        assert card(memory, title)[0].meta["people"] == ["[[Zanele Dube]]"]
+    assert memory.vault.read(first) == page  # no alias either
+
+
+def test_namesakes_are_asked_about_in_turn_then_a_new_page(memory):
+    memory.add_entity(EntityKind.PERSON, "Zanele Dube")
+    memory.add_entity(EntityKind.PERSON, "Zanele Moyo")
+    a = assistant(memory, title="Lunch", people=["Zanele"])
+    assert say(a, "Remember lunch with Zanele.") == "Saved: Lunch. Did you mean Zanele Dube?"
+    assert say(a, "no") == "Did you mean Zanele Moyo?"
+    assert say(a, "no") == "Zanele is new. Create a page for them?"

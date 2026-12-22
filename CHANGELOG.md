@@ -4,6 +4,39 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+### Changed
+- A page's history in the web UI shows the latest 3 edits, with a button for the rest.
+- **A first name is enough:** "Alice" links to the page for Alice Reyes if she's the only Alice. If there are more,
+  MyMind asks which ("Did you mean Alice Reyes?"), every time. A question with a full name is no longer also about
+  others who share the first name.
+- **Interview answers go on the card they're about** instead of becoming new cards: the question and your own words
+  are added under `## Interview`, and "undo" takes them back off.
+- **Interview questions know what you've already said:** the model reads what linked notes say, not only their
+  titles, and a question already answered isn't asked again. Each question is about its own subject, not about
+  someone or something linked to it.
+
+### Added
+- **Renaming a page keeps its links:** change a page's title and every link to it follows, still reading as it did
+  (`[[Alice]]` becomes `[[Alice Reyes|Alice]]`; the people, places and topics listed at the top of a card just get
+  the new name). The page's file is renamed to match, its history goes with it, and one "undo" takes it all back. A
+  title another page already has is refused. A page whose file doesn't match its title (an About Me page still in
+  `Me.md`) is put right the next time you save it.
+- **Named events** ("Burning Man") are listed on the card under topics, and offered a page like people and places.
+- **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;
+  `--apply` does it, and `--undo` takes it back.
+
+### Fixed
+- The words shown for a link under `## Links` (`[[Alice Reyes|Alice]]`) are kept when MyMind changes a card.
+- **The model always knows who you are:** every request to it gives your name, from your About Me page.
+- **"Who am I?" is answered:** the model always reads your About Me page with a question, whatever the search found.
+- **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.
+  The index is rebuilt once, by itself, when the server starts.
+- The model is told what counts as a name, so "I" or "the TV" is less often taken for a new person or place.
+- Interviews no longer ask about the answers you just gave.
+- Lines under `## Links` that aren't links to notes are kept when MyMind changes a card.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

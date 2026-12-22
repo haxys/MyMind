@@ -214,3 +214,11 @@ def test_without_a_model_the_time_phrase_still_comes_from_the_words():
     intent = Parser(None).parse("Remember that yesterday I had coffee with Theo.")
     assert isinstance(intent, Remember)
     assert intent.when == "yesterday"
+
+
+def test_a_named_event_is_kept_and_an_ordinary_one_is_not():
+    said = "Theo and I had our first date at Burning Man."
+    llm = FakeLlm({**MOVIE, "people": ["Theo"], "events": ["Burning Man", "first date", "Pride"]})
+    intent = Parser(llm).parse(said)
+    assert isinstance(intent, Remember)
+    assert intent.events == ("Burning Man",)  # said, and as a name

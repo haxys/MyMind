@@ -52,12 +52,13 @@ class Vectors:
         with self._lock:
             while batch := self.index.unembedded(BATCH):
                 try:
-                    vectors = self.embedder.embed([text for _, text in batch])
+                    vectors = self.embedder.embed([text for _, texts in batch for text in texts])
                 except EmbedError as e:
                     log.warning("embedding paused, %d card(s) waiting: %s", len(batch), e)
                     break
+                parts = ((note_id, part) for note_id, texts in batch for part in range(len(texts)))
                 self.index.store_vectors(
-                    (note_id, vector_blob(v)) for (note_id, _), v in zip(batch, vectors, strict=True)
+                    (note_id, part, vector_blob(v)) for (note_id, part), v in zip(parts, vectors, strict=True)
                 )
                 done += len(batch)
         return done

@@ -264,3 +264,29 @@ def test_about_me_opens_your_page_making_it_the_first_time(cfg, browser):
     assert page["title"] == "Me"
     assert page["meta"]["me"] is True
     assert browser.post("/api/me", headers=SAFE).json()["path"] == first.json()["path"]
+
+
+def test_a_new_title_renames_the_page_and_its_old_versions_are_still_there(cfg, browser):
+    _log_in(cfg, browser)
+    new = {"path": "people/Alice.md", "text": "# Alice\n", "version": None}
+    assert browser.put("/api/note", json=new, headers=SAFE).status_code == 200
+    page = browser.get("/api/note", params={"path": "people/Alice.md"}).json()
+    edit = {"path": page["path"], "text": "# Alice Reyes\n", "version": page["version"]}
+    saved = browser.put("/api/note", json=edit, headers=SAFE).json()
+    now = browser.get("/api/note", params={"path": saved["path"]}).json()
+    assert (now["title"], now["version"]) == ("Alice Reyes", saved["version"])
+    first = browser.get("/api/history", params={"path": saved["path"]}).json()["versions"][-1]
+    old = browser.get("/api/note", params={"path": saved["path"], "version": first["sha"]}).json()
+    assert old["text"] == "# Alice\n"
+    back = browser.post("/api/restore", json={"path": saved["path"], "sha": first["sha"]}, headers=SAFE).json()
+    assert back["path"] == "people/Alice.md"
+
+
+def test_a_title_another_page_has_is_refused_with_the_reason(cfg, browser):
+    _log_in(cfg, browser)
+    for name in ("Alice", "Zoe"):
+        new = {"path": f"people/{name}.md", "text": f"# {name}\n", "version": None}
+        version = browser.put("/api/note", json=new, headers=SAFE).json()["version"]
+    r = browser.put("/api/note", json={"path": "people/Zoe.md", "text": "# Alice\n", "version": version}, headers=SAFE)
+    assert r.status_code == 409
+    assert "Alice" in r.json()["detail"]

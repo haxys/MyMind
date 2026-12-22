@@ -26,7 +26,7 @@ from .core.index import Connected, Index, NoteRow
 from .core.markdown import unlink
 from .interview import Ask
 from .nlu.llm import LlmClient
-from .nlu.question import QuestionWriter, Topic
+from .nlu.question import Linked, QuestionWriter, Topic
 from .saying import ENGLISH, replies_for
 
 REST = timedelta(days=30)  # how long a skipped subject (or, with a model, one asked about) isn't asked about
@@ -54,11 +54,12 @@ class Gap:
     about: str
     kind: str
     keys: tuple[str, ...]  # its questions' reply entries, in order (each with a "…_topic" entry)
+    note: str = ""  # the id of the note it's about, if known
 
     def ask(self, key: str) -> Ask:
         english = replies_for(ENGLISH)
         text, topic = english(key, name=self.about), english(f"{key}_topic", name=self.about)
-        return Ask(self.subject, text, self.about, self.kind, topic, key)
+        return Ask(self.subject, text, self.about, self.kind, topic, key, self.note)
 
 
 def person_gap(name: str) -> Gap:
@@ -75,7 +76,7 @@ def place_gap(name: str) -> Gap:
 
 
 def undated_gap(note: NoteRow) -> Gap:
-    return Gap(f"card:{note.id}", note.title, "card", ("card_when", "card_who", "card_memorable"))
+    return Gap(f"card:{note.id}", note.title, "card", ("card_when", "card_who", "card_memorable"), note.id)
 
 
 def _asked_id(subject: str, key: str) -> str:
@@ -172,35 +173,61 @@ class VaultQuestions:
 
     @staticmethod
     def _says_how_met(notes: Iterable[NoteRow | None]) -> bool:
-        return any(n is not None and MET.search(f"{n.summary} {n.raw}") for n in notes)
+        return any(n is not None and MET.search(n.text) for n in notes)
 
     def _places(self) -> list[Gap]:
-        """Places with hardly a card about them; the least told first."""
+        """Places with hardly a card about them, and no sections of their own; the least told first."""
         mentions = self.index.mentions(EntityKind.PLACE.value)
         untold = sorted(((name, len(ids)) for name, ids in mentions.items() if len(ids) < STORY), key=lambda m: m[::-1])
-        return [place_gap(name) for name, _ in untold]
+        return [place_gap(name) for name, _ in untold if not any(p.sections for p in self.index.resolve(name))]
 
     def _undated(self) -> list[Gap]:
         return [undated_gap(note) for note in self.index.undated("event")]
 
 
+ANSWER_HEADING = "## Question"  # on an answer saved as a card of its own, as they were before 0.6
+_ASKED = re.compile(rf"^(?:### (?P<on_card>.+)|{ANSWER_HEADING}\s*\n\s*(?P<own_card>.+))$", re.MULTILINE)
+
+
+def is_answer(note: NoteRow) -> bool:
+    """An interview answer saved as a card of its own."""
+    return note.sections.startswith(ANSWER_HEADING)
+
+
+def questions_in(sections: str) -> list[str]:
+    """The interview questions already answered in a note's sections."""
+    return [
+        q for m in _ASKED.finditer(sections) if (q := (m["on_card"] or m["own_card"]).strip()).endswith(("?", "？"))
+    ]
+
+
 def sparseness(c: Connected) -> float:
     """How much a note is worth asking about: mentioned often, with little written and few links, scores high."""
-    note = c.note
-    words = len(" ".join(dict.fromkeys(t for t in (note.summary.strip(), note.raw.strip()) if t)).split())
+    words = len(c.note.text.split())
     return (1 + c.mentioned_in) / ((1 + words / WORDS_STEP) * (1 + c.links_out))
 
 
 def ranked(index: Index) -> list[Connected]:
-    """Every note, the most worth asking about first."""
-    return sorted(index.connected(), key=lambda c: (-sparseness(c), c.note.title))
+    """Every note, the most worth asking about first; never an answer, which would only be asked about again."""
+    notes = (c for c in index.connected() if not is_answer(c.note))
+    return sorted(notes, key=lambda c: (-sparseness(c), c.note.title))
 
 
-def topic_of(c: Connected) -> Topic:
-    """A note as the model is shown it, to ask about."""
-    note = c.note
-    text = "\n".join(dict.fromkeys(unlink(t) for t in (note.summary.strip(), note.raw.strip()) if t))
-    return Topic(note.title, note.type, text, c.related)
+def topic_of(index: Index, c: Connected) -> Topic:
+    """A note as the model is shown it, to ask about, with what the notes linked to it (either way) say: answers
+    about it first, then what it links to, then the newest of those that link to it."""
+    note, own = c.note, len(c.related) - c.mentioned_in
+    linked = [*c.related[:own], *sorted(c.related[own:], key=lambda r: (r.note and r.note.day) or "", reverse=True)]
+    linked.sort(key=lambda r: not (r.note and is_answer(r.note)))
+    texts = [note.sections, *(r.note.sections for r in linked if r.note)]
+    return Topic(
+        note.title,
+        note.type,
+        unlink(note.text),
+        tuple(Linked(r.title, unlink(r.note.text), r.note.type) if r.note else Linked(r.title) for r in linked),
+        tuple(unlink(q) for text in texts for q in questions_in(text)),
+        you=any(me.id == note.id for me in index.me()),
+    )
 
 
 @dataclass(frozen=True)
@@ -218,13 +245,13 @@ def bench(index: Index, llm: LlmClient, n: int, temperature: float, language: st
     written = []
     for c in ranked(index)[:n]:
         t0 = time.perf_counter()
-        question = writer.write(topic_of(c), language=language)
+        question = writer.write(topic_of(index, c), language=language)
         written.append(Written(c.note.title, question, time.perf_counter() - t0))
     return written
 
 
 def _kind(note_type: str) -> str:
-    """How an answer is filed: on a person's or a place's cards, else as a link to the note."""
+    """What an answer is filed on: a person's or a place's page, else a card."""
     return note_type if note_type in (EntityKind.PERSON.value, EntityKind.PLACE.value) else "card"
 
 
@@ -259,7 +286,7 @@ class ModelQuestions:
             subject = f"{self.PREFIX}{c.note.id}"
             if subject in avoid or self.gaps.asked.rests(subject, now):
                 continue
-            self._topics[subject] = topic = topic_of(c)
+            self._topics[subject] = topic = topic_of(self.index, c)
             self._said[subject] = []
             written = QuestionWriter(llm, self.temperature).write(topic, language=language)
             return self._ask(subject, written)
@@ -296,9 +323,9 @@ class ModelQuestions:
         self.gaps.rest(subject)
 
     def _ask(self, subject: str, written: str | None) -> Ask:
-        topic = self._topics[subject]
+        topic, note = self._topics[subject], subject.removeprefix(self.PREFIX)
         kind = _kind(topic.kind)
         if written:
-            return Ask(subject, written, topic.title, kind, topic.title)
+            return Ask(subject, written, topic.title, kind, topic.title, note=note)
         plain = replies_for(ENGLISH)(PLAIN_QUESTION, name=topic.title)
-        return Ask(subject, plain, topic.title, kind, topic.title, PLAIN_QUESTION)
+        return Ask(subject, plain, topic.title, kind, topic.title, PLAIN_QUESTION, note)
