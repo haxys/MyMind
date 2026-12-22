@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Any
 
-from .card import ENTITY_FIELDS, GENERATED, EntityKind, strip_wikilink
+from .card import ENTITY_FIELDS, ENTITY_FOLDERS, GENERATED, EntityKind, strip_wikilink
+from .index import Index, NoteRow
 from .markdown import SHOWN_LINK_RE, parse_card, render_frontmatter, split_frontmatter
+from .naming import norm_key, safe_filename
+from .vault import Vault
 
 LedHere = Callable[[str, EntityKind | None], bool]  # (name as linked, the kind of page meant if known)
 
@@ -76,3 +80,53 @@ def _made_from(text: str, new_body: str, fields: dict[str, Any]) -> dict[str, An
     fresh = replace(now, meta={}).stamped().meta[GENERATED]
     kept = replace(old, meta={}).stamped().meta[GENERATED]
     return {k: fresh[k] if k in kept and made[k] == kept[k] else made[k] for k in made}
+
+
+class Renamer:
+    """Works out what a new title changes: the note's file, and the notes with links to it. It writes nothing."""
+
+    def __init__(self, vault: Vault, index: Index):
+        self.vault = vault
+        self.index = index
+
+    def path_for(self, before: NoteRow, title: str) -> str:
+        """Where a note belongs once it has this title: pages, and cards named for their title, are found by it. Raises
+        TitleTakenError if you gave it a new title, and another page has that file."""
+        path = PurePosixPath(before.path)
+        titled = parse_card(self.vault.read(before.path)).title  # "" if it only goes by its file's name
+        named_for_title = path.parts[0] in ENTITY_FOLDERS or path.stem == safe_filename(titled)
+        to = path.with_name(f"{safe_filename(title)}.md").as_posix()
+        if not named_for_title or to.casefold() == before.path.casefold():
+            return before.path
+        if self.vault.abs(to).exists():
+            if title == before.title:  # you didn't ask for a new name: leave the file as it is
+                return before.path
+            raise TitleTakenError(title)
+        return to
+
+    def relinked(self, before: NoteRow, title: str, to: str, edited: Mapping[str, str] | None = None) -> dict[str, str]:
+        """The new text of each note with a link that would no longer lead to `before`, once it has this title and
+        path. A link that could also have meant another note is left as it is. `edited`: texts not written yet."""
+        stem = PurePosixPath(to).stem
+        lost = {norm_key(before.title), norm_key(PurePosixPath(before.path).stem)} - {norm_key(title), norm_key(stem)}
+        if not lost:
+            return {}
+        others = {name: [n for n in self.index.resolve(name) if n.id != before.id] for name in lost}
+
+        def led_here(name: str, kind: EntityKind | None) -> bool:
+            if norm_key(name) not in lost:
+                return False
+            all_named = [before, *others[norm_key(name)]]
+            return ([n for n in all_named if n.type == kind] or all_named) == [before]
+
+        def free(name: str) -> bool:
+            return linkable(name) and all(n.id == before.id for n in self.index.resolve(name))
+
+        target = next((name for name in (title, stem) if free(name)), before.id)
+        changes = {}
+        for path in self.vault.iter_notes():
+            rel = self.vault.rel(path)
+            text = (edited or {}).get(rel) or path.read_text(encoding="utf-8", errors="replace")
+            if any(name in norm_key(text) for name in lost) and (new := relink(text, led_here, target)) != text:
+                changes[rel] = new
+        return changes

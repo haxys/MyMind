@@ -49,7 +49,7 @@ def test_a_deletion_is_undone_like_any_other_change(memory):
     rel = path_of(memory, "Rafael's paella")
     before = memory.vault.read(rel)
     memory.delete(rel, "delete: Rafael's paella [air]")
-    assert memory.undo("air") == "delete: Rafael's paella"
+    assert memory.undo("air").of == "Rafael's paella"
     assert memory.vault.read(rel) == before
     assert rel in {h.note.path for h in memory.find("paella")}
 

@@ -18,6 +18,7 @@ from ..core.markdown import split_frontmatter
 from ..core.merging import ClashError, merge
 from ..core.renaming import TitleTakenError
 from ..core.service import MemoryService
+from ..core.undo import signed
 from ..saying import replies_for
 from ..speech.stt import english_only
 from .auth import PairingError
@@ -221,7 +222,7 @@ def delete(device: DeviceDep, s: ServicesDep, path: str, version: str) -> dict[s
     rel = note_path(s.memory, path)
     with s.memory.alone():
         _check_version(s.memory, rel, version)
-        s.memory.delete(rel, f"delete: {rel} [{device}]")
+        s.memory.delete(rel, signed(f"delete: {rel}", device))
     versions = s.memory.history.log(limit=2, path=rel) if s.memory.history else []
     return {"restore": versions[1].sha if len(versions) > 1 else None}  # the one before the deletion
 
@@ -238,7 +239,7 @@ def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str
     rel = note_path(s.memory, req.path)
     with s.memory.alone():
         _check_version(s.memory, rel, req.version)
-        s.memory.resummarize(rel, f"resummarize: {rel} [{device}]")
+        s.memory.resummarize(rel, signed(f"resummarize: {rel}", device))
     return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
 
 

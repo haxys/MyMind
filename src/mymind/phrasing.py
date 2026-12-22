@@ -9,6 +9,7 @@ from datetime import date
 from .core.index import NoteRow
 from .core.markdown import unlink
 from .core.passages import excerpt, passages, terms
+from .core.undo import Change
 from .nlu.answer import NOTE_CHARS, Note
 from .nlu.when import find_when, is_relative
 from .saying import ENGLISH, Replies, replies_for
@@ -24,18 +25,17 @@ def placeholder_title(text: str) -> str:
     return title[:1].upper() + title[1:]
 
 
-def as_title(text: str) -> str:
-    """A spoken title as a card title: no closing full stop, first letter capitalized."""
-    text = text.strip().rstrip(".!")
-    return text[:1].upper() + text[1:]
-
-
 def sentence_end(text: str) -> str:
     return text if text.endswith(("…", ".", "!", "?")) else text + "."
 
 
 def as_sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
+
+
+def change_said(change: Change, say: Replies) -> str:
+    """What was changed, as in "Undo … ?": "saving Paella"."""
+    return say(f"change_{change.kind}", of=change.of, to=change.to)
 
 
 DATED_TYPES = ("event", "task")  # cards whose answer starts with when; others only if you ask "when…"

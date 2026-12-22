@@ -191,17 +191,20 @@ def cmd_find(args: argparse.Namespace) -> int:
 
 
 def cmd_merge_answers(args: argparse.Namespace) -> int:
-    from .core.service import UndoError
+    from .core.undo import UndoError
     from .merge_answers import UNDO_AS, AnswerMerger
+    from .phrasing import change_said
+    from .saying import ENGLISH, replies_for
 
+    say = replies_for(ENGLISH)
     eng = _mymind(_cfg(args))
     try:
         eng.scan()
         if args.undo:
             try:
-                print(f"undone: {eng.undo(UNDO_AS)}")
+                print(say("undone", what=change_said(eng.undo(UNDO_AS), say)))
             except UndoError as e:
-                print(e)
+                print(say(e.why))
                 return 1
             return 0
         merger = AnswerMerger(eng)

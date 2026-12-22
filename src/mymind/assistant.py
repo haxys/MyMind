@@ -21,7 +21,8 @@ from .answering import Answers, Reply
 from .core.card import Card, CardDraft, EntityKind, answered_section
 from .core.card import Link as CardLink
 from .core.index import NoteRow
-from .core.service import MemoryService, UndoError
+from .core.service import MemoryService
+from .core.undo import UndoError, signed
 from .dialogue import AddLink, DeleteNote, DoChange, FiledAnswer, GuessName, NewName, Question, Session
 from .interview import Ask, Interview, QuestionSource
 from .navigate import Navigator, is_page
@@ -43,7 +44,7 @@ from .nlu.llm import KnowsYou, LlmClient
 from .nlu.names import Match, NameMatch, NameResolver, names_in
 from .nlu.parser import Parser
 from .nlu.when import resolve_when
-from .phrasing import as_sentence, placeholder_title, sentence_end
+from .phrasing import as_sentence, change_said, placeholder_title, sentence_end
 from .recall import Searcher
 from .saying import Replies, replies_for
 
@@ -237,10 +238,10 @@ class Assistant:
         try:
             what = self.memory.undo(device)
         except UndoError as e:
-            return Reply(str(e))
+            return Reply(session.say(e.why))
         if session.focus and not self.memory.vault.abs(session.focus).exists():
             session.focus = None
-        said = session.say("undone", what=what)
+        said = session.say("undone", what=change_said(what, session.say))
         filed = session.last_answer
         if filed and session.interview and not self._still_there(filed):  # it was an answer: ask again
             session.last_answer, session.asks_next = None, False
@@ -253,7 +254,7 @@ class Assistant:
         last = self.memory.last_change(device)
         if last is None:
             return self._undo(device, session)  # says why there's nothing to undo
-        card, question = session.focus, session.say("ask_undo", what=last.what)
+        card, question = session.focus, session.say("ask_undo", what=change_said(last, session.say))
         session.questions.append(DoChange(card, change, question))
         return Reply(question, card, asks=True)
 
@@ -328,7 +329,7 @@ class Assistant:
         def add(card: Card) -> Card:
             return card.with_answer(question, draft.raw, day, named)
 
-        message = f"answer about {asked.about} [{draft.device}]"
+        message = signed(f"answer about {asked.about}", draft.device)
         if note := self._asked_about(asked):
             rel = note.path
             self.memory.edit_card(rel, add, message)
@@ -373,7 +374,7 @@ class Assistant:
                 self.memory.edit_card(
                     q.card,
                     lambda card: card.rename_entity(q.heard, q.guess, (q.kind,)),
-                    f"correct name: {q.heard} -> {q.guess} [{device}]",
+                    signed(f"correct name: {q.heard} -> {q.guess}", device),
                 )
                 said = session.say("fixed_name", name=q.guess)
             case GuessName():
@@ -386,7 +387,8 @@ class Assistant:
             case NewName():
                 said = session.say("no_page")
             case AddLink() if yes:
-                self.memory.add_link(q.card, CardLink(q.target, q.reason), f"link: {q.title} -> {q.target} [{device}]")
+                message = signed(f"link: {q.title} -> {q.target}", device)
+                self.memory.add_link(q.card, CardLink(q.target, q.reason), message)
                 said = session.say("linked", target=q.target)
             case AddLink():
                 said = session.say("not_linked")
@@ -397,7 +399,7 @@ class Assistant:
             case DoChange():
                 said = session.say("left_it")
             case DeleteNote() if yes:
-                self.memory.delete(q.card, f"delete: {q.title} [{device}]")
+                self.memory.delete(q.card, signed(f"delete: {q.title}", device))
                 session.forget(q.card)
                 return self._with_next(session.say("deleted", title=q.title), session, session.focus)
             case DeleteNote():

@@ -10,37 +10,23 @@ import threading
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from datetime import datetime
+from pathlib import Path
 
 from ulid import ULID
 
-from .card import ENTITY_FOLDERS, Card, CardDraft, EntityKind, Link, LinkKind
+from .card import Card, CardDraft, EntityKind, Link, LinkKind
 from .embedding import Embedder, Vectors
 from .history import UNDO_PREFIX, Commit, DebouncedCommitter, History, rename_message
 from .index import Index, NoteRow, SearchFilters, SearchResult
 from .markdown import content_hash, parse_card, render_card
-from .naming import norm_key, safe_filename
-from .renaming import TitleTakenError, linkable, relink
+from .naming import norm_key
+from .renaming import Renamer
+from .undo import Change, Refusal, Undo, UndoError, signed
 from .vault import Vault
 from .watcher import VaultWatcher
 
 log = logging.getLogger(__name__)
-
-
-UNDO_LOOKBACK = 200  # commits searched for this device's latest change
-
-
-@dataclass(frozen=True)
-class Change:
-    """A change `undo` would take back: what it was, and when it was made."""
-
-    what: str
-    at: datetime
-
-
-class UndoError(Exception):
-    """Nothing was undone; the message says why, in words to speak."""
 
 
 @dataclass(frozen=True)
@@ -76,6 +62,7 @@ class MemoryService:
         self._watcher: VaultWatcher | None = None
         self._write_lock = threading.RLock()
         self.vectors = Vectors(self.index, embedder)
+        self.renamer = Renamer(self.vault, self.index)
         self.summarize = summarize  # a card's summary from its transcript; None: summaries are never remade
 
     # ------------------------------------------------------------ keeping the index in line with the vault
@@ -89,10 +76,15 @@ class MemoryService:
             seen.add(rel)
             mtime = path.stat().st_mtime
             unchanged = rel in known and known[rel].mtime == mtime
-            stats["unchanged" if unchanged or not self._index_file(path, rel, mtime) else "indexed"] += 1
+            if unchanged or not self._index_file(path, rel, mtime):
+                stats["unchanged"] += 1
+                continue
+            stats["indexed"] += 1
+            self._edited_outside(rel)
         for rel in known.keys() - seen:
             self.index.delete_path(rel)
             stats["removed"] += 1
+            self._edited_outside(rel)
         return stats
 
     @property
@@ -134,6 +126,11 @@ class MemoryService:
         self.index.upsert(rel, card, mtime, digest)
         return True
 
+    def _edited_outside(self, rel: str) -> None:
+        """Give an edit made outside MyMind a history entry, once things are quiet."""
+        if self.committer:
+            self.committer.touch(rel)
+
     def on_file_changed(self, path: Path) -> bool:
         """Watcher callback. The system's own writes are already indexed, so their hash matches and they're skipped."""
         if not self.vault.is_note_path(path) or not path.exists():
@@ -147,8 +144,7 @@ class MemoryService:
         if changed:
             log.info("reindexed (outside edit): %s", rel)
             self.embed_soon()
-            if self.committer:
-                self.committer.touch(rel)
+            self._edited_outside(rel)
         return changed
 
     def on_file_deleted(self, path: Path) -> bool:
@@ -159,8 +155,7 @@ class MemoryService:
         removed = self.index.delete_path(rel)
         if removed:
             log.info("removed from index: %s", rel)
-            if self.committer:
-                self.committer.touch(rel)
+            self._edited_outside(rel)
         return removed
 
     def start_watching(self) -> None:
@@ -189,11 +184,13 @@ class MemoryService:
     def write_note(self, rel: str, text: str, message: str | None) -> str:
         """Write a file, index it immediately, and commit it as one history entry. Returns the note's id."""
         with self._write_lock:
+            if self.committer and self.committer.waiting(rel):
+                self.committer.flush()  # an outside edit to it gets its own entry first
             path = self.vault.write(rel, text)
             self._index_file(path, rel, path.stat().st_mtime)
             self.embed_soon()
             if self.history and message:
-                self.history.commit(message)
+                self.history.commit(message, [rel])
             note_id = self.index.id_for_path(rel)
         if note_id is None:  # pragma: no cover - indexing a file we just wrote cannot fail silently
             raise RuntimeError(f"{rel} was written but not indexed")
@@ -203,78 +200,36 @@ class MemoryService:
         """Write a note as you edited it, as one history entry. If its file isn't named for its title (a page's should
         be, and so should a card's that was), it's renamed, and every link to it follows. Returns its path. Raises
         TitleTakenError if you gave it a title whose file another page has."""
-        before = self.index.at(rel) if self.vault.abs(rel).exists() else None
-        title = parse_card(text, fallback_title=Path(rel).stem).title
-        to = self._renamed_path(before, title) if before else rel
-        changes = self._relinked(before, title, to, {rel: text}) if before else {}
-        if to == rel and not changes.keys() - {rel}:
-            self.write_note(rel, changes.get(rel, text), f"{message} [{device}]")
-            return rel
-        written: dict[str, str | None] = {**changes, to: changes.get(rel, text)}
-        if to != rel:
-            written[rel] = None
-            message = rename_message(rel, to)
-        self.rewrite(written, f"{message} [{device}]")
-        return to
-
-    def _renamed_path(self, before: NoteRow, title: str) -> str:
-        """Where a note belongs once it has this title: pages, and cards named for their title, are found by it."""
-        path = PurePosixPath(before.path)
-        titled = parse_card(self.vault.read(before.path)).title  # "" if it only goes by its file's name
-        named_for_title = path.parts[0] in ENTITY_FOLDERS or path.stem == safe_filename(titled)
-        to = path.with_name(f"{safe_filename(title)}.md").as_posix()
-        if not named_for_title or to.casefold() == before.path.casefold():
-            return before.path
-        if self.vault.abs(to).exists():
-            if title == before.title:  # you didn't ask for a new name: leave the file as it is
-                return before.path
-            raise TitleTakenError(title)
-        return to
-
-    def _relinked(self, before: NoteRow, title: str, to: str, edited: Mapping[str, str]) -> dict[str, str]:
-        """The new text of each note with a link that would no longer lead to `before`, once it has this title and
-        path. A link that could also have meant another note is left as it is. `edited`: texts not written yet."""
-        stem = PurePosixPath(to).stem
-        lost = {norm_key(before.title), norm_key(PurePosixPath(before.path).stem)} - {norm_key(title), norm_key(stem)}
-        if not lost:
-            return {}
-        others = {name: [n for n in self.index.resolve(name) if n.id != before.id] for name in lost}
-
-        def led_here(name: str, kind: EntityKind | None) -> bool:
-            if norm_key(name) not in lost:
-                return False
-            all_named = [before, *others[norm_key(name)]]
-            return ([n for n in all_named if n.type == kind] or all_named) == [before]
-
-        def free(name: str) -> bool:
-            return linkable(name) and all(n.id == before.id for n in self.index.resolve(name))
-
-        target = next((name for name in (title, stem) if free(name)), before.id)
-        changes = {}
-        for path in self.vault.iter_notes():
-            rel = self.vault.rel(path)
-            text = edited.get(rel) or path.read_text(encoding="utf-8", errors="replace")
-            if any(name in norm_key(text) for name in lost) and (new := relink(text, led_here, target)) != text:
-                changes[rel] = new
-        return changes
+        with self.alone():
+            before = self.index.at(rel) if self.vault.abs(rel).exists() else None
+            title = parse_card(text, fallback_title=Path(rel).stem).title
+            to = self.renamer.path_for(before, title) if before else rel
+            changes = self.renamer.relinked(before, title, to, {rel: text}) if before else {}
+            if to == rel and not changes.keys() - {rel}:
+                self.write_note(rel, changes.get(rel, text), signed(message, device))
+                return rel
+            written: dict[str, str | None] = {**changes, to: changes.get(rel, text)}
+            if to != rel:
+                written[rel] = None
+                message = rename_message(rel, to)
+            self.rewrite(written, signed(message, device))
+            return to
 
     def _follow_title(self, before: NoteRow, rel: str) -> None:
         """Links follow a title changed in an editor. The file keeps its name: the editor has it open."""
         after = self.index.at(rel)
         if after is None or after.title == before.title:
             return
-        for other, text in self._relinked(before, after.title, rel, {}).items():
+        for other, text in self.renamer.relinked(before, after.title, rel).items():
             self._put_back(other, text)
-            if self.committer:
-                self.committer.touch(other)
+            self._edited_outside(other)
 
     def remember(self, draft: CardDraft, created: datetime | None = None) -> tuple[str, str]:
         """Create a new card from a draft. Returns (id, vault-relative path)."""
         when = (created or datetime.now().astimezone()).replace(microsecond=0)
         card = draft.to_card(str(ULID()), when.isoformat()).stamped()
         rel = self.vault.new_card_path(draft.title, when)
-        device = f" [{draft.device}]" if draft.device else ""
-        return self.write_note(rel, render_card(card), f"remember: {draft.title}{device}"), rel
+        return self.write_note(rel, render_card(card), signed(f"remember: {draft.title}", draft.device)), rel
 
     def edit_card(self, rel: str, change: Callable[[Card], Card], message: str) -> str:
         """Read a note, apply `change`, write it back as one history entry. Returns the note's id."""
@@ -286,8 +241,8 @@ class MemoryService:
         """Create a page for a person, place or project, unless there already is one. Returns its path."""
         rel = self.vault.entity_path(kind, name)
         if not self.vault.abs(rel).exists():
-            where = f" [{device}]" if device else ""
-            self.write_note(rel, render_card(self.blank_page(kind, name)), f"add {kind.value}: {name}{where}")
+            message = signed(f"add {kind.value}: {name}", device)
+            self.write_note(rel, render_card(self.blank_page(kind, name)), message)
         return rel
 
     @staticmethod
@@ -315,17 +270,16 @@ class MemoryService:
         with self._write_lock:
             self._put_all_back(changes)
             if self.history:
-                self.history.commit(message)
+                self.history.commit(message, changes)
 
     def set_me(self, name: str, device: str | None = None) -> str:
         """Mark `name`'s person page (made if need be) as you, and no other. Returns its path."""
-        where = f" [{device}]" if device else ""
         rel = self.add_entity(EntityKind.PERSON, name, device)
         for other in self.index.me():
             if other.path != rel:
                 self.edit_card(other.path, lambda c: replace(c, meta={k: v for k, v in c.meta.items() if k != "me"}),
-                               f"not me: {other.title}{where}")  # fmt: skip
-        self.edit_card(rel, lambda c: replace(c, meta={**c.meta, "me": True}), f"me: {name}{where}")
+                               signed(f"not me: {other.title}", device))  # fmt: skip
+        self.edit_card(rel, lambda c: replace(c, meta={**c.meta, "me": True}), signed(f"me: {name}", device))
         return rel
 
     def about_me(self, title: str, device: str | None = None) -> str:
@@ -350,7 +304,7 @@ class MemoryService:
             self.vault.abs(rel).unlink()
             self.index.delete_path(rel)
             if self.history:
-                self.history.commit(message)
+                self.history.commit(message, [rel])
 
     def add_link(self, rel: str, link: Link, message: str) -> str:
         """Add a link (with its reason) to a card's `## Links`, unless it already links there."""
@@ -373,45 +327,31 @@ class MemoryService:
                 found[norm_key(target)] = NoteLink(target, kind, reason, rows[0].path if rows else None)
         return list(found.values())
 
-    def undo(self, device: str) -> str:
+    def undo(self, device: str) -> Change:
         """Take back `device`'s latest change that isn't undone yet. Returns what it was; raises UndoError if none, or
         if one of its notes was changed since (that change would be lost)."""
         if not self.history:
-            raise UndoError("Version history is off, so I can't undo.")
-        if self.committer:
-            self.committer.flush()  # outside edits get their own entry first
-        target = self._latest_change(self.history, device)
-        if target is None:
-            raise UndoError("There's nothing of yours to undo.")
-        with self._write_lock:
-            for path in target.paths:
-                if self._current(path) != self.history.read(target.sha, path):
-                    raise UndoError("That note was changed since, so I left it. Its history is in the web UI.")
-            self._put_all_back({path: self.history.before(target.sha, path) for path in target.paths})
-            self.history.commit(f"{UNDO_PREFIX}{target.sha[:8]}: {target.message}")
-        return target.message.removesuffix(f" [{device}]")
+            raise UndoError(Refusal.OFF)
+        with self.alone():
+            latest = self._latest_change(device)
+            if latest is None:
+                raise UndoError(Refusal.NOTHING)
+            commit, change = latest
+            self._put_all_back(Undo(self.history).before(commit, self._current))
+            self.history.commit(f"{UNDO_PREFIX}{commit.sha[:8]}: {commit.message}", commit.paths)
+        return change
 
     def last_change(self, device: str) -> Change | None:
         """What `undo` would take back for `device`, and when it was made; None if nothing."""
+        latest = self._latest_change(device)
+        return latest[1] if latest else None
+
+    def _latest_change(self, device: str) -> tuple[Commit, Change] | None:
         if not self.history:
             return None
         if self.committer:
-            self.committer.flush()
-        target = self._latest_change(self.history, device)
-        if target is None:
-            return None
-        return Change(target.message.removesuffix(f" [{device}]"), datetime.fromtimestamp(target.time, UTC))
-
-    @staticmethod
-    def _latest_change(history: History, device: str) -> Commit | None:
-        """`device`'s latest history entry that hasn't been undone (an undo entry names the one it undid)."""
-        undone: set[str] = set()
-        for commit in history.log(limit=UNDO_LOOKBACK):
-            if commit.message.startswith(UNDO_PREFIX):
-                undone.add(commit.message[len(UNDO_PREFIX) :].split(":", 1)[0])
-            elif commit.message.endswith(f"[{device}]") and commit.sha[:8] not in undone:
-                return commit
-        return None
+            self.committer.flush()  # outside edits get their own entry first
+        return Undo(self.history).latest(device)
 
     def _current(self, rel: str) -> str | None:
         try:

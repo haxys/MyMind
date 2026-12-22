@@ -7,8 +7,11 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ### Changed
 - **Edit a page while MyMind changes it:** if an interview answer (or anything else) is added to a page you have open
   in the web UI, saving keeps both. Only when both change the same part is the save refused.
+- Saving is faster in a big vault: the history entry looks only at the files that changed.
 
 ### Fixed
+- "Undo" says what it takes back in plain words ("Undone: renaming Alice to Alice Reyes"), in your language.
+- Undoing a change no longer takes back an edit made in another editor just before it.
 - Two changes to one note at the same moment can no longer overwrite each other.
 
 ## [0.6.0] - 2026-12-21

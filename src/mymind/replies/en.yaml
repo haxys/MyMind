@@ -21,6 +21,23 @@ cards:
 # --- undo and corrections
 undone: "Undone: {what}."
 ask_undo: Undo {what}?
+undo_off: Version history is off, so I can't undo.
+undo_nothing: There's nothing of yours to undo.
+undo_changed_since: That note was changed since, so I left it. Its history is in the web UI.
+# what was changed, as {what} above
+change_remember: saving {of}
+change_page: making a page for {of}
+change_add: adding {of}
+change_edit: the edit to {of}
+change_rename: renaming {of} to {to}
+change_restore: going back to an earlier {of}
+change_delete: deleting {of}
+change_answer: your answer about {of}
+change_correct: correcting {of} to {to}
+change_link: linking {of} to {to}
+change_me: making {of} your own page
+change_merge: moving your interview answers onto their cards
+change_other: your last change
 fixed_name: "Fixed: {name}."
 left_it: OK, I left it.
 
