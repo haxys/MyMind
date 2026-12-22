@@ -68,6 +68,8 @@ ABOUT_SCHEMA: dict[str, Any] = {
 ABOUT_PROMPT = """You check a question that someone is about to be asked. Is this question about the subject?
 - mainly_about: who or what its answer would mostly tell you about.
 - about_subject: true only if that is the subject, or a part of it. Mentioning the subject isn't enough.
+- Every question is put to the person being asked, so "What was it like for you?" isn't about them: name them only
+  if the subject is the person being asked.
 - "She", "it" or "there" is the subject, unless what was just said makes it someone or something else.
 Examples:
 subject: Alice (person). "How did meeting Bob through Alice change you?" -> Bob, false
@@ -135,9 +137,11 @@ class QuestionWriter:
         except LlmError as e:
             log.warning("an interview question wasn't checked: %s", e)
             return None
-        if data.get("about_subject") is not False:
+        about = str(data.get("mainly_about") or "")
+        # A small model often names the subject itself, then says the question isn't about it: the name is right
+        if data.get("about_subject") is not False or _is_subject(about, subject, topic.kind):
             return None
-        return f"That is about {data.get('mainly_about') or 'something else'}. Ask about {topic.title}."
+        return f"That is about {about or 'something else'}. Ask about {topic.title}."
 
     def _written(self, prompt: str, language: str, *, opening: bool) -> str | None:
         """What the model asks, if it can be asked aloud."""
@@ -169,6 +173,18 @@ def _askable(question: str) -> bool:
     if re.search(r"\[\d+\]", question):
         return False
     return not re.search(r"[.!?？]\s+\S", question[:-1])
+
+
+def _is_subject(about: str, subject: str, kind: str) -> bool:
+    """What the model says a question is about is the subject itself, give or take its kind ("Oregon (place)") and
+    words left out: any of a name's ("Alice" for "Alice Reyes"), but most of a card's title must be there ("Bob" isn't
+    "Dinner with Bob")."""
+    about = re.sub(r"\s*\([^)]*\)\s*$", "", about).strip()
+    if about.casefold() == subject.casefold():
+        return True
+    named, whole = terms(about), terms(subject)
+    enough = 0 if kind in ENTITY_KINDS else len(whole) / 2
+    return named <= whole and len(named) > enough
 
 
 def _same_question(a: str, b: str) -> bool:

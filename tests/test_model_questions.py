@@ -36,7 +36,7 @@ class Clock:
 class Writer:
     """A model that writes interview questions: the ones given, in turn, or else one about the note's title.
     Records what it was shown and how freely it was asked to write. Asked whether a question is about its subject, it
-    says no to those in `strays`."""
+    says no to those in `strays`, which may give what it says each is about instead (Bob, otherwise)."""
 
     name = "fake-writer"
 
@@ -49,8 +49,10 @@ class Writer:
 
     def complete_json(self, system, user, schema, temperature=0.0):
         if "about_subject" in schema["properties"]:
-            stray = any(user.endswith(f"question: {q}") for q in self.strays)
-            return {"mainly_about": "Bob" if stray else "the subject", "about_subject": not stray}
+            question = user.rpartition("question: ")[2]
+            about = self.strays.get(question, "Bob") if isinstance(self.strays, dict) else "Bob"
+            stray = question in self.strays
+            return {"mainly_about": about if stray else "the subject", "about_subject": not stray}
         self.shown.append(f"{system}\n{user}")
         self.temperatures.append(temperature)
         if self.error:
@@ -362,3 +364,47 @@ def test_the_model_may_have_nothing_more_to_ask_but_never_nothing_to_start_with(
     opening, follow_up = model.shown
     assert "nothing more worth asking" not in opening
     assert "nothing more worth asking" in follow_up
+
+
+@pytest.mark.parametrize(
+    ("kind", "title", "about"),
+    [
+        (EntityKind.PLACE, "Oregon", "Oregon"),
+        (EntityKind.PLACE, "Oregon", "Oregon (place)"),
+        (EntityKind.PERSON, "Alice Reyes", "Alice (person)"),
+        (None, "Cardboard castle movie review", "Cardboard castle movie"),
+    ],
+)
+def test_a_question_the_model_says_is_about_the_subject_is_asked_whatever_its_verdict(
+    memory, tmp_path, kind, title, about
+):
+    if kind:
+        page(memory, kind, title)
+    else:
+        card(memory, title)
+    question = "What was it like for you?"
+    ask = source(memory, tmp_path, Writer(question, strays={question: about})).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+def test_so_is_one_about_you_on_your_own_page(memory, tmp_path):
+    memory.about_me("About Me", "laptop")
+    question = "What does a good day look like?"
+    model = Writer(question, strays={question: "the person being asked (person)"})
+    ask = source(memory, tmp_path, model).new_subject()
+    assert ask is not None
+    assert ask.text == question
+
+
+@pytest.mark.parametrize(("title", "about"), [("Alice", "Alice's parents"), ("Dinner with Bob", "Bob")])
+def test_someone_connected_to_the_subject_is_not_the_subject(memory, tmp_path, title, about):
+    if title == "Alice":
+        page(memory, EntityKind.PERSON, title)
+    else:
+        card(memory, title)
+    question = "What do they do for a living?"
+    model = Writer(question, "What do you remember best?", strays={question: about})
+    ask = source(memory, tmp_path, model).new_subject()
+    assert ask is not None
+    assert ask.text == "What do you remember best?"

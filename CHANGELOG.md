@@ -11,6 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Saving is faster in a big vault: the history entry looks only at the files that changed.
 
 ### Fixed
+- Interviews fell back to "What would you like to remember about…?" too often: good questions were turned down as not
+  being about their subject, even when the model had just named that subject.
 - The model is no longer told it may have nothing to ask when an interview opens a subject. When it writes no usable
   question and the plain one is asked instead, the server's log says why.
 - On Apple Silicon (MLX), a `.en` speech model now loads the English model, as set, rather than the multilingual one
