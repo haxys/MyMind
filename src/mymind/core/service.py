@@ -194,9 +194,9 @@ class MemoryService:
         return note_id
 
     def save(self, rel: str, text: str, message: str, device: str) -> str:
-        """Write a note as you edited it, as one history entry. If its title changed, its file is renamed to match
-        (when it was named for its title) and every link to it follows. Returns its path. Raises TitleTakenError if
-        another page has the new name."""
+        """Write a note as you edited it, as one history entry. If its file isn't named for its title (a page's should
+        be, and so should a card's that was), it's renamed, and every link to it follows. Returns its path. Raises
+        TitleTakenError if you gave it a title whose file another page has."""
         before = self.index.at(rel) if self.vault.abs(rel).exists() else None
         title = parse_card(text, fallback_title=Path(rel).stem).title
         to = self._renamed_path(before, title) if before else rel
@@ -217,9 +217,11 @@ class MemoryService:
         titled = parse_card(self.vault.read(before.path)).title  # "" if it only goes by its file's name
         named_for_title = path.parts[0] in ENTITY_FOLDERS or path.stem == safe_filename(titled)
         to = path.with_name(f"{safe_filename(title)}.md").as_posix()
-        if title == before.title or not named_for_title or to.casefold() == before.path.casefold():
+        if not named_for_title or to.casefold() == before.path.casefold():
             return before.path
         if self.vault.abs(to).exists():
+            if title == before.title:  # you didn't ask for a new name: leave the file as it is
+                return before.path
             raise TitleTakenError(title)
         return to
 

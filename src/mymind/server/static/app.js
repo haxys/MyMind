@@ -250,7 +250,7 @@ $("save").addEventListener("click", run(async () => {
   const from = open.path, isNew = open.version === null;
   const r = await api("PUT", "/api/note", { path: from, text: $("note-text").value, version: open.version });
   await openNote(r.path);
-  $("saved").textContent = isNew || r.path === from ? "Saved." : "Saved. Links to this page now use its new title.";
+  $("saved").textContent = isNew || r.path === from ? "Saved." : `Saved. Its file is now ${r.path}, and links to it follow.`;
 }));
 
 $("resummarize").addEventListener("click", run(async () => {

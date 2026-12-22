@@ -87,6 +87,20 @@ def test_a_page_whose_file_never_had_its_name_keeps_its_links_too(memory):
     assert body(memory, rel) == "[[Alice Reyes|Alice]] and [[Me|I]]"  # "Me" was already nobody's
 
 
+def test_saving_a_page_whose_file_doesnt_match_its_title_renames_the_file(memory):
+    memory.write_note("people/Me.md", "---\ntype: person\nme: true\n---\n# Alice\n", None)
+    rel = note(memory, "[[Alice]], or [[Me]]")
+    assert memory.save("people/Me.md", memory.vault.read("people/Me.md"), "edit", "kitchen") == PAGE
+    assert memory.about_me("Me") == PAGE  # still yours
+    assert body(memory, rel) == "[[Alice]], or [[Alice|Me]]"
+
+
+def test_an_edit_is_saved_where_it_is_if_another_page_has_the_file_its_title_needs(alice):
+    alice.write_note("people/Me.md", "# Alice\n", None)
+    assert alice.save("people/Me.md", "# Alice\n\nLikes tea.\n", "edit", "kitchen") == "people/Me.md"
+    assert "Likes tea." in alice.vault.read("people/Me.md")
+
+
 def test_renaming_it_back_leaves_plain_links(alice):
     rel = note(alice, "Ate with [[Alice]].")
     retitle(alice, PAGE, "Alice", "Alice Reyes")
