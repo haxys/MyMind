@@ -19,7 +19,7 @@ from datetime import datetime
 import numpy as np
 
 from .core.embedding import EmbedError
-from .core.index import ENTITY_TYPES, Index, NoteRow, SearchFilters
+from .core.index import Index, NoteRow, SearchFilters
 from .core.service import MemoryService
 from .nlu.names import names_in
 from .nlu.when import Window, when_window
@@ -182,12 +182,12 @@ def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:
 def _is_bio(note: NoteRow) -> bool:
     """A page with only a line or two about who or what it is. With sections of its own (what you answered about
     someone, say) it holds memories, and ranks like any card."""
-    return note.type in ENTITY_TYPES and not note.sections.strip()
+    return note.is_page and not note.sections.strip()
 
 
 def can_answer(note: NoteRow) -> bool:
     """A card, or a page with something written on it: a page that is only a name holds no answer."""
-    return note.type not in ENTITY_TYPES or bool(note.text)
+    return not note.is_page or bool(note.text)
 
 
 def _weights(index: Index, words: str) -> dict[str, float]:

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Self
 
+from .core.files import write_whole
 from .net import ALL_INTERFACES, DEFAULT_PORT
 
 log = logging.getLogger(__name__)
@@ -246,9 +247,7 @@ class Config:
             table = doc.setdefault(section, tomlkit.table())
             for name, value in values.items():
                 table[name] = value
-        tmp = self.config_path.with_suffix(".tmp")
-        tmp.write_text(tomlkit.dumps(doc), encoding="utf-8")
-        tmp.replace(self.config_path)
+        write_whole(self.config_path, tomlkit.dumps(doc))
 
     def write_default(self) -> Path:
         self.state_dir.mkdir(parents=True, exist_ok=True)

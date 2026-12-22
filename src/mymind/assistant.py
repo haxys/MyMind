@@ -24,7 +24,7 @@ from .core.undo import UndoError, signed
 from .dialogue import AddLink, DeleteNote, DoChange, GuessName, NewName, Session, Turn
 from .interview import QuestionSource
 from .interviewing import INTERVIEW_WAIT, Interviewer
-from .navigate import Navigator, is_page
+from .navigate import Navigator
 from .nlu.intents import (
     Confirm,
     Delete,
@@ -207,7 +207,7 @@ class Assistant:
         if note is None:
             return Reply(session.say("not_found", target=sentence_end(target)))
         question = session.say("ask_delete", title=note.title)
-        if is_page(note):
+        if note.is_page:
             question = session.say("ask_delete_page", title=note.title)
             if n := len(self.navigator.cards_about(note)):
                 question = f"{question} {session.say.count('cards_mention', n, title=note.title)}"

@@ -29,7 +29,6 @@ log = logging.getLogger(__name__)
 
 ENGLISH = "en"
 REPLIES = "replies"  # the folder, in the state folder, for your own reply files
-PLURAL_FORMS = ("zero", "one", "two", "few", "many", "other")
 _TABLES = ("second_person",)  # word lists, not sentences: their keys and values are the language's own
 
 
@@ -171,12 +170,3 @@ def replies_for(language: str, folder: Path | None = None) -> Replies:
     except ReplyFileError as e:
         log.error("reply file unusable, answering in English: %s", e)
         return english
-
-
-def languages(folder: Path | None = None) -> tuple[str, ...]:
-    """The languages MyMind can answer in: those that ship, and yours in `folder`."""
-    shipped = resources.files("mymind").joinpath("replies")
-    names = [f.name for f in shipped.iterdir()] + (
-        [f.name for f in folder.iterdir()] if folder and folder.is_dir() else []
-    )
-    return tuple(sorted({n.removesuffix(".yaml") for n in names if n.endswith(".yaml")}))

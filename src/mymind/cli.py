@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -80,11 +81,10 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_reindex(args: argparse.Namespace) -> int:
-    eng = _mymind(_cfg(args), history=False, embed=True)
     t0 = time.perf_counter()
-    stats = eng.rebuild() if args.full else eng.scan()
-    search = _embed_all(eng)
-    eng.close()
+    with closing(_mymind(_cfg(args), history=False, embed=True)) as eng:
+        stats = eng.rebuild() if args.full else eng.scan()
+        search = _embed_all(eng)
     print(f"{stats} in {time.perf_counter() - t0:.2f}s\n{search}")
     return 0
 
@@ -170,8 +170,6 @@ def cmd_say(args: argparse.Namespace) -> int:
 def cmd_find(args: argparse.Namespace) -> int:
     from .core.index import SearchFilters
 
-    eng = _mymind(_cfg(args), history=False)
-    eng.scan()
     filters = SearchFilters(
         type=args.type,
         people=tuple(args.person or ()),
@@ -179,8 +177,9 @@ def cmd_find(args: argparse.Namespace) -> int:
         since=args.since,
         until=args.until,
     )
-    hits = eng.find(" ".join(args.query), filters, limit=args.n)
-    eng.close()
+    with closing(_mymind(_cfg(args), history=False)) as eng:
+        eng.scan()
+        hits = eng.find(" ".join(args.query), filters, limit=args.n)
     if not hits:
         print("nothing found")
         return 1
@@ -502,12 +501,9 @@ def cmd_bench_questions(args: argparse.Namespace) -> int:
     except LlmError as e:
         print(f"{model}: no answer: {e}")
         return 1
-    eng = _mymind(cfg, history=False)
-    try:
+    with closing(_mymind(cfg, history=False)) as eng:
         eng.scan()
         written = bench(eng.index, client, args.n, cfg.llm.answer_temperature, args.language)
-    finally:
-        eng.close()
     for w in written:
         print(f"{w.title}\n  {w.question or '(none usable: the plain question is asked)'}  [{w.seconds:.1f}s]")
     usable = sum(w.question is not None for w in written)

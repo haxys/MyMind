@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-import tempfile
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
 from .card import ENTITY_FOLDERS, EntityKind
+from .files import write_whole
 from .naming import safe_filename, slugify
 
 FOLDERS = ("cards", "people", "places", "projects", "topics", "inbox")
@@ -69,17 +69,7 @@ class Vault:
     def write(self, relpath: str, text: str) -> Path:
         """Atomic write with LF line endings."""
         path = self.abs(relpath)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        text = text.replace("\r\n", "\n")
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".mymind-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text)
-            os.replace(tmp, path)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
+        write_whole(path, text.replace("\r\n", "\n"))
         return path
 
     def _unique(self, base: str, ext: str) -> str:

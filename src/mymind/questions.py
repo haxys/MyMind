@@ -22,6 +22,7 @@ from itertools import chain, zip_longest
 from pathlib import Path
 
 from .core.card import EntityKind
+from .core.files import write_whole
 from .core.index import Connected, Index, NoteRow
 from .core.markdown import unlink
 from .interview import Ask
@@ -93,11 +94,8 @@ class Asked:
         self.resting: dict[str, str] = dict(data.get("resting", {}))  # subject -> until (ISO time)
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {"answered": sorted(self.answered), "resting": self.resting}
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        write_whole(self.path, json.dumps(data, indent=1, ensure_ascii=False))
 
     def rests(self, subject: str, now: datetime) -> bool:
         until = self.resting.get(subject)

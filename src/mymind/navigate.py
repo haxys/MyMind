@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from .core.index import ENTITY_TYPES, NoteRow
+from .core.index import NoteRow
 from .core.service import MemoryService
 from .nlu.when import find_when
 from .recall import Searcher
@@ -14,11 +14,6 @@ _FILLER = re.compile(
     r"^(?:the|my|a|an|that|this)\s+|^(?:card|note|page)\s+(?:for|about|on|called|named)\s+|(?:'s)?\s+(?:one|card|note|page)$",
     re.IGNORECASE,
 )  # "the page for Annabel", "Annabel's page", "the note about Arrival"
-
-
-def is_page(note: NoteRow) -> bool:
-    """A person's, place's or project's page, rather than a card."""
-    return note.type in ENTITY_TYPES
 
 
 class Navigator:

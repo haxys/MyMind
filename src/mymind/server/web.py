@@ -170,8 +170,7 @@ def note(_device: DeviceDep, s: ServicesDep, path: str, version: str | None = No
     text = _read_version(s.memory, rel, version) if version else _read(s.memory, rel)
     if text is None:
         raise HTTPException(404, "no such note")
-    note_id = s.memory.index.id_for_path(rel)
-    row = s.memory.index.get(note_id or "")
+    row = s.memory.index.at(rel)
     meta, body = split_frontmatter(text)
     return {
         "path": rel,
@@ -181,7 +180,7 @@ def note(_device: DeviceDep, s: ServicesDep, path: str, version: str | None = No
         "meta": jsonable_encoder(meta),
         "body": body,
         "links": [asdict(link) for link in s.memory.links(text)],
-        "backlinks": _backlinks(s.memory, note_id),
+        "backlinks": _backlinks(s.memory, row.id if row else None),
         "stale": version is None and s.memory.is_stale(rel),  # transcript corrected after you edited the summary
     }
 
