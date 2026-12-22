@@ -16,14 +16,6 @@ from mymind.testdata.seed import COWORKER_NICKNAME, FRIEND, MISHEARD, NEIGHBOR
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 
 
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=0.2)
-    m.scan()
-    yield m
-    m.close()
-
-
 def assistant(memory, **answer):
     llm = FakeLlm({"intent": "remember", "type": "event", "when": None, "places": [], "tags": [], **answer})
     return Assistant(memory, Parser(llm))

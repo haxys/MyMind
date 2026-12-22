@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -25,4 +25,4 @@ jobs:
       - name: Types
         run: uv run mypy src
       - name: Tests
-        run: uv run pytest -q --cov=mymind
+        run: uv run pytest -q -n auto --cov=mymind

@@ -47,14 +47,16 @@ Write as if the project were already public.
 - Never name the owner's devices, accounts or personal details anywhere committed. Describe hardware by kind
   ("a 16 GB Apple Silicon server", "a Windows client"). Personal scratch notes go in `.scratch/` (ignored).
 
-## Quality gate (CI runs the same; all must pass)
+## Quality gate (all must pass)
+
+Run it before every push to `dev`. CI runs the same on pull requests and on `main`, not on pushes to `dev`.
 
 ```bash
 uv sync --extra server --extra client --group dev
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run mypy src
-uv run pytest --cov=mymind
+uv run pytest -n auto --cov=mymind
 ```
 
 - ruff and mypy (strict) at zero findings. A `noqa` or `type: ignore` carries its reason on the same line.

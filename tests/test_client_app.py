@@ -217,8 +217,8 @@ def test_a_capture_made_while_the_server_was_away_is_sent_when_its_back(server, 
     server.start()
     a.watch()
     try:
-        assert wait_for(lambda: a.queued_count() == 0, 15)  # sent, and the clip deleted
-        assert a.last_reply.startswith("Saved")
+        assert wait_for(lambda: a.last_reply.startswith("Saved"), 15)
+        assert a.queued_count() == 0  # sent, and the clip deleted
         assert len(a.player.played) == heard_before  # no reply read out later, out of the blue
     finally:
         a.stop_watching()

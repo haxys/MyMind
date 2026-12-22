@@ -58,6 +58,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "types-pyyaml>=6.0.12.20261217",
     "types-dateparser>=1.4.3.20261122",
+    "pytest-xdist>=3.8",
 ]
 
 [build-system]

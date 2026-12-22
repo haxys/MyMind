@@ -6,7 +6,6 @@ import pytest
 import yaml
 
 from mymind.assistant import Assistant
-from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
 from mymind.nlu.phrasebook import phrases_for
 from mymind.saying import Replies, ReplyFileError, languages, replies_for
@@ -110,14 +109,6 @@ def test_a_broken_reply_file_of_yours_is_answered_in_english(tmp_path):
 def test_a_language_without_a_reply_file_is_answered_in_english():
     assert replies_for("xx") is ENGLISH
     assert "en" in languages()
-
-
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=60)
-    m.scan()
-    yield m
-    m.close()
 
 
 def test_each_device_is_answered_in_its_own_language(memory):

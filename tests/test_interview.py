@@ -8,7 +8,6 @@ from conftest import FakeLlm
 from mymind.assistant import Assistant
 from mymind.core.card import CardDraft, EntityKind
 from mymind.core.markdown import parse_card
-from mymind.core.service import MemoryService
 from mymind.interview import Ask, Interview
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND
@@ -45,14 +44,6 @@ class Subjects:
 
     def rest(self, subject):
         self.subjects.remove(subject)
-
-
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=0.2)
-    m.scan()
-    yield m
-    m.close()
 
 
 def assistant(memory, *subjects, answers=True, kind="place", **details):

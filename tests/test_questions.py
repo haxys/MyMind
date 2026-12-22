@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from mymind.core.card import CardDraft, EntityKind
-from mymind.core.service import MemoryService
 from mymind.interview import Interview
 from mymind.questions import REST, VaultQuestions
 
@@ -14,12 +13,8 @@ NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 
 
 @pytest.fixture
-def memory(tmp_path):
-    (tmp_path / "vault").mkdir()
-    m = MemoryService(tmp_path / "vault", tmp_path / "s", history=False)
-    m.scan()
-    yield m
-    m.close()
+def memory(empty_memory):
+    return empty_memory
 
 
 class Clock:

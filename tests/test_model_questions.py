@@ -10,7 +10,6 @@ from conftest import FakeLlm
 from mymind.assistant import Assistant
 from mymind.core.card import CardDraft, EntityKind
 from mymind.core.markdown import parse_card
-from mymind.core.service import MemoryService
 from mymind.interview import Interview
 from mymind.nlu.llm import LlmError
 from mymind.nlu.parser import Parser
@@ -22,12 +21,8 @@ TEMPLATE = "What would you like to remember about {}?"  # asked when the model c
 
 
 @pytest.fixture
-def memory(tmp_path):
-    (tmp_path / "vault").mkdir()
-    m = MemoryService(tmp_path / "vault", tmp_path / "s", history=False)
-    m.scan()
-    yield m
-    m.close()
+def memory(empty_memory):
+    return empty_memory
 
 
 class Clock:

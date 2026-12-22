@@ -6,20 +6,11 @@ import pytest
 
 from conftest import FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
 from mymind.testdata.seed import FRIEND
 
 SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))
 KEY = "Remember that the spare key is under the blue pot."
-
-
-@pytest.fixture
-def memory(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "s", commit_quiet_s=60)
-    m.scan()
-    yield m
-    m.close()
 
 
 @pytest.fixture
