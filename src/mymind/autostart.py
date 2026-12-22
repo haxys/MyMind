@@ -49,7 +49,6 @@ class Job:
     name: str  # "mymind-server" or "mymind-client"
     argv: list[str]
     log: Path
-    gui: bool = False  # needs the desktop session (the tray client)
     env: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -70,11 +69,11 @@ class Autostart(Protocol):
     def status(self, job: Job) -> Status: ...
 
 
-def job(name: str, args: list[str], log: Path, *, gui: bool = False) -> Job:
+def job(name: str, args: list[str], log: Path) -> Job:
     """A job running this Python's `mymind` (or `mymind-client`) module with `args`, logging to `log`."""
     module = "mymind.client.cli" if name == "mymind-client" else "mymind.cli"
     env = {k: os.environ[k] for k in ENV_PASSED_ON if k in os.environ}
-    return Job(name, [_python(), "-m", module, *args, "--log", str(log)], log, gui, env)
+    return Job(name, [_python(), "-m", module, *args, "--log", str(log)], log, env)
 
 
 def _python() -> str:
@@ -102,7 +101,7 @@ def _launchd_spec(job: Job) -> dict[str, object]:
         "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False},  # quitting from the menu stays quit; a crash restarts
         "ThrottleInterval": 10,
-        "ProcessType": "Interactive" if job.gui else "Background",
+        "ProcessType": "Interactive",  # someone waits for the answer; "Background" makes speech five times slower
         "StandardOutPath": str(job.log),
         "StandardErrorPath": str(job.log),
         "EnvironmentVariables": job.env,

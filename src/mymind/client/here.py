@@ -24,7 +24,7 @@ def tray_job() -> Job:
     """The tray client, as it's started at login (and by the launcher)."""
     from .. import autostart as auto
 
-    return auto.job("mymind-client", ["run"], config_dir() / "client.log", gui=True)
+    return auto.job("mymind-client", ["run"], config_dir() / "client.log")
 
 
 class TrayControl(Protocol):
