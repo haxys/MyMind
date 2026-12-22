@@ -213,7 +213,8 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **Remember:** "Remember that…", or just tell it something. It saves a note with a title, the date it happened
   ("the other day" and "last Tuesday" are worked out for you) and the people, places and named events in it. If a name
   is new or sounds like one it knows, it asks first ("Did you mean Annabel?"); answer yes or no, in any words ("Yes,
-  please", "fo sho").
+  please", "fo sho"). A first name alone means the person with a page who has it; if several do, it asks which, every
+  time.
   While a question waits, the tray icon is blue with a "?", and your next push-to-talk is the answer.
 - **About you:** tell it about yourself ("I'm allergic to cats", "my name is…") and the note is linked to your
   **About Me** page, made the first time (a person page marked `me: true`). The web UI's **About me** opens it to

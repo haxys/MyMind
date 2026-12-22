@@ -156,14 +156,15 @@ class Assistant:
         session.questions.extend(self._questions(rel, matches))
         return self._with_next(session.say("saved", title=sentence_end(draft.title)), session, rel)
 
-    def _draft(
-        self, intent: Remember, said: str, device: str, when: datetime, language: str
+    def _draft(  # noqa: PLR0913 - what was said, and where, when and in what conversation
+        self, intent: Remember, said: str, device: str, when: datetime, language: str, *, about: str | None = None
     ) -> tuple[CardDraft, list[NameMatch]]:
-        """A new card from what was said, and the names in it as matched against the vault."""
+        """A new card from what was said, and the names in it as matched against the vault. `about`: the subject of
+        the interview question it answers, if it does."""
         people, places = intent.people, intent.places
         if not (people or places) and self.parser.llm is None:
             people, places = names_in(intent.text, self.memory.index.entities())
-        matches = [self.names.resolve(n, EntityKind.PERSON) for n in people]
+        matches = [self.names.resolve(n, EntityKind.PERSON, about) for n in people]
         matches += [self.names.resolve(n, EntityKind.PLACE) for n in places]
         matches += [self.names.resolve(n, EntityKind.TOPIC) for n in intent.events]
 
@@ -201,7 +202,9 @@ class Assistant:
 
     @staticmethod
     def _questions(rel: str, matches: list[NameMatch]) -> list[Question]:
-        guesses: list[Question] = [GuessName(rel, m.heard, m.name, m.kind) for m in matches if m.status == Match.MAYBE]
+        guesses: list[Question] = [
+            GuessName(rel, m.heard, m.name, m.kind, m.others) for m in matches if m.status == Match.MAYBE
+        ]
         new: list[Question] = [NewName(rel, m.name, m.kind) for m in matches if m.status == Match.NEW]
         return guesses + new
 
@@ -292,7 +295,7 @@ class Assistant:
         if session.interview is None:  # it ended meanwhile (another capture from this device)
             return self._remember(intent.memory, said, device, when, session)
         asked = session.interview.question
-        draft, matches = self._draft(intent.memory, said, device, when, session.language)
+        draft, matches = self._draft(intent.memory, said, device, when, session.language, about=asked.about)
         filed = self._file_answer(self._about_you(draft, intent.memory, device, session), asked, when, session)
         session.last_answer, rel = filed, filed.card
         session.questions.extend(self._questions(rel, matches))
@@ -365,7 +368,8 @@ class Assistant:
                 )
                 said = session.say("fixed_name", name=q.guess)
             case GuessName():
-                session.questions.appendleft(NewName(q.card, q.heard, q.kind))
+                again = replace(q, guess=q.others[0], others=q.others[1:]) if q.others else None
+                session.questions.appendleft(again or NewName(q.card, q.heard, q.kind))
                 return self._with_next("", session, q.card)
             case NewName() if yes:
                 self.memory.add_entity(q.kind, q.name, device)

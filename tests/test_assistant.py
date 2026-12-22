@@ -6,7 +6,7 @@ import pytest
 
 from conftest import FakeEmbedder, FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.card import CardDraft, strip_wikilink
+from mymind.core.card import CardDraft, EntityKind, strip_wikilink
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
@@ -432,3 +432,26 @@ def test_a_new_named_event_is_on_the_card_and_offered_a_page(memory):
     assert card(memory, "A week in the desert")[0].meta["topics"] == ["[[Burning Man]]"]
     say(a, "yes")
     assert memory.index.resolve("Burning Man")[0].type == "topic"
+
+
+def test_a_first_name_links_to_the_only_one_who_has_it_and_asks_once_there_are_two(memory):
+    first = memory.add_entity(EntityKind.PERSON, "Zanele Moyo")
+    page = memory.vault.read(first)
+    assert say(assistant(memory, title="Lunch", people=["Zanele"]), "Remember lunch with Zanele.") == "Saved: Lunch."
+    assert card(memory, "Lunch")[0].meta["people"] == ["[[Zanele Moyo]]"]
+    memory.add_entity(EntityKind.PERSON, "Zanele Dube")
+    for title in ("Supper", "Brunch"):  # the first answer isn't remembered as a default
+        a = assistant(memory, title=title, people=["Zanele"])
+        assert say(a, f"Remember {title} with Zanele.") == f"Saved: {title}. Did you mean Zanele Dube?"
+        assert say(a, "yes") == "Fixed: Zanele Dube."
+        assert card(memory, title)[0].meta["people"] == ["[[Zanele Dube]]"]
+    assert memory.vault.read(first) == page  # no alias either
+
+
+def test_namesakes_are_asked_about_in_turn_then_a_new_page(memory):
+    memory.add_entity(EntityKind.PERSON, "Zanele Dube")
+    memory.add_entity(EntityKind.PERSON, "Zanele Moyo")
+    a = assistant(memory, title="Lunch", people=["Zanele"])
+    assert say(a, "Remember lunch with Zanele.") == "Saved: Lunch. Did you mean Zanele Dube?"
+    assert say(a, "no") == "Did you mean Zanele Moyo?"
+    assert say(a, "no") == "Zanele is new. Create a page for them?"

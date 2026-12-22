@@ -5,6 +5,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Changed
+- **A first name is enough:** "Alice" links to the page for Alice Reyes if she's the only Alice. If there are more,
+  MyMind asks which ("Did you mean Alice Reyes?"), every time. A question with a full name is no longer also about
+  others who share the first name.
 - **Interview answers go on the card they're about** instead of becoming new cards: the question and your own words
   are added under `## Interview`, and "undo" takes them back off.
 - **Interview questions know what you've already said:** the model reads what linked notes say, not only their

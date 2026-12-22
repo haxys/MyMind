@@ -25,12 +25,13 @@ class NewName:
 
 @dataclass(frozen=True)
 class GuessName:
-    """Check a name that is close to one the vault knows ("Anabel" -> Annabel)."""
+    """Check a name that is close to one the vault knows ("Anabel" -> Annabel), or whose first name it is."""
 
     card: str
     heard: str
     guess: str
     kind: EntityKind
+    others: tuple[str, ...] = ()  # asked about in turn, if it isn't `guess`
 
     def ask(self, say: Replies) -> str:
         return say("ask_did_you_mean", name=self.guess)

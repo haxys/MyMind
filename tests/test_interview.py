@@ -6,7 +6,7 @@ import pytest
 
 from conftest import FakeLlm
 from mymind.assistant import Assistant
-from mymind.core.card import CardDraft
+from mymind.core.card import CardDraft, EntityKind
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.interview import Ask, Interview
@@ -315,3 +315,12 @@ def test_a_finished_subject_is_not_asked_about_again_in_the_same_interview():
     interview.answered("Roses, mostly.")
     interview.answered("And a fig tree.")
     assert interview.answered("That's it.") is None  # nothing left to ask
+
+
+def test_the_first_name_of_whoever_is_asked_about_means_them(memory):
+    memory.add_entity(EntityKind.PERSON, "Zanele Moyo")
+    memory.add_entity(EntityKind.PERSON, "Zanele Dube")
+    a = assistant(memory, "Zanele Moyo", kind="person", people=["Zanele"])
+    say(a, "Ask me something.")
+    reply = say(a, "Zanele and I met at a film club.")
+    assert reply.text == "Saved as your answer about Zanele Moyo. What else about Zanele Moyo?"
