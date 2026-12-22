@@ -351,3 +351,14 @@ def test_the_question_bench_shows_what_the_model_would_ask_first(memory):
         ("Florida Keys", "What did you do there?"),
         ("Sunburn", None),
     ]
+
+
+def test_the_model_may_have_nothing_more_to_ask_but_never_nothing_to_start_with(memory, tmp_path):
+    card(memory, "Oregon")
+    model = Writer("What brought you to Oregon?", "What was the first spring in Oregon like?")
+    questions = source(memory, tmp_path, model)
+    asked = questions.new_subject()
+    questions.follow_up(asked, "We moved there in spring.")
+    opening, follow_up = model.shown
+    assert "nothing more worth asking" not in opening
+    assert "nothing more worth asking" in follow_up

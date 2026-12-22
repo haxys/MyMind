@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 from .answering import Answers, Reply
 from .core.card import Link as CardLink
+from .core.index import Index
 from .core.service import MemoryService
 from .core.undo import UndoError, signed
 from .dialogue import AddLink, DeleteNote, DoChange, GuessName, NewName, Session, Turn
@@ -50,6 +51,12 @@ log = logging.getLogger(__name__)
 
 FRESH = timedelta(minutes=5)  # a change older than this is named, and asked about, before it is undone
 SAID_BACK = 3  # as many words, at most, are said back when they weren't understood
+
+
+def your_name(index: Index, say: Replies) -> str | None:
+    """The title of your About Me page, once it's your name."""
+    me = index.me()
+    return me[0].title if me and me[0].title != say("about_me_title") else None
 
 
 class Assistant:
@@ -90,9 +97,7 @@ class Assistant:
         return KnowsYou(llm, self._your_name) if llm else None
 
     def _your_name(self) -> str | None:
-        """The title of your About Me page, once it's your name."""
-        me = self.memory.index.me()
-        return me[0].title if me and me[0].title != self.replies("en")("about_me_title") else None
+        return your_name(self.memory.index, self.replies("en"))
 
     def use_min_similarity(self, value: float) -> None:
         """How close in meaning a card must be to count as found."""

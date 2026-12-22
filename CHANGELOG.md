@@ -11,6 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Saving is faster in a big vault: the history entry looks only at the files that changed.
 
 ### Fixed
+- The model is no longer told it may have nothing to ask when an interview opens a subject. When it writes no usable
+  question and the plain one is asked instead, the server's log says why.
 - On Apple Silicon (MLX), a `.en` speech model now loads the English model, as set, rather than the multilingual one
   of the same size. It's downloaded the first time you speak after updating (`small.en`: about 500 MB).
 - When a yes or no is misheard, the question stays open and is asked again, instead of being dropped.
