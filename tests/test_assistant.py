@@ -423,3 +423,12 @@ def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memo
     reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
     assert reply.text == "You bought a kite."
     assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom
+
+
+def test_a_new_named_event_is_on_the_card_and_offered_a_page(memory):
+    a = assistant(memory, intent="remember", title="A week in the desert", type="event", events=["Burning Man"])
+    reply = say(a, "I spent a week at Burning Man.")
+    assert reply == "Saved: A week in the desert. Burning Man is new. Create a page for it?"
+    assert card(memory, "A week in the desert")[0].meta["topics"] == ["[[Burning Man]]"]
+    say(a, "yes")
+    assert memory.index.resolve("Burning Man")[0].type == "topic"

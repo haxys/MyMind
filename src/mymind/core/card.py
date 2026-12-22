@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, Literal
@@ -136,10 +136,10 @@ class Card:
         return "rewrite" if self.summary_is_generated() else "stale"
 
     def with_answer(
-        self, question: str, answer: str, day: str, people: Iterable[str] = (), places: Iterable[str] = ()
+        self, question: str, answer: str, day: str, named: Mapping[str, Iterable[str]] | None = None
     ) -> Card:
-        """This card with an interview answer added, after any earlier ones; nothing already on it changes. `people`
-        and `places`: those the answer names, added to the card's."""
+        """This card with an interview answer added, after any earlier ones; nothing already on it changes. `named`:
+        whom and what the answer names, by frontmatter field ("people", "places"…), added to the card's."""
         section = answered_section(question, answer, day)
         extra = self.extra.strip()
         if found := _INTERVIEW.search(extra):
@@ -149,7 +149,7 @@ class Card:
         else:
             extra = f"{extra}\n\n{INTERVIEW_HEADING}\n\n{section}".strip()
         meta = dict(self.meta)
-        for fld, names in (("people", people), ("places", places)):
+        for fld, names in (named or {}).items():
             listed = _as_list(meta.get(fld))
             known = {norm_key(n) for n in (self.title, *self.aliases, *map(strip_wikilink, listed))}
             if new := [f"[[{n}]]" for n in dict.fromkeys(names) if norm_key(n) not in known]:
@@ -186,6 +186,7 @@ class CardDraft:
     occurred: str | None = None
     people: list[str] = field(default_factory=list)
     places: list[str] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)  # named events included
     tags: list[str] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
     extra: str = ""  # further "## " sections
@@ -200,6 +201,7 @@ class CardDraft:
             "occurred": self.occurred,
             "people": [f"[[{p}]]" for p in self.people] or None,
             "places": [f"[[{p}]]" for p in self.places] or None,
+            "topics": [f"[[{t}]]" for t in self.topics] or None,
             "tags": self.tags or None,
             "source": self.source,
             "device": self.device,

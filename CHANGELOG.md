@@ -12,12 +12,14 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   question is about its own subject, not about someone or something linked to it.
 
 ### Added
+- **Named events** ("Burning Man") are listed on the card under topics, and offered a page like people and places.
 - **`mymind merge-answers`** moves earlier interview answers onto the cards they're about. It shows what it would do;
   `--apply` does it, and `--undo` takes it back.
 
 ### Fixed
 - **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.
   The index is rebuilt once, by itself, when the server starts.
+- The model is told what counts as a name, so "I" or "the TV" is less often taken for a new person or place.
 - Interviews no longer ask about the answers you just gave.
 - Lines under `## Links` that aren't links to notes are kept when MyMind changes a card.
 

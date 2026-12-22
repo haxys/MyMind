@@ -18,7 +18,7 @@
 
 # --- remember, said without a trigger word (the model decides)
 - {said: "The other day I watched Arrival with Annabel.", intent: remember, type: event, when: the other day, people: [Annabel], places: []}
-- {said: "I had lunch with Mara and Maya at the office today.", intent: remember, type: event, when: today, people: [Mara, Maya], places: [the office]}
+- {said: "I had lunch with Mara and Maya at the office today.", intent: remember, type: event, when: today, people: [Mara, Maya], places: []}
 - {said: "Theo and I climbed the new route at Summit last night.", intent: remember, type: event, when: last night, people: [Theo], places: [Summit]}
 - {said: "Rafael says the trick to paella is not stirring the rice.", intent: remember, type: [fact, recommendation], when: null, people: [Rafael], places: []}
 - {said: "I think I'd be happier if I walked to work more often.", intent: remember, type: [thought, idea], when: null, people: [], places: []}

@@ -72,7 +72,7 @@ def test_adding_an_answer_keeps_everything_you_wrote():
         "---\ntype: person\naliases: [Al]\n---\n# Alice\n\nA friend.\n\n## Interview\n\n### Old?\n\nYes.\n\n"
         "## Food\n\n- noodles\n\n## Links\n- [[Bob]]: her brother\n- https://example.com\n"
     )
-    card = parse_card(text).with_answer("Where?", "Here.\n# not a heading", "2026-12-18", people=["Al", "Bob"])
+    card = parse_card(text).with_answer("Where?", "Here.\n# not a heading", "2026-12-18", {"people": ["Al", "Bob"]})
     again = parse_card(render_card(card))
     assert again.summary == "A friend."
     assert [ln.target for ln in again.links] == ["Bob"]

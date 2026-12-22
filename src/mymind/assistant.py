@@ -165,8 +165,9 @@ class Assistant:
             people, places = names_in(intent.text, self.memory.index.entities())
         matches = [self.names.resolve(n, EntityKind.PERSON) for n in people]
         matches += [self.names.resolve(n, EntityKind.PLACE) for n in places]
+        matches += [self.names.resolve(n, EntityKind.TOPIC) for n in intent.events]
 
-        named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: []}
+        named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: [], EntityKind.TOPIC: []}
         for m in matches:
             named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
         occurred = resolve_when(intent.when, when, future=intent.type == "task", language=language) or when.date()
@@ -178,6 +179,7 @@ class Assistant:
             occurred=occurred.isoformat(),
             people=list(dict.fromkeys(named[EntityKind.PERSON])),
             places=list(dict.fromkeys(named[EntityKind.PLACE])),
+            topics=list(dict.fromkeys(named[EntityKind.TOPIC])),
             tags=list(intent.tags),
             source="voice",
             device=device,
@@ -309,8 +311,10 @@ class Assistant:
         meanwhile, the answer becomes a card of its own."""
         question, day = asked.said(session.say), when.date().isoformat()
 
+        named = {"people": draft.people, "places": draft.places, "topics": draft.topics}
+
         def add(card: Card) -> Card:
-            return card.with_answer(question, draft.raw, day, draft.people, draft.places)
+            return card.with_answer(question, draft.raw, day, named)
 
         message = f"answer about {asked.about} [{draft.device}]"
         if note := self._asked_about(asked):

@@ -127,8 +127,8 @@ def _merged(subject: Card, answer: Card) -> Card:
     rewritten = answer.summary_state() != "untracked" and not answer.summary_is_generated()  # by you
     words = answer.summary if rewritten or not answer.raw.strip() else answer.raw
     day = str(answer.meta.get("created") or answer.meta.get("occurred") or "")[:10]
-    names = {k: [strip_wikilink(n) for n in answer.meta.get(k) or []] for k in ("people", "places")}
-    card = subject.with_answer(_question(answer), words, day, names["people"], names["places"])
+    names = {k: [strip_wikilink(n) for n in answer.meta.get(k) or []] for k in ("people", "places", "topics")}
+    card = subject.with_answer(_question(answer), words, day, names)
     have = {norm_key(ln.target) for ln in card.links} | {norm_key(card.title)}
     card.links = [*card.links, *(ln for ln in answer.links if norm_key(ln.target) not in have)]
     return card

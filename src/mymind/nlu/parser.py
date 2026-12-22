@@ -7,6 +7,7 @@ Without a model (not installed, not running, or failing) phrases still work: tha
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -27,6 +28,7 @@ _FIELDS: dict[str, Any] = {
     "when": {"type": ["string", "null"]},
     "people": _STRINGS,
     "places": _STRINGS,
+    "events": _STRINGS,
     "tags": _STRINGS,
     "about_me": {"type": "boolean"},
 }
@@ -36,7 +38,10 @@ _DETAILS = """For a memory, also give:
 - title: at most 8 words, in the speaker's terms, no final full stop.
 - type: one of event, thought, fact, quote, recommendation, idea, task.
 - when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
-- people, places: names exactly as said, only those mentioned. Never invent any.
+- people, places, events: every proper noun they said that names a person, a place or an event, exactly as said
+  ("Annabel", "Grandma Rose", "Mom"; "Lake Tahoe"; "Burning Man"). A pronoun ("I", "me", "she"), a thing ("the TV",
+  "my phone") or a general word ("my sister", "the store", "home", "dinner") is not a name: leave it out. Titles of
+  books, films and shows are not events. Never invent any. Most lists are empty.
 - tags: up to 3 short lowercase topic words.
 - about_me: true if it tells something lasting about the speaker themselves: their name, family, work, likes,
   health or history ("I'm allergic to cats", "my name is Sam", "I work as a nurse"). False for events, plans and
@@ -88,6 +93,12 @@ def _names(value: Any) -> tuple[str, ...]:
     return tuple(seen.values())
 
 
+def _said_as_name(name: str, text: str) -> bool:
+    """It was said, and written with a capital (where the script has them): "Burning Man", not "first date"."""
+    found = re.search(rf"(?<!\w){re.escape(name)}", text, re.IGNORECASE)
+    return found is not None and (found.group() != found.group().lower() or name.lower() == name.upper())
+
+
 def _when(phrase: str | None, text: str, language: str) -> str | None:
     """The model's time phrase if it was actually said; otherwise whatever time phrase the words contain."""
     return phrase if phrase and said(phrase, text) else find_when(text, language)
@@ -103,6 +114,7 @@ def _remember(text: str, data: dict[str, Any], language: str) -> Remember:
         when=_when(_text(data.get("when")), text, language),
         people=tuple(n for n in _names(data.get("people")) if said(n, text)),
         places=tuple(n for n in _names(data.get("places")) if said(n, text)),
+        events=tuple(n for n in _names(data.get("events")) if _said_as_name(n, text)),
         tags=tuple(t.lower() for t in _names(data.get("tags")))[:3],
         about_me=data.get("about_me") is True,
     )
