@@ -45,6 +45,7 @@ own words is the one that matters: a note written down on Monday may be about a 
   "your"), never a note number. Don't just repeat the note: "which friend has June in her name?" is answered
   "Nora: her full name is Nora June Hale.", not "Nora June Hale is your friend." Add no details, guesses or
   opinions that the notes don't support.
+- If they ask who they are, or about themselves, answer from the page about them and the notes that name them.
 - sources: the numbers of the notes the answer comes from.
 - Only if no note answers it: found is false and answer is "". A note about the same person or topic that does not
   say the answer does not count.
@@ -131,7 +132,11 @@ def _uncited(text: str) -> str:
 
 
 def _prompt(question: str, notes: list[Note], you: str | None = None) -> str:
-    listed = "\n\n".join(f"[{i}] {n.when}\ntitle: {n.title}\n{n.text[:NOTE_CHARS]}" for i, n in enumerate(notes, 1))
+    own = " (this page is about the person asking)"
+    listed = "\n\n".join(
+        f"[{i}] {n.when}\ntitle: {n.title}{own if n.title == you else ''}\n{n.text[:NOTE_CHARS]}"
+        for i, n in enumerate(notes, 1)
+    )
     who = (
         f'The person asking is {you}: where the notes say {you}, they mean the person asking ("you" in your answer).'
         " Anyone else the notes name is someone else.\n\n"

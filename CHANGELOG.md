@@ -20,6 +20,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
   `--apply` does it, and `--undo` takes it back.
 
 ### Fixed
+- **"Who am I?" is answered:** the model always reads your About Me page with a question, whatever the search found.
 - **Everything on a card is searched and read:** text under headings of your own was left out of search and answers.
   The index is rebuilt once, by itself, when the server starts.
 - The model is told what counts as a name, so "I" or "the TV" is less often taken for a new person or place.

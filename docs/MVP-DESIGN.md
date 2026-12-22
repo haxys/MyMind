@@ -695,6 +695,9 @@ stop_on_silence  = false
   place's own page; a page with no text of its own is never an answer. Cards rank before pages that are
   only a line or two within each search, so one that only shares a word ("book club") doesn't beat the card that holds
   the answer; a page with sections (interview answers, say) holds memories, and ranks like a card.
+- **It knows who's asking.** Only you can ask, so the model reads your About Me page with every question, beside what
+  the search found. When the search found nothing ("Who am I?" has no words to look for), it reads the latest cards
+  about you too, and only then says it couldn't find anything.
 
 **As built in milestone 6 (second part, correct):**
 - **"No, call it …"** renames the focus card; **"that was X, not Y"** replaces Y with X (whole words, any case) in

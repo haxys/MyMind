@@ -1,5 +1,6 @@
 """Remembering and recalling, end to end: what you say, what it answers, and what ends up in the vault."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -398,6 +399,31 @@ def test_the_model_is_told_who_you_are_when_it_answers(memory):
     memory.set_me("Alice")
     _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
     assert "The person asking is Alice" in llm.asked[-1]
+
+
+def test_who_am_i_is_answered_from_your_page_though_no_search_finds_it(memory):
+    rel = memory.set_me("Alice")
+    memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
+    memory.remember(CardDraft("Allergy", "Allergic to cats.", people=["Alice"]))
+    reply = {"found": True, "answer": "You're Alice, a nurse who paints.", "sources": [1]}
+    said, llm = ask_with(memory, "Who am I?", reply)
+    assert said.text == "You're Alice, a nurse who paints."
+    assert said.card == rel
+    assert "A nurse who paints." in llm.asked[-1]
+    assert "Allergic to cats." in llm.asked[-1]
+
+
+def test_your_page_is_read_beside_what_a_search_finds(memory):
+    rel = memory.set_me("Alice")
+    memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
+    _, llm = ask_with(memory, f"Who is {FRIEND}?", {"found": True, "answer": "A friend.", "sources": [1]})
+    assert "A nurse who paints." in llm.asked[-1]
+
+
+def test_when_nothing_is_found_and_your_page_doesnt_say_it_says_so(memory):
+    memory.set_me("Alice")
+    said, _ = ask_with(memory, "Who am I?", {"found": False, "answer": "", "sources": []})
+    assert said.text == "I couldn't find anything about that."
 
 
 def test_a_note_read_out_says_the_linked_names_without_brackets(memory):
