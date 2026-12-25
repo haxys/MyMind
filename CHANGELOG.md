@@ -11,11 +11,16 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
 - A reply file for another language keeps working, but its answers are in the old voice ("Your notes don't say.")
   until you edit `not_in_notes`. Its `second_person` list is no longer used.
-- `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you".
+- `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
+  that several notes answer are scored too, as `several`: right only if nothing is left out.
+- The model reads all five notes listed with an answer, not only the first three, and an answer can be twice as long.
 
 ### Fixed
 - "What do I think about…?" and "How do I feel about…?" someone or somewhere found nothing unless a note used those
   words. Their page and the notes about them are now read.
+- **Answers use every note that fits:** a question with several answers got only the first, or "My notes don't say."
+- "List every…", "Show me all…" and the like searched for those words too, which hid notes that fit and could put
+  someone's page first. A note a little under the similarity cutoff is now found beside one that is over it.
 
 ## [0.7.1] - 2026-12-22
 

@@ -198,3 +198,87 @@ def test_a_card_that_says_what_you_think_comes_before_later_ones_that_dont(memor
     card(memory, f"{FRIEND} on stage", f"I think {FRIEND} is wonderful.", "2026-01-10", people=[FRIEND])
     card(memory, f"Lunch with {FRIEND}", "Had soup.", "2026-12-10", people=[FRIEND])
     assert titles(ask(memory, f"What do I think about {FRIEND}?"))[0] == f"{FRIEND} on stage"
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "List every film I've watched.",
+        "Show me all the films I've watched.",
+        "Can you name all of the films I've watched?",
+        "What are all the films I've watched?",
+    ],
+)
+def test_words_that_only_ask_for_a_list_are_not_searched_for(memory, asked):
+    card(memory, "Arrival", "Watched the film Arrival.", "2026-12-16")
+    card(memory, "Every chore", "All the chores on the list: name, show, every one.", "2026-12-17")
+    assert titles(ask(memory, asked, min_similarity=1.0)) == ["Arrival"]  # by keywords alone
+
+
+def test_a_list_you_wrote_down_is_still_found_by_that_word(memory):
+    card(memory, "Shopping list", "Eggs and flour.", "2026-12-16")
+    assert titles(ask(memory, "What's on my shopping list?", min_similarity=1.0)) == ["Shopping list"]
+
+
+def test_everything_about_somewhere_lists_what_happened_there(memory):
+    card(memory, "Lost in Alfama", "Got lost in the alleys.", "2023-05-02", places=["Lisbon"])
+    card(memory, "Bike ride", "Rode to the coast.", "2026-12-10")
+    assert titles(ask(memory, "List everything about Lisbon.")) == ["Lost in Alfama"]
+
+
+class Placed:
+    """An embedding model that puts each card, by its title, at a set similarity to every question."""
+
+    name = "placed"
+
+    def __init__(self, **similarity):
+        self.similarity = similarity
+
+    def embed(self, texts, *, query=False):
+        def vector(text):
+            sim = 1.0 if query else next((s for t, s in self.similarity.items() if text.startswith(t)), 0.0)
+            return [sim, (1 - sim**2) ** 0.5]
+
+        return [vector(t) for t in texts]
+
+
+@pytest.fixture
+def placed(tmp_path):
+    made = []
+
+    def make(**similarity):
+        m = MemoryService(tmp_path / "pv", tmp_path / "ps", history=False, embedder=Placed(**similarity))
+        made.append(m)
+        return m
+
+    yield make
+    for m in made:
+        m.close()
+
+
+def test_a_card_ranks_above_a_page_that_matches_as_well(placed):
+    memory = placed(Arrival=0.7)
+    card(memory, "Arrival", "At the Roxie.", "2026-12-16")  # best by meaning
+    page(memory, FRIEND, "## Interview\n\nLoves a good film, always has watched them.")  # best by keywords
+    assert titles(ask(memory, "Which film have I watched?", min_similarity=0.6)) == ["Arrival", FRIEND]
+
+
+def test_a_card_just_under_the_cutoff_is_found_when_a_close_one_is_over_it(placed):
+    memory = placed(Arrival=0.63, Contact=0.58, Gate=0.5)
+    for title in ("Arrival", "Contact", "Gate"):
+        card(memory, title, "Noted.", "2026-12-16")
+    assert titles(ask(memory, "Which film have I watched?", min_similarity=0.6)) == ["Arrival", "Contact"]
+
+
+def test_a_card_just_under_the_cutoff_is_not_found_beside_a_far_better_one(placed):
+    memory = placed(Arrival=0.85, Contact=0.58)
+    for title in ("Arrival", "Contact"):
+        card(memory, title, "Noted.", "2026-12-16")
+    assert titles(ask(memory, "Which film have I watched?", min_similarity=0.6)) == ["Arrival"]
+
+
+def test_cards_all_under_the_cutoff_are_not_found(placed):
+    memory = placed(Arrival=0.59, Contact=0.58)
+    for title in ("Arrival", "Contact"):
+        card(memory, title, "Noted.", "2026-12-16")
+    assert ask(memory, "Which film have I watched?", min_similarity=0.6) == []

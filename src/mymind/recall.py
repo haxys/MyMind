@@ -8,6 +8,8 @@ by keywords must contain more than half of the question's words (everyday verbs 
 with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
 cards are already the evidence, and one shared word is enough, unless it is only an everyday verb. Asking what you
 think or feel about them shares no word with the answer ("she's wonderful"), so all that is about them is found.
+A question can have several answers ("which films have I seen?"), so a card a little too far from it to be found alone
+is found beside one that is close. Words that only ask for a list ("show me all…") aren't searched for.
 """
 
 from __future__ import annotations
@@ -77,6 +79,15 @@ LIGHT_WORDS = frozenset(
     ]
 )
 LIGHT_WEIGHT = 0.25
+# "List every film I've seen", "show me all…": how the answer is wanted, not what it is about. "List" and the like only
+# at the start, and not in "name of…": a shopping list is something to find.
+_ASKING = re.compile(
+    r"^\W*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:list|show|name|give|find)\b(?!\s+of\b)"
+    r"(?:\s+me\b)?|\b(?:all|every|everything)\b",
+    re.IGNORECASE,
+)
+NEARLY = 0.05  # how far under `min_similarity` a card may be, beside one that is over it…
+ALIKE = 0.1  # …if it's within this of the closest card: far behind a clear match, it's only noise
 # With only these left beside a name, the question is what you think of them
 OPINION_WORDS = frozenset(
     ["think", "thought", "thoughts", "feel", "felt", "feelings", "opinion", "like", "love", "hate"]
@@ -107,7 +118,7 @@ class Searcher:
         named = {e.name for e in entities if e.name in (*people, *places)}
         # Every way of saying a name the search is narrowed to: the cards left all have it, so it tells nothing,
         # and in an embedding it would outweigh the rest ("Andy" makes all her cards look alike).
-        words = _without(question, when, *(k for e in entities if e.name in named for k in e.keys))
+        words = _ASKING.sub(" ", _without(question, when, *(k for e in entities if e.name in named for k in e.keys)))
         meaning = self._embed(words)
         for filters in _narrowest_first(people, places, window):
             if hits := self._search(words, meaning, filters, limit):
@@ -145,7 +156,8 @@ class Searcher:
             )
             for i in rows
         ]
-        hits.sort(key=lambda h: (_is_bio(h.note), -h.score, h.note.occurred or ""))
+        # found equally well, a memory comes before a page
+        hits.sort(key=lambda h: (_is_bio(h.note), -h.score, h.note.is_page, h.note.occurred or ""))
         return hits[:limit]
 
     def _opinions(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
@@ -190,10 +202,16 @@ class Searcher:
         return closest
 
     def _closest(self, similarity: dict[str, float]) -> list[NoteRow]:
-        """The cards close enough to the question by meaning alone, closest first."""
-        close = sorted((i for i, sim in similarity.items() if sim >= self.min_similarity), key=lambda i: -similarity[i])
-        notes = (self.memory.index.get(i) for i in close)
-        return [n for n in notes if n is not None and can_answer(n)][:POOL]
+        """The cards close enough to the question by meaning alone, closest first. Once one is, so are those just under
+        the cutoff that are nearly as close as it is."""
+        near = sorted(
+            (i for i, sim in similarity.items() if sim >= self.min_similarity - NEARLY), key=lambda i: -similarity[i]
+        )
+        notes = [n for n in map(self.memory.index.get, near) if n is not None and can_answer(n)]
+        best = similarity[notes[0].id] if notes else 0.0
+        cutoff = self.min_similarity if best < self.min_similarity else min(self.min_similarity, best - ALIKE)
+        cutoff = max(cutoff, self.min_similarity - NEARLY)
+        return [n for n in notes if similarity[n.id] >= cutoff][:POOL]
 
 
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:

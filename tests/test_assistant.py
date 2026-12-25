@@ -361,6 +361,25 @@ def test_a_model_that_runs_on_is_cut_short_and_your_own_words_are_read(memory):
     assert reply.how.startswith("your own words: the model's answer wasn't an answer")
 
 
+def test_the_model_reads_every_note_listed_with_the_answer(memory):
+    lakes = ("Quarry", "Mirror", "Heron", "Otter", "Birch")
+    for i, lake in enumerate(lakes, 1):
+        text = f"Swam in {lake} lake."
+        memory.remember(CardDraft(title=f"{lake} swim", summary=text, raw=text, type="event", occurred=f"2026-07-0{i}"))
+    reply, llm = ask_with(memory, "Which lakes have I swam in?", {"found": True, "answer": "Five.", "sources": [1]})
+    assert {m.title for m in reply.matches} == {f"{lake} swim" for lake in lakes}
+    assert all(f"title: {lake} swim" in llm.asked[-1] for lake in lakes)
+
+
+def test_an_answer_that_lists_several_things_is_said_in_full(memory):
+    listed = "I watched " + ", ".join(f"the film Number {n} with a friend" for n in range(1, 13)) + "."
+    assert len(listed) > 400
+    reply, _ = ask_with(
+        memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": listed, "sources": [1]}
+    )
+    assert reply.text == listed
+
+
 def test_the_model_reads_different_notes_not_copies_of_one(memory):
     def note(title, summary, day):
         memory.remember(CardDraft(title=title, summary=summary, raw=summary, type="event", occurred=day))

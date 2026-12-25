@@ -543,9 +543,11 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
 - **Don't guess:** a card found only by meaning needs `min_similarity`; one found by keywords must contain more than
   half of the question's words (everyday verbs count a quarter), or just one, not an everyday verb, if a name already
   narrows the search.
+  Words that only ask for a list ("list every", "show me all") don't count. Once one card clears `min_similarity`,
+  so do those up to 0.05 under it that are within 0.1 of the closest: a question can have several answers.
   A question that is only a name or a date ("what did I do yesterday?") lists the cards that fit.
-- **Spoken answer (revised after trying it):** the model reads the top 3 cards (each with its date already in
-  words, and what was said) and answers the question in a sentence or two, using only those cards, or says
+- **Spoken answer (revised after trying it):** the model reads the top 5 cards, the ones listed (each with its date already in
+  words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
   doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). Without a model, the top
@@ -555,6 +557,8 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   Me page, and "you" in a question means them too. Speaking for you makes a guess sound like a memory, so an opinion or
   feeling is given only if a note states or plainly shows it. What MyMind needs from you (confirmations, interviews)
   still says "you", so it's clear who is to answer; understanding speech is unchanged.
+- **Lists are only as long as the search:** "list every film" names those among the 5 cards found. A complete list from
+  a big vault would need its own way of answering, from the structured fields rather than the closest cards.
 - **Asking what you think of someone or somewhere** shares no word with its answer ("she's wonderful"), so it finds
   their page first, then cards using the question's words, then their other cards, closest in meaning first.
 - **Earlier spoken answer:** the top card, by template: date and title. "I found 3…" is left out: the fused list

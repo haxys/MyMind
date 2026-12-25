@@ -27,7 +27,7 @@ class LlmClient(Protocol):
 
 
 class OpenAICompatClient:
-    def __init__(self, base_url: str, model: str, timeout_s: float = 10.0, max_tokens: int = 200):
+    def __init__(self, base_url: str, model: str, timeout_s: float = 10.0, max_tokens: int = 400):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.name = model

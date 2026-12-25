@@ -9,9 +9,11 @@
 #   semantic  the card uses different words than the question (needs vectors, milestone 4)
 #   entity    asks about a person/place as a whole
 #   opinion   asks what you think: answered only if a note says
+#   list      several notes each hold part of the answer
 #   nothing   nothing in the vault answers it; right only if nothing is found
 #
 # says: for `mymind eval --answers`, words a right spoken answer contains (any one, case ignored)
+# says_all: for `--answers`, when several notes hold the answer: it must contain a word from each group
 # unstated: for `--answers`, the notes found say nothing of what you think: right only if the answer admits it
 #
 # Recordings: each question will also be recorded on each client's mic (milestone 2 hardware test)
@@ -68,8 +70,10 @@ queries:
   - {q: "Pickpockets on the tram", expect: [a29], tags: [keyword]}
   - {q: "Where did we get those amazing egg pastries in Portugal?", expect: [a30], tags: [semantic], says: ["Manteigaria"]}
   - {q: "What did Belle tell me about Denver?", expect: [a31], tags: [alias], says: ["moving", "job"]}
-  - {q: "What happened in Lisbon?", expect: [a02, a29, a30], tags: [entity]}
-  - {q: "What's new with Andy lately?", expect: [a04, a35], tags: [entity, temporal, name]}
+  - {q: "What happened in Lisbon?", expect: [a02, a29, a30], tags: [entity, list], says_all: [["lost", "Alfama"], ["pickpocket", "phone", "tram"], ["nata", "Manteigaria", "tart", "pastr"]]}
+  - {q: "What's new with Andy lately?", expect: [a04, a35], tags: [entity, temporal, name, list], says_all: [["bike", "Spoke", "job", "mechanic"], ["dinner", "Blue Door"]]}
+  - {q: "List everything about Kyoto.", expect: [a09, a39], tags: [entity, list], says_all: [["moss", "Saiho"], ["Nara", "deer"]]}
+  - {q: "List every book someone recommended or lent me.", expect: [a03, a28], tags: [semantic, list], says_all: [["Piranesi"], ["Overstory"]]}
   - {q: "What did Annie and I watch?", expect: [a01], tags: [alias], says: ["Arrival"]}
   - {q: "Anything about Biscuit?", expect: [a12], tags: [keyword]}
   - {q: "What did I write down on December 15th?", expect: [a44], tags: [temporal]}

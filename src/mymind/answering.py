@@ -1,4 +1,4 @@
-"""Answering a question from the vault: search, then the model reads the best cards, or your own words are read out."""
+"""Answering a question from the vault: search, then the model reads the cards found, or your own words are read out."""
 
 from __future__ import annotations
 
@@ -17,8 +17,7 @@ from .phrasing import as_note, sentence_end, spoken_answer
 from .recall import Hit, Searcher
 from .saying import ENGLISH, Replies, replies_for
 
-ANSWER_FROM = 3  # cards the model reads to answer
-MATCHES = 5  # cards listed with an answer
+MATCHES = 5  # cards found for a question: all are listed with the answer, and the model reads them all
 COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are the same thing written down again
 # how an answer was made
 HOW_NOTHING = "no card matched"
@@ -115,23 +114,23 @@ class Answers:
         return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
 
     def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
-        """Your own page; when the search found nothing, the latest cards about you too, up to ANSWER_FROM in all."""
+        """Your own page; when the search found nothing, the latest cards about you too, up to MATCHES in all."""
         notes = [me]
         if not have:
-            cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), ANSWER_FROM)
-            notes += [c.note for c in cards if c.note.id != me.id][: ANSWER_FROM - 1]
+            cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), MATCHES)
+            notes += [c.note for c in cards if c.note.id != me.id][: MATCHES - 1]
         return [n for n in notes if n.id not in have]
 
 
 def _different(notes: Iterable[NoteRow]) -> list[tuple[NoteRow, list[NoteRow]]]:
-    """The notes the model reads: the best ANSWER_FROM that differ, each with its copies (the same thing written down
-    again on other days), so three copies of one note don't crowd out a different one, and still count."""
+    """The notes the model reads: those that differ, each with its copies (the same thing written down again on other
+    days), so a small model isn't given the same note five times, and every time still counts."""
     chosen: list[tuple[NoteRow, list[NoteRow]]] = []
     for note in notes:
         copied = next((again for first, again in chosen if _is_copy(first, note)), None)
         if copied is not None:
             copied.append(note)
-        elif len(chosen) < ANSWER_FROM:
+        else:
             chosen.append((note, []))
     return chosen
 

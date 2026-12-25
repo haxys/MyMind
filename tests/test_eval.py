@@ -103,3 +103,22 @@ def test_answer_bench_counts_answers_that_say_you(vault):
     slipped = table("You're fond of your wife.")
     assert 'model answers that say "you" (should be "I"): 0' not in slipped
     assert "You're fond of your wife." in slipped.split('say "you" (')[-1]  # which ones
+
+
+def test_answer_bench_wants_everything_a_list_question_asks_for(vault):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    queries = {
+        "now": "2026-12-19",
+        "queries": [{"q": "What happened in Lisbon?", "expect": ["a02"], "says_all": [["lost"], ["tram", "phone"]]}],
+    }
+
+    def bench(answer):
+        return run_answers(vault, queries, FakeLlm(reply={"found": True, "answer": answer, "sources": [1]}))
+
+    assert bench("I got lost, and nearly lost a phone.").rate("several") == 1.0
+    partial = bench("I got lost.")
+    assert partial.rate("several") == 0.0
+    assert "several" in partial.table()
+    assert "tram / phone" in partial.table(verbose=True)  # what the answer left out

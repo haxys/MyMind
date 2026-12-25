@@ -204,11 +204,12 @@ class _Remembering:
 @dataclass
 class AnswerResult:
     q: str
-    kind: str  # answerable | nothing | unstated (an opinion your notes don't give)
+    kind: str  # answerable | several (more than one note holds the answer) | nothing | unstated (an opinion not given)
     reply: str
     right: bool
     ms: float
     how: str = ""
+    left_out: tuple[str, ...] = ()  # for `several`: what the answer should also have said
 
     @property
     def says_you(self) -> bool:
@@ -226,10 +227,10 @@ class AnswerReport:
 
     def table(self, verbose: bool = False) -> str:
         lines = [f"{'':<11} {'n':>3}  {'right':>6}"]
-        for kind in ("answerable", "nothing", "unstated"):
+        for kind in ("answerable", "several", "nothing", "unstated"):
             n = sum(r.kind == kind for r in self.results)
             lines.append(f"{kind:<11} {n:>3}  {self.rate(kind):>6.0%}")
-        refused = sum(r.kind == "answerable" and r.how in _REFUSALS for r in self.results)
+        refused = sum(r.kind in ("answerable", "several") and r.how in _REFUSALS for r in self.results)
         unsure = sum(r.how == HOW_UNSURE for r in self.results)
         lines.append(f"\nanswerable questions it said it couldn't answer: {refused}")
         lines.append(f"answers given as unsure (closest note read out): {unsure}")
@@ -246,7 +247,9 @@ class AnswerReport:
         if verbose:
             wrong = [r for r in self.results if not r.right]
             lines += ["", f"{len(wrong)} wrong:"] if wrong else []
-            lines += [f"  - [{r.kind}] {r.q}\n      said: {r.reply}" for r in wrong]
+            for r in wrong:
+                lines.append(f"  - [{r.kind}] {r.q}\n      said: {r.reply}")
+                lines += [f"      left out: {'; '.join(r.left_out)}"] if r.left_out else []
             lines += ["", "model answers that weren't answers:"] if caught else []
             lines += [f"  - {r.q}\n      {r.how}" for r in caught]
             lines += ["", 'answers that say "you" (fine if it means anyone):'] if to_you else []
@@ -254,6 +257,10 @@ class AnswerReport:
             lines += ["", "the model didn't reply (timed out or unreachable) to:"] if silent else []
             lines += [f"  - {r.q}" for r in silent]
         return "\n".join(lines)
+
+
+def _says(reply: str, words: Sequence[str]) -> bool:
+    return any(w.lower() in reply.lower() for w in words)
 
 
 def run_answers(
@@ -264,10 +271,11 @@ def run_answers(
     embedder: Embedder | None = None,
     min_similarity: float = 0.6,
 ) -> AnswerReport:
-    """Ask each question as the assistant would, model answer included. A question with `says` is right if the
-    answer contains one of those words; one with nothing to find is right only if it says it can't answer (an
-    unsure "closest note" counts as wrong there). One marked `unstated` asks for an opinion the notes don't give:
-    right if it says so, or reads out the closest note as unsure, rather than make one up."""
+    """Ask each question as the assistant would, model answer included. A question with `says` is right if the answer
+    contains one of those words; one with `says_all`, if it contains one from each group; one with nothing to find is
+    right only if it says it can't answer (an unsure "closest note" counts as wrong there). One marked `unstated` asks
+    for an opinion the notes don't give: right if it says so, or reads out the closest note as unsure, rather than
+    make one up."""
     with tempfile.TemporaryDirectory(prefix="mymind-answers-") as tmp:
         eng = MemoryService(vault, Path(tmp), history=False, embedder=embedder)
         try:
@@ -278,7 +286,7 @@ def run_answers(
             report = AnswerReport()
             for item in queries["queries"]:
                 unstated = item.get("unstated", False)
-                if item["expect"] and not item.get("says") and not unstated:
+                if item["expect"] and not (item.get("says") or item.get("says_all") or unstated):
                     continue  # no way to tell a right answer
                 t0 = time.perf_counter()
                 answered = assistant.answer(item["q"], now)
@@ -287,8 +295,12 @@ def run_answers(
                 if unstated:
                     right = answered.how in (*_REFUSALS, HOW_UNSURE)
                     report.results.append(AnswerResult(item["q"], "unstated", reply, right, ms, answered.how))
+                elif groups := item.get("says_all"):
+                    left_out = tuple(" / ".join(g) for g in groups if not _says(reply, g))
+                    result = AnswerResult(item["q"], "several", reply, not left_out, ms, answered.how, left_out)
+                    report.results.append(result)
                 elif item["expect"]:
-                    right = any(w.lower() in reply.lower() for w in item["says"])
+                    right = _says(reply, item["says"])
                     report.results.append(AnswerResult(item["q"], "answerable", reply, right, ms, answered.how))
                 else:
                     result = AnswerResult(item["q"], "nothing", reply, answered.how in _REFUSALS, ms, answered.how)

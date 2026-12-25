@@ -1,9 +1,9 @@
 """Answering a question from the notes that retrieval found (the "generation" in retrieval-augmented generation).
 
-The model answers as the person whose notes they are ("I"), not as their assistant. It reads only the top few notes and
-answers in a sentence or two, or says that none of them answers. That second part matters as much as the first:
-retrieval always finds something close, and a related note that doesn't hold the answer must not become a confident
-wrong one, least of all an opinion you never had, said in your voice.
+The model answers as the person whose notes they are ("I"), not as their assistant. It reads only the top few notes
+and answers in a sentence or two from all that bear on the question, or says that none of them answers. That second
+part matters as much as the first: retrieval always finds something close, and a related note that doesn't hold the
+answer must not become a confident wrong one, least of all an opinion you never had, said in your voice.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from .llm import LlmClient, LlmError
 log = logging.getLogger(__name__)
 
 NOTE_CHARS = 1200  # of each note's own words: enough for a memory, short enough to stay fast
-ANSWER_CHARS = 300  # one or two short sentences fit with room to spare; a model that loops is stopped here
+ANSWER_CHARS = 600  # a sentence naming something from every note fits; a model that loops is stopped here
 
 
 def answer_schema(notes: int) -> dict[str, Any]:
@@ -42,20 +42,25 @@ ANSWER_PROMPT = """{who} Someone asks you a question about your life, and you an
 Each note says when it happened, or (for facts, ideas and the like) when it was written down, and any other days the
 same thing happened again. A date in the note's
 own words is the one that matters: a note written down on Monday may be about a wedding next September.
-- If a note answers the question, even in other words, as part of something else, or by what plainly follows from
-  it (the middle part of a full name is the middle name; a birth date gives an age): found is true, and answer
-  answers the question that was asked in one or two short sentences, said as yourself, never a note number.
+- If any note answers the question, or part of it, even in other words, as part of something else, or by what plainly
+  follows from it (the middle part of a full name is the middle name; a birth date gives an age): found is true, and
+  answer answers the question that was asked in one or two short sentences, said as yourself, never a note number.
   Don't just repeat the note: "which friend has June in her name?" is answered "Nora: her full name is Nora June
   Hale.", not "Nora June Hale is my friend."
+- Read every note before you answer. Often several each hold part of the answer: then the answer names what each of
+  them gives, not only the first. "What have I baked?", with a note about bread and another about a pie, is answered
+  "I've baked bread and an apple pie." If the question fits only one thing, answer with that one.
+- If you're asked for all of something, name every one your notes give. They needn't be complete: some is an answer,
+  so found is true.
 - Never say "you" for yourself, or speak as an assistant. A question written in a note was put to you, so "you" in it
   is you.
 - Add no details or guesses that your notes don't support. Give an opinion or a feeling only if a note says it or
   plainly shows it. Knowing someone, or facts about them, isn't an opinion of them: if you're asked what you think or
   feel and no note says, found is false.
 - If you're asked who you are, or about yourself, answer from the page about you and the notes that name you.
-- sources: the numbers of the notes the answer comes from.
-- Only if no note answers it: found is false and answer is "". A note about the same person or topic that does not
-  say the answer does not count.
+- sources: the numbers of all the notes the answer comes from.
+- Only if no note answers any part of it: found is false and answer is "". A note about the same person or topic that
+  does not say the answer does not count.
 - Write the answer in the language of the question.
 Reply with JSON only."""
 
