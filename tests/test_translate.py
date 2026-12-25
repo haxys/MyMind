@@ -23,8 +23,6 @@ class Translator:
         if self.error:
             raise LlmError("model not running")
         props = schema["properties"]
-        if "pairs" in props:
-            return {"pairs": [{"first": "ich", "second": "du"}, {"first": "mein", "second": "dein"}]}
         english = re.search(r'English: "(.*)"', user, re.S).group(1)
         text = english if english not in self.mangle else re.sub(r"\{\w+\}", "{x}", english)
         if "forms" in props:
@@ -52,11 +50,6 @@ def test_a_reply_whose_placeholders_the_model_breaks_stays_english_and_is_listed
     assert entries["saved"] == "Saved: {title}"
     assert draft.to_check == ["saved"]
     assert "saved" in draft.text.split("\n", 3)[2]  # named in the header, for whoever checks it
-
-
-def test_first_person_words_are_drafted_too():
-    entries = yaml.safe_load(draft_replies("de", Translator()).text)
-    assert entries["second_person"] == {"ich": "du", "mein": "dein"}
 
 
 def test_without_a_model_there_is_no_draft():

@@ -3,7 +3,9 @@
 #
 # A plain entry is one sentence. An entry with forms (one, other…) is said with a number: the form is the one the
 # language uses for that number (Babel's plural rules), and {n} is the number. `ordinal` uses the ordinal rules
-# instead ("1st", "2nd"). `second_person` turns first person in your notes into second person in an answer.
+# instead ("1st", "2nd").
+#
+# Answers are said as you ("I", "my"): MyMind is your memory. Everything else is said to you ("you", "your").
 
 # --- saving
 saved: "Saved: {title}"
@@ -104,7 +106,7 @@ card_memorable_topic: "{name}"
 
 # --- answers
 nothing_found: I couldn't find anything about that.
-not_in_notes: Your notes don't say.
+not_in_notes: My notes don't say.
 unsure: "I'm not sure that answers it, but the closest note says: {said}"
 dated: "{date}: {said}"
 
@@ -120,16 +122,3 @@ ordinal:
   two: "{n}nd"
   few: "{n}rd"
   other: "{n}th"
-
-second_person:
-  i am: you are
-  i'm: you're
-  i was: you were
-  i've: you've
-  i'd: you'd
-  i'll: you'll
-  i: you
-  me: you
-  my: your
-  mine: yours
-  myself: yourself

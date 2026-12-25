@@ -490,10 +490,10 @@ def cmd_translate_replies(args: argparse.Namespace) -> int:
 
 
 def cmd_bench_questions(args: argparse.Namespace) -> int:
-    from .assistant import your_name
+    from .answering import your_name
     from .nlu.llm import KnowsYou, LlmError, OpenAICompatClient
     from .questions import PLAIN_QUESTION, bench
-    from .saying import ENGLISH, replies_for
+    from .saying import replies_for
 
     cfg = _cfg(args)
     model = args.model or cfg.llm.model
@@ -505,7 +505,7 @@ def cmd_bench_questions(args: argparse.Namespace) -> int:
         return 1
     with closing(_mymind(cfg, history=False)) as eng:
         eng.scan()
-        you = your_name(eng.index, replies_for(ENGLISH))  # the server's model is told, so this one is
+        you = your_name(eng.index)  # the server's model is told, so this one is
         written = bench(eng.index, KnowsYou(client, lambda: you), args.n, cfg.llm.answer_temperature, args.language)
     say = replies_for(args.language)
     for w in written:

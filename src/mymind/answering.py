@@ -8,7 +8,7 @@ from datetime import datetime
 
 from rapidfuzz import fuzz
 
-from .core.index import NoteRow, SearchFilters
+from .core.index import Index, NoteRow, SearchFilters
 from .core.naming import norm_key
 from .nlu.answer import Answer, Answerer, Unusable
 from .nlu.llm import LlmClient
@@ -56,7 +56,15 @@ class Reply:
     waits_s: float | None = None  # how long the question stays open (an interview's); None: until you next speak
 
 
+def your_name(index: Index) -> str | None:
+    """The title of your About Me page, once it's your name."""
+    me = index.me()
+    return me[0].title if me and me[0].title != replies_for(ENGLISH)("about_me_title") else None
+
+
 class Answers:
+    """Answers are said as you: MyMind is your memory, so its "I" is you."""
+
     def __init__(self, searcher: Searcher, llm: LlmClient | None, temperature: float = 0.0):
         """`temperature`: how freely the model words an answer."""
         self.searcher = searcher
@@ -81,14 +89,14 @@ class Answers:
         hits = self.searcher.ask(question, phrase, spoken_at, limit=MATCHES, language=language)
         chosen = _different(h.note for h in hits)
         me = next(iter(self.searcher.memory.index.me()), None)
-        if me:  # only you can ask, so the model always knows who you are, whatever the search found
+        if me:  # only you can ask, so the model always has your page, whatever the search found
             chosen += [(note, []) for note in self._about(me, {n.id for n, again in chosen for n in (n, *again)})]
         if not chosen:
             return Reply(say("nothing_found"), how=HOW_NOTHING)
         read = [note for note, _ in chosen]
         today = spoken_at.date()
         notes = [as_note(note, today, again, question) for note, again in chosen]
-        answer = self.answerer.answer(question, notes, me.title if me else None)
+        answer = self.answerer.answer(question, notes, me.title if me else None, your_name(self.searcher.memory.index))
         found = tuple(Found.of(h) for h in hits)
         if isinstance(answer, Answer) and answer.found:
             note = read[answer.sources[0]] if answer.sources else read[0]

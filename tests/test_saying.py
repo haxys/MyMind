@@ -73,8 +73,10 @@ def test_lists_are_joined_the_languages_way():
     assert german(**GERMAN_DATES).join(["Alice", "Bob", "Charlie"]) == "Alice, Bob und Charlie"
 
 
-def test_first_person_in_your_notes_is_said_back_as_second_person():
-    assert ENGLISH.second_person('My wife said "I love it" to me') == 'your wife said "I love it" to you'
+def test_a_reply_file_from_before_answers_were_in_the_first_person_still_works():
+    assert (
+        german(saved="Gespeichert: {title}", second_person={"ich": "du"})("saved", title="Dune") == "Gespeichert: Dune"
+    )
 
 
 def test_a_reply_file_missing_an_entry_is_refused():

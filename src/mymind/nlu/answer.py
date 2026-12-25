@@ -1,8 +1,9 @@
 """Answering a question from the notes that retrieval found (the "generation" in retrieval-augmented generation).
 
-The model reads only the top few notes and answers in a sentence or two, or says that none of them answers. That
-second part matters as much as the first: retrieval always finds something close, and a related note that doesn't
-hold the answer must not become a confident wrong one.
+The model answers as the person whose notes they are ("I"), not as their assistant. It reads only the top few notes and
+answers in a sentence or two, or says that none of them answers. That second part matters as much as the first:
+retrieval always finds something close, and a related note that doesn't hold the answer must not become a confident
+wrong one, least of all an opinion you never had, said in your voice.
 """
 
 from __future__ import annotations
@@ -35,22 +36,31 @@ def answer_schema(notes: int) -> dict[str, Any]:
     }
 
 
-ANSWER_PROMPT = """You answer a person's question about their own life, using only their notes below.
+ANSWER_PROMPT = """{who} Someone asks you a question about your life, and you answer it as yourself ("I",
+"me", "my"), using only your own notes below. In the question, "I", "me", "my", "you" and "your" all mean you:
+"Where do I work?" and "Where do you work?" are the same question.
 Each note says when it happened, or (for facts, ideas and the like) when it was written down, and any other days the
 same thing happened again. A date in the note's
 own words is the one that matters: a note written down on Monday may be about a wedding next September.
 - If a note answers the question, even in other words, as part of something else, or by what plainly follows from
   it (the middle part of a full name is the middle name; a birth date gives an age): found is true, and answer
-  answers the question that was asked, in your own words, in one or two short sentences spoken to them ("you",
-  "your"), never a note number. Don't just repeat the note: "which friend has June in her name?" is answered
-  "Nora: her full name is Nora June Hale.", not "Nora June Hale is your friend." Add no details, guesses or
-  opinions that the notes don't support.
-- If they ask who they are, or about themselves, answer from the page about them and the notes that name them.
+  answers the question that was asked in one or two short sentences, said as yourself, never a note number.
+  Don't just repeat the note: "which friend has June in her name?" is answered "Nora: her full name is Nora June
+  Hale.", not "Nora June Hale is my friend."
+- Never say "you" for yourself, or speak as an assistant. A question written in a note was put to you, so "you" in it
+  is you.
+- Add no details or guesses that your notes don't support. Give an opinion or a feeling only if a note says it or
+  plainly shows it. Knowing someone, or facts about them, isn't an opinion of them: if you're asked what you think or
+  feel and no note says, found is false.
+- If you're asked who you are, or about yourself, answer from the page about you and the notes that name you.
 - sources: the numbers of the notes the answer comes from.
 - Only if no note answers it: found is false and answer is "". A note about the same person or topic that does not
   say the answer does not count.
 - Write the answer in the language of the question.
 Reply with JSON only."""
+
+NAMED = """You are {name}. Where your notes say {name}, that is you; anyone else named is someone else."""
+UNNAMED = """You are the person who wrote the notes below. Anyone named in them is someone else."""
 
 
 @dataclass(frozen=True)
@@ -82,14 +92,17 @@ class Answerer:
         self.llm = llm
         self.temperature = temperature
 
-    def answer(self, question: str, notes: list[Note], you: str | None = None) -> Answer | Unusable | None:
+    def answer(
+        self, question: str, notes: list[Note], page: str | None = None, name: str | None = None
+    ) -> Answer | Unusable | None:
         """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply.
-        `you`: the title of the page about the person asking, if there is one."""
+        `page`: the title of your About Me page, if there is one; `name`: your name, if it's known."""
         if self.llm is None or not notes:
             return None
+        system = ANSWER_PROMPT.format(who=NAMED.format(name=name) if name else UNNAMED)
         try:
             data = self.llm.complete_json(
-                ANSWER_PROMPT, _prompt(question, notes, you), answer_schema(len(notes)), self.temperature
+                system, _prompt(question, notes, page), answer_schema(len(notes)), self.temperature
             )
         except LlmError as e:
             log.warning("answering without the model: %s", e)
@@ -131,10 +144,10 @@ def _uncited(text: str) -> str:
     return text
 
 
-def _prompt(question: str, notes: list[Note], you: str | None = None) -> str:
-    own = " (this page is about the person asking)"
+def _prompt(question: str, notes: list[Note], page: str | None = None) -> str:
+    own = " (this page is about you)"
     listed = "\n\n".join(
-        f"[{i}] {n.when}\ntitle: {n.title}{own if n.title == you else ''}\n{n.text[:NOTE_CHARS]}"
+        f"[{i}] {n.when}\ntitle: {n.title}{own if n.title == page else ''}\n{n.text[:NOTE_CHARS]}"
         for i, n in enumerate(notes, 1)
     )
     return f"Question: {question}\n\nNotes:\n{listed}"

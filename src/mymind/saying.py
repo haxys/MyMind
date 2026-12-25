@@ -11,7 +11,6 @@ rather than mid-sentence. A language without a reply file is answered in English
 from __future__ import annotations
 
 import logging
-import re
 import string
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -29,7 +28,7 @@ log = logging.getLogger(__name__)
 
 ENGLISH = "en"
 REPLIES = "replies"  # the folder, in the state folder, for your own reply files
-_TABLES = ("second_person",)  # word lists, not sentences: their keys and values are the language's own
+_RETIRED = ("second_person",)  # entries no longer used: a reply file that still has them is fine
 
 
 class ReplyFileError(ValueError):
@@ -44,7 +43,7 @@ def _shape(entries: Mapping[str, Any]) -> dict[str, set[str]]:
     """Each sentence's placeholders (a plural entry's, across its forms)."""
     shape: dict[str, set[str]] = {}
     for key, value in entries.items():
-        if key in _TABLES:
+        if key in _RETIRED:
             continue
         forms = value.values() if isinstance(value, dict) else [value]
         shape[key] = set().union(*(_fields(str(f)) for f in forms))
@@ -59,16 +58,6 @@ class Replies:
             self._locale = Locale.parse(language)
         except (UnknownLocaleError, ValueError) as e:
             raise ReplyFileError(f"{language}: not a language Babel knows") from e
-        person = {str(k).lower(): str(v) for k, v in (self._entries.get("second_person") or {}).items()}
-        self._person = person
-        self._person_re = (
-            re.compile(
-                r"(?<![\w'])(" + "|".join(sorted(map(re.escape, person), key=len, reverse=True)) + r")(?![\w'])",
-                re.IGNORECASE,
-            )
-            if person
-            else None
-        )
 
     @classmethod
     def from_yaml(cls, language: str, text: str, english: Replies | None = None) -> Replies:
@@ -80,7 +69,7 @@ class Replies:
         if not isinstance(entries, dict):
             raise ReplyFileError(f"{language}: should map each reply's name to what is said")
         for key, value in entries.items():
-            if isinstance(value, dict) and key not in _TABLES and "other" not in value:
+            if isinstance(value, dict) and key not in _RETIRED and "other" not in value:
                 raise ReplyFileError(f"{language}: {key} needs an 'other' form")
         if english is not None:
             _check(language, entries, english._entries)
@@ -121,16 +110,6 @@ class Replies:
     def _ordinal(self, n: int) -> str:
         forms = self._entries["ordinal"]
         return str(forms.get(self._locale.ordinal_form(n), forms["other"])).format(n=n)
-
-    def second_person(self, text: str) -> str:
-        """First person in your notes as second person ("my wife" -> "your wife"); quotes stay as said."""
-        if self._person_re is None:
-            return text
-        pattern = self._person_re
-        parts = re.split(r'("[^"]*")', text)
-        return "".join(
-            p if p.startswith('"') else pattern.sub(lambda m: self._person[m.group(1).lower()], p) for p in parts
-        )
 
 
 def _check(language: str, entries: Mapping[str, Any], english: Mapping[str, Any]) -> None:

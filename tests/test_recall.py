@@ -182,3 +182,19 @@ def test_every_card_found_has_a_similarity_even_if_found_by_keywords(memory):
     hits = ask(memory, "When did I see Arrival?", min_similarity=0.99)  # too strict to find anything by meaning
     assert titles(hits)
     assert all(h.similarity is not None for h in hits)
+
+
+@pytest.mark.parametrize(
+    "asked", ["What do I think about {}?", "What do you think of {}?", "How do I feel about {}?", "Do I like {}?"]
+)
+def test_asking_what_you_think_of_someone_finds_their_page_then_their_cards(memory, asked):
+    card(memory, f"Lunch with {FRIEND}", "Had soup.", "2026-12-10", people=[FRIEND])
+    card(memory, f"Lunch with {NEIGHBOR}", "Had pie.", "2026-12-11", people=[NEIGHBOR])
+    page(memory, FRIEND, "The kindest person I know.")
+    assert titles(ask(memory, asked.format(FRIEND))) == [FRIEND, f"Lunch with {FRIEND}"]
+
+
+def test_a_card_that_says_what_you_think_comes_before_later_ones_that_dont(memory):
+    card(memory, f"{FRIEND} on stage", f"I think {FRIEND} is wonderful.", "2026-01-10", people=[FRIEND])
+    card(memory, f"Lunch with {FRIEND}", "Had soup.", "2026-12-10", people=[FRIEND])
+    assert titles(ask(memory, f"What do I think about {FRIEND}?"))[0] == f"{FRIEND} on stage"

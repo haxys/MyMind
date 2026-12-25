@@ -6,7 +6,8 @@ leaves nothing, the time is dropped (dates are misremembered), but never the nam
 Nothing found is better than a guess. A card found only by meaning must be close enough to the question. One found
 by keywords must contain more than half of the question's words (everyday verbs count for less), so sharing "number"
 with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
-cards are already the evidence, and one shared word is enough, unless it is only an everyday verb.
+cards are already the evidence, and one shared word is enough, unless it is only an everyday verb. Asking what you
+think or feel about them shares no word with the answer ("she's wonderful"), so all that is about them is found.
 """
 
 from __future__ import annotations
@@ -76,6 +77,10 @@ LIGHT_WORDS = frozenset(
     ]
 )
 LIGHT_WEIGHT = 0.25
+# With only these left beside a name, the question is what you think of them
+OPINION_WORDS = frozenset(
+    ["think", "thought", "thoughts", "feel", "felt", "feelings", "opinion", "like", "love", "hate"]
+)
 
 
 @dataclass(frozen=True)
@@ -120,6 +125,9 @@ class Searcher:
             return None
 
     def _search(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
+        asked = set(self.memory.index.terms(words))
+        if (filters.people or filters.places) and asked and asked <= OPINION_WORDS:
+            return self._opinions(words, meaning, filters, limit)
         # a memory beats a page that merely shares a word ("Sam: book club" for "what book did Sam recommend?")
         by_words = _cards_first(self._by_words(words, filters))
         similarity = self._similarities(meaning, filters)  # every candidate's, so keyword hits get one too
@@ -139,6 +147,19 @@ class Searcher:
         ]
         hits.sort(key=lambda h: (_is_bio(h.note), -h.score, h.note.occurred or ""))
         return hits[:limit]
+
+    def _opinions(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
+        """What may say what you think of whoever or wherever `filters` names: their own page, then the cards that use
+        the question's words, then the rest, closest in meaning first (or newest, without the embedding model)."""
+        index = self.memory.index
+        similarity = self._similarities(meaning, filters)
+        closest = (index.get(i) for i in sorted(similarity, key=lambda i: -similarity[i])[:POOL])
+        said = [r.note for r in index.find(words, filters, POOL)]
+        newest = [r.note for r in index.find("", filters, POOL)]
+        notes = {n.id: n for n in (*said, *closest, *newest) if n is not None and can_answer(n)}
+        named = {*filters.people, *filters.places}
+        best = sorted(notes.values(), key=lambda n: not (n.is_page and n.title in named))[:limit]
+        return [Hit(n, 1 / (RRF_K + i), i, None, similarity.get(n.id)) for i, n in enumerate(best, 1)]
 
     def _by_words(self, words: str, filters: SearchFilters) -> list[NoteRow]:
         index = self.memory.index

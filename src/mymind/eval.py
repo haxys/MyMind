@@ -6,6 +6,7 @@ that expects nothing counts as right only if nothing is found: answering it woul
 
 from __future__ import annotations
 
+import re
 import tempfile
 import time
 from collections import defaultdict
@@ -18,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from .answering import HOW_NO_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_UNSURE, HOW_UNUSABLE
+from .answering import HOW_MODEL, HOW_NO_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_UNSURE, HOW_UNUSABLE
 from .assistant import Assistant
 from .core.embedding import Embedder
 from .core.service import MemoryService
@@ -28,6 +29,7 @@ from .nlu.when import find_when
 from .recall import Searcher
 
 _REFUSALS = (HOW_NOTHING, HOW_REFUSED)  # how an answer that says the notes don't say came about
+_YOU = re.compile(r"\byou(?:r|rs|rself)?\b", re.IGNORECASE)  # "you're" too
 SWEEP = (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)  # `mymind eval --sweep`
 
 
@@ -202,11 +204,16 @@ class _Remembering:
 @dataclass
 class AnswerResult:
     q: str
-    kind: str  # answerable | nothing
+    kind: str  # answerable | nothing | unstated (an opinion your notes don't give)
     reply: str
     right: bool
     ms: float
     how: str = ""
+
+    @property
+    def says_you(self) -> bool:
+        """The model answered to you rather than as you; a "you" inside a quote is fine."""
+        return self.how == HOW_MODEL and bool(_YOU.search(re.sub(r'"[^"]*"', "", self.reply)))
 
 
 @dataclass
@@ -219,7 +226,7 @@ class AnswerReport:
 
     def table(self, verbose: bool = False) -> str:
         lines = [f"{'':<11} {'n':>3}  {'right':>6}"]
-        for kind in ("answerable", "nothing"):
+        for kind in ("answerable", "nothing", "unstated"):
             n = sum(r.kind == kind for r in self.results)
             lines.append(f"{kind:<11} {n:>3}  {self.rate(kind):>6.0%}")
         refused = sum(r.kind == "answerable" and r.how in _REFUSALS for r in self.results)
@@ -230,6 +237,8 @@ class AnswerReport:
         lines.append(f"model answers that weren't answers (your own words read instead): {len(caught)}")
         silent = [r for r in self.results if r.how == HOW_NO_MODEL]
         lines.append(f"model didn't reply (your own words read instead): {len(silent)}")
+        to_you = [r for r in self.results if r.says_you]
+        lines.append(f'model answers that say "you" (should be "I"): {len(to_you)}')
         ms = sorted(r.ms for r in self.results)
         if ms:
             p95 = ms[min(len(ms) - 1, int(len(ms) * 0.95))]
@@ -240,6 +249,8 @@ class AnswerReport:
             lines += [f"  - [{r.kind}] {r.q}\n      said: {r.reply}" for r in wrong]
             lines += ["", "model answers that weren't answers:"] if caught else []
             lines += [f"  - {r.q}\n      {r.how}" for r in caught]
+            lines += ["", 'answers that say "you" (fine if it means anyone):'] if to_you else []
+            lines += [f"  - {r.q}\n      said: {r.reply}" for r in to_you]
             lines += ["", "the model didn't reply (timed out or unreachable) to:"] if silent else []
             lines += [f"  - {r.q}" for r in silent]
         return "\n".join(lines)
@@ -255,7 +266,8 @@ def run_answers(
 ) -> AnswerReport:
     """Ask each question as the assistant would, model answer included. A question with `says` is right if the
     answer contains one of those words; one with nothing to find is right only if it says it can't answer (an
-    unsure "closest note" counts as wrong there)."""
+    unsure "closest note" counts as wrong there). One marked `unstated` asks for an opinion the notes don't give:
+    right if it says so, or reads out the closest note as unsure, rather than make one up."""
     with tempfile.TemporaryDirectory(prefix="mymind-answers-") as tmp:
         eng = MemoryService(vault, Path(tmp), history=False, embedder=embedder)
         try:
@@ -265,13 +277,17 @@ def run_answers(
             now = datetime.fromisoformat(str(queries.get("now") or datetime.now().date())).astimezone()
             report = AnswerReport()
             for item in queries["queries"]:
-                if item["expect"] and not item.get("says"):
+                unstated = item.get("unstated", False)
+                if item["expect"] and not item.get("says") and not unstated:
                     continue  # no way to tell a right answer
                 t0 = time.perf_counter()
                 answered = assistant.answer(item["q"], now)
                 ms = (time.perf_counter() - t0) * 1000
                 reply = answered.text
-                if item["expect"]:
+                if unstated:
+                    right = answered.how in (*_REFUSALS, HOW_UNSURE)
+                    report.results.append(AnswerResult(item["q"], "unstated", reply, right, ms, answered.how))
+                elif item["expect"]:
                     right = any(w.lower() in reply.lower() for w in item["says"])
                     report.results.append(AnswerResult(item["q"], "answerable", reply, right, ms, answered.how))
                 else:

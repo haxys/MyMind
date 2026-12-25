@@ -246,7 +246,7 @@ aliases: [Belle, Annabel M.]
 Free-form notes about Annabel.
 ```
 A topic page (`topics/`) is for anything that isn't a person, place or project. One person page may carry `me: true`:
-the person using MyMind. Answers are told that name means "you", so a note about someone else isn't read back as
+the person using MyMind. The model is told that name is you, so a note about someone else isn't read back as
 about you.
 
 Backlinks are computed by the index and shown in the UI. They are **not** written into the file, to keep files clean and avoid unnecessary changes.
@@ -419,7 +419,7 @@ where a number is said (chosen by the language's plural rules), the language's w
 rules and lists come from Babel's offline locale data. Interview questions are reply entries too, and are kept as
 answered by their entry, so a question answered in one language isn't asked again in another. Loading a reply file checks that it has every message and the same placeholders as English, so a gap
 is caught at start-up, not mid-sentence. What the model writes follows the language too: card titles and tags, the
-"Your notes don't say" answers of §9, and interview follow-ups are asked for "in the language they spoke". Your own
+"My notes don't say" answers of §9, and interview follow-ups are asked for "in the language they spoke". Your own
 words are never translated: a card keeps what you said.
 
 **A language is answered in when it has a reply file.** Only English ships. `mymind translate-replies <language>`
@@ -546,11 +546,17 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   A question that is only a name or a date ("what did I do yesterday?") lists the cards that fit.
 - **Spoken answer (revised after trying it):** the model reads the top 3 cards (each with its date already in
   words, and what was said) and answers the question in a sentence or two, using only those cards, or says
-  `found: false`, spoken as "Your notes don't say." Date and title alone weren't answers: "who is my wife?" got the
+  `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
   doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). Without a model, the top
-  card's summary is read back in the second person ("Your wife is Ana."), never its title, which names the topic
+  card's summary is read back as you said it ("My wife is Ana."), never its title, which names the topic
   and may carry the model's additions; the date leads for events and tasks or a "when" question.
+- **Answers are said as you.** MyMind is your memory, not an assistant, so an answer's "I" is the person on the About
+  Me page, and "you" in a question means them too. Speaking for you makes a guess sound like a memory, so an opinion or
+  feeling is given only if a note states or plainly shows it. What MyMind needs from you (confirmations, interviews)
+  still says "you", so it's clear who is to answer; understanding speech is unchanged.
+- **Asking what you think of someone or somewhere** shares no word with its answer ("she's wonderful"), so it finds
+  their page first, then cards using the question's words, then their other cards, closest in meaning first.
 - **Earlier spoken answer:** the top card, by template: date and title. "I found 3…" is left out: the fused list
   nearly always holds several, so it would be said on every answer. Instead every answer carries the ranked cards
   (up to 5), each with its cosine similarity to the question, computed for keyword hits too, so one scale ranks them

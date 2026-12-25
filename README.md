@@ -222,7 +222,9 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   edit; give it your name as its title, and answers will know which name in your notes is you.
 - **Ask:** "What movie did I watch with Annabel the other day?" It finds the notes that fit (names and times in the
   question narrow the search), and the language model answers from them alone ("Arrival, on Thursday the 17th.").
-  If nothing fits, or the notes found don't hold the answer, it says so rather than guess. Without the model, it
+  MyMind is your memory, so it answers as you: "What do I think about Annabel?" gets "I think she's wonderful." if
+  your notes say so. If nothing fits, or the notes found don't hold the answer, it says so rather than guess or make
+  up an opinion. Without the model, it
   reads you the best note in your own words. `mymind ask "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.

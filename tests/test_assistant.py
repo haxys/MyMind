@@ -176,7 +176,7 @@ def test_without_a_model_it_explains_how_to_save(memory):
     [
         (
             f"The other day I watched a movie with {FRIEND}. What was it?",
-            "Thursday the 17th: Movie night at your place. Arrival's nonlinear time stuck with both of us.",
+            "Thursday the 17th: Movie night at my place. Arrival's nonlinear time stuck with both of us.",
         ),
         (
             f"What movie did I see with {NEIGHBOR}?",
@@ -184,8 +184,7 @@ def test_without_a_model_it_explains_how_to_save(memory):
         ),
         (
             "Where did we get lost in Lisbon?",
-            f"May 14th, 2023: {FRIEND} and you got completely lost in the Alfama alleys and ended up at a tiny "
-            "fado bar.",
+            f"May 14th, 2023: {FRIEND} and I got completely lost in the Alfama alleys and ended up at a tiny fado bar.",
         ),
     ],
 )
@@ -199,21 +198,21 @@ def test_an_event_is_answered_with_when_it_happened_and_what_you_said(memory, as
 def test_a_fact_is_answered_in_your_own_words_not_the_title(memory):
     a = assistant(memory, title="My Loving Family", type="fact", people=["Ana", "Sam"])
     say(a, "Remember that my wife is Ana and my partner is Sam.")
-    assert say(a, "Who is my wife?") == "Your wife is Ana and your partner is Sam."
+    assert say(a, "Who is my wife?") == "My wife is Ana and my partner is Sam."
 
 
 def test_the_answer_says_only_what_you_said_not_what_the_model_added(memory):
     a = assistant(memory, title="Favorite color is blue", type="fact", people=[])
     say(a, "Remember that I like the colour blue.")
-    assert say(a, "What colour do I like?") == "You like the colour blue."
+    assert say(a, "What colour do I like?") == "I like the colour blue."
 
 
 def test_time_words_are_said_afresh_from_today(memory):
     a = assistant(memory, title="Fed the neighbour's cat", type="event", people=[], when="yesterday")
     say(a, "Yesterday I fed the neighbour's cat.")
-    assert say(a, "When did I feed the neighbour's cat?") == "Yesterday: You fed the neighbour's cat."
+    assert say(a, "When did I feed the neighbour's cat?") == "Yesterday: I fed the neighbour's cat."
     later = a.handle("When did I feed the neighbour's cat?", device="air", spoken_at=SPOKEN + timedelta(days=30))
-    assert later.text == "December 18th, 2026: You fed the neighbour's cat."  # asked in the new year
+    assert later.text == "December 18th, 2026: I fed the neighbour's cat."  # asked in the new year
 
 
 def test_asking_when_gives_the_date_even_for_a_fact(memory):
@@ -276,7 +275,7 @@ def test_the_card_behind_the_answer_is_the_one_the_model_used(memory):
 
 def test_when_no_note_answers_it_says_so_and_still_lists_what_it_found(memory):
     reply, _ = ask_with(memory, "Who made paella?", {"found": False, "answer": "", "sources": []})
-    assert reply.text == "Your notes don't say."
+    assert reply.text == "My notes don't say."
     assert reply.matches  # the cards are still shown, to judge for yourself
     assert reply.card is None
 
@@ -300,7 +299,7 @@ def test_without_a_usable_model_answer_it_answers_in_your_own_words(memory, repl
 @pytest.mark.parametrize(
     ("said", "spoken"),
     [
-        ("Dune, like you mentioned in note [1], at the Rio.", "Dune, at the Rio."),
+        ("Dune, like I mentioned in note [1], at the Rio.", "Dune, at the Rio."),
         ("Dune, as note 1 says.", "Dune."),
         ("Dune (see [1]).", "Dune."),
     ],
@@ -333,7 +332,7 @@ def test_the_model_is_told_whether_a_date_is_when_it_happened_or_when_it_was_wri
     assert "happened: October 4th" in llm.asked[-1]
 
 
-@pytest.mark.parametrize("word", ["Dune", "You"])  # "who said that at the party?" "You."
+@pytest.mark.parametrize("word", ["Dune", "Me"])  # "who said that at the party?" "Me."
 def test_a_one_word_answer_is_an_answer(memory, word):
     reply, _ = ask_with(
         memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": word, "sources": [1]}
@@ -355,7 +354,7 @@ def test_a_reply_says_when_it_is_waiting_for_a_yes_or_no(memory):
 
 
 def test_a_model_that_runs_on_is_cut_short_and_your_own_words_are_read(memory):
-    loop = "Ravi beat you at chess. Sources: [1]. " * 40  # as a small model did, until it ran out of tokens
+    loop = "Ravi beat me at chess. Sources: [1]. " * 40  # as a small model did, until it ran out of tokens
     reply, _ = ask_with(memory, "Who beat me at chess?", {"found": True, "answer": loop, "sources": [1] * 40})
     assert "Sources" not in reply.text
     assert "Ravi" in reply.text  # the card, in your own words
@@ -403,10 +402,10 @@ def test_a_memory_not_about_you_makes_no_about_me_page(memory):
     assert me_pages(memory) == []
 
 
-def test_the_model_is_told_who_you_are_whatever_it_is_asked(memory):
+def test_the_model_is_told_who_you_are_whatever_it_is_understanding(memory):
     memory.set_me("Alice")
-    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
-    a = assistant(memory, title="Lunch", people=[])
+    llm = FakeLlm({"intent": "remember", "title": "Lunch", "type": "event"})
+    a = Assistant(memory, Parser(llm))
     say(a, "Had lunch in the park.")
     other = FakeLlm({"intent": "remember", "title": "Supper", "type": "event"})
     a.use_llm(other)  # switched in settings
@@ -418,17 +417,40 @@ def test_the_model_is_told_who_you_are_whatever_it_is_asked(memory):
 
 def test_until_your_page_has_your_name_the_model_isnt_given_one(memory):
     memory.about_me("Me")
-    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    llm = FakeLlm({"intent": "remember", "title": "Lunch", "type": "event"})
+    say(Assistant(memory, Parser(llm)), "Had lunch in the park.")
     assert "helping is" not in llm.told[-1]
+
+
+def test_the_model_answers_as_you_not_as_your_helper(memory):
+    memory.set_me("Alice")
+    answer = {"found": True, "answer": "Rafael.", "sources": [1]}
+    _, llm = ask_with(memory, "Who made paella?", answer)
+    switched = FakeLlm(reply=answer)
+    a = Assistant(memory, Parser(llm))
+    a.use_llm(switched)  # in settings
+    a.answer("Who made paella?", SPOKEN)
+    for told in (llm.told[-1], switched.told[-1]):
+        assert "You are Alice" in told
+        assert "helping" not in told
+
+
+@pytest.mark.parametrize("page", [None, "Me"])
+def test_without_your_name_the_model_still_answers_as_you(memory, page):
+    if page:
+        memory.about_me(page)
+    _, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael.", "sources": [1]})
+    assert "You are the person who wrote the notes" in llm.told[-1]
+    assert "You are Me" not in llm.told[-1]
 
 
 def test_who_am_i_is_answered_from_your_page_though_no_search_finds_it(memory):
     rel = memory.set_me("Alice")
     memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
     memory.remember(CardDraft("Allergy", "Allergic to cats.", people=["Alice"]))
-    reply = {"found": True, "answer": "You're Alice, a nurse who paints.", "sources": [1]}
+    reply = {"found": True, "answer": "I'm Alice, a nurse who paints.", "sources": [1]}
     said, llm = ask_with(memory, "Who am I?", reply)
-    assert said.text == "You're Alice, a nurse who paints."
+    assert said.text == "I'm Alice, a nurse who paints."
     assert said.card == rel
     assert "A nurse who paints." in llm.asked[-1]
     assert "Allergic to cats." in llm.asked[-1]
@@ -450,25 +472,25 @@ def test_when_nothing_is_found_and_your_page_doesnt_say_it_says_so(memory):
 def test_a_note_read_out_says_the_linked_names_without_brackets(memory):
     a = assistant(memory, title="Film night", type="fact", people=["Alice", "Bob"])
     say(a, "Remember that I watched Dune with [[Alice]] and [[Bob Smith|Bob]].")
-    assert say(a, "Who did I watch Dune with?") == "You watched Dune with Alice and Bob."
+    assert say(a, "Who did I watch Dune with?") == "I watched Dune with Alice and Bob."
 
 
 def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
     reply, _ = ask_with(
         memory,
         f"What movie did I see with {NEIGHBOR}?",
-        {"found": True, "answer": f"You saw Dune with [[{NEIGHBOR}]].", "sources": [1]},
+        {"found": True, "answer": f"I saw Dune with [[{NEIGHBOR}]].", "sources": [1]},
     )
-    assert reply.text == f"You saw Dune with {NEIGHBOR}."
+    assert reply.text == f"I saw Dune with {NEIGHBOR}."
 
 
 def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
     understanding = FakeLlm({"intent": "remember", "title": "Bought a kite", "type": "event"})
     say(Assistant(memory, Parser(understanding)), "I bought a kite.")
     assert set(understanding.temperatures) == {0.0}  # understanding what was said: the same every time
-    llm = FakeLlm(reply={"found": True, "answer": "You bought a kite.", "sources": [1]})
+    llm = FakeLlm(reply={"found": True, "answer": "I bought a kite.", "sources": [1]})
     reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
-    assert reply.text == "You bought a kite."
+    assert reply.text == "I bought a kite."
     assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom
 
 

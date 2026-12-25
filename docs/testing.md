@@ -251,8 +251,9 @@ found.
 
 **Answers:** `mymind eval --vault ~/mymind-test-vault --answers -v` asks every question with a known answer
 (`says:` in the query set) or none, the language model answering, and scores whether the answer contains the right
-words, and whether questions with no answer get "Your notes don't say" or "I couldn't find anything" rather than an
-answer. `-v` lists each wrong answer as said.
+words, and whether questions with no answer get "My notes don't say" or "I couldn't find anything" rather than an
+answer. `unstated` questions ask what you think of someone the notes only give facts about: right only if no opinion is
+made up. Answers are said as you, so any that say "you" are counted; `-v` lists them, and each wrong answer, as said.
 
 **Calibrating `[embedding] min_similarity`:** if `nothing` questions find cards, raise it; if `semantic` questions
 find nothing, lower it. `mymind eval --sweep` shows both rates for a range of values in one run; `mymind ask "…"`
@@ -285,7 +286,9 @@ With a client paired, say each and check the spoken reply and the note in the we
    the card. Rename the page to your name in the web UI; save "Bongani is Zanele's partner." and ask "Who is
    Bongani?": the answer doesn't call you Zanele.
 7. Save something, wait more than five minutes, then "Undo": it names the change and asks first; "yes" undoes it.
-8. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+8. "Remember that I think Annabel is wonderful.", then "What do I think about Annabel?" and "What do you think about
+   Annabel?": both answered as "I". "What do I think about Mia?": "My notes don't say." (the notes only give facts).
+9. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 

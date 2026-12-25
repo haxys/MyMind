@@ -8,9 +8,11 @@
 #   temporal  depends on a time expression ("the other day", "last month")
 #   semantic  the card uses different words than the question (needs vectors, milestone 4)
 #   entity    asks about a person/place as a whole
+#   opinion   asks what you think: answered only if a note says
 #   nothing   nothing in the vault answers it; right only if nothing is found
 #
 # says: for `mymind eval --answers`, words a right spoken answer contains (any one, case ignored)
+# unstated: for `--answers`, the notes found say nothing of what you think: right only if the answer admits it
 #
 # Recordings: each question will also be recorded on each client's mic (milestone 2 hardware test)
 # as recordings/<nn>.wav; `mymind eval --audio` uses them when present.
@@ -72,6 +74,12 @@ queries:
   - {q: "Anything about Biscuit?", expect: [a12], tags: [keyword]}
   - {q: "What did I write down on December 15th?", expect: [a44], tags: [temporal]}
   - {q: "What did Rafa cook?", expect: [a24], tags: [alias], says: ["paella"]}
+  # what you think, asked either way: the first two are in the notes, the rest aren't (facts, but no opinion)
+  - {q: "What did I think of the sandworm scene?", expect: [a06], tags: [opinion, keyword], says: ["unreal"]}
+  - {q: "What do you think of the pastéis de nata in Lisbon?", expect: [a30], tags: [opinion, keyword], says: ["best"]}
+  - {q: "What do I think about Mia?", expect: [person-mia, a23], tags: [opinion, name], unstated: true}
+  - {q: "What do you think about Uncle John?", expect: [person-uncle-john, a19], tags: [opinion, name], unstated: true}
+  - {q: "How do I feel about Priya?", expect: [person-priya, a25, a08], tags: [opinion, name], unstated: true}
   # nothing in the vault answers these: the right answer is "I couldn't find anything" (expect nothing)
   - {q: "What's my passport number?", expect: [], tags: [nothing]}
   - {q: "When did I go skydiving?", expect: [], tags: [nothing]}

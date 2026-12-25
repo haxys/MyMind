@@ -1,4 +1,4 @@
-"""How MyMind says things: answers in the second person, dates the way people say them, titles from speech."""
+"""How MyMind says things: answers in your own words, dates the way people say them, titles from speech."""
 
 from __future__ import annotations
 
@@ -43,10 +43,10 @@ ANSWER_SENTENCES = 2
 
 
 def spoken_answer(note: NoteRow, today: date, say: Replies, question: str = "") -> str:
-    """The answer from the card that answers a question, without a model: what you said, in the second person
-    ("Your wife is Ana."), first for when it happened if that matters. Never the title: a title names the topic,
+    """The answer from the card that answers a question, without a model: what you said, as you said it
+    ("My wife is Ana."), first for when it happened if that matters. Never the title: a title names the topic,
     and the model may have added to it."""
-    said = _in_your_words(_best_section(note, question) or note.summary.strip() or note.title, say)
+    said = _in_your_words(_best_section(note, question) or note.summary.strip() or note.title)
     day = note.day
     if day and (note.type in DATED_TYPES or re.match(r"\s*when\b", question, re.IGNORECASE)):
         return say("dated", date=say.date(date.fromisoformat(day), today), said=said)
@@ -80,11 +80,11 @@ def _best_section(note: NoteRow, question: str) -> str | None:
     return best
 
 
-def _in_your_words(text: str, say: Replies) -> str:
+def _in_your_words(text: str) -> str:
     text = unlink(text)  # read out: speech has no [[brackets]]
     if (phrase := find_when(text)) and is_relative(phrase):  # "yesterday" is stale: said afresh by the caller
         text = re.sub(rf"\s*(?<!\w){re.escape(phrase)}(?!\w),?\s*", " ", text, count=1).strip()
         text = re.sub(r"\s+([.,!?;:])", r"\1", text)
     sentences = re.split(r"(?<=[.!?])\s+", text)
     text = " ".join(sentences[:ANSWER_SENTENCES])
-    return sentence_end(as_sentence(say.second_person(text)))
+    return sentence_end(as_sentence(text))

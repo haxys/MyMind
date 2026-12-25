@@ -4,9 +4,9 @@
 names are checked one question at a time (design §4, Confirmations). Each device has its own session, so a question
 asked on the laptop is answered on the laptop.
 
-A question is answered by the model from the top cards retrieval found, using only what they say; if none of them
-answers, it says so. Without a model, the answer is the best card in your own words. Either way the reply carries the
-ranked cards, so you can judge the matches.
+A question is answered as you ("I"), by the model from the top cards retrieval found, using only what they say; if
+none of them answers, it says so. Without a model, the answer is the best card in your own words. Either way the
+reply carries the ranked cards, so you can judge the matches.
 """
 
 from __future__ import annotations
@@ -17,9 +17,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from .answering import Answers, Reply
+from .answering import Answers, Reply, your_name
 from .core.card import Link as CardLink
-from .core.index import Index
 from .core.service import MemoryService
 from .core.undo import UndoError, signed
 from .dialogue import AddLink, DeleteNote, DoChange, GuessName, NewName, Session, Turn
@@ -53,12 +52,6 @@ FRESH = timedelta(minutes=5)  # a change older than this is named, and asked abo
 SAID_BACK = 3  # as many words, at most, are said back when they weren't understood
 
 
-def your_name(index: Index, say: Replies) -> str | None:
-    """The title of your About Me page, once it's your name."""
-    me = index.me()
-    return me[0].title if me and me[0].title != say("about_me_title") else None
-
-
 class Assistant:
     def __init__(  # noqa: PLR0913 - its parts
         self,
@@ -75,9 +68,9 @@ class Assistant:
         self.memory = memory
         self.replies = replies
         self.parser = parser
-        self.parser.llm = self._knowing_you(parser.llm)
         self.searcher = Searcher(memory, min_similarity)
         self.answers = Answers(self.searcher, parser.llm, answer_temperature)
+        self.parser.llm = self._knowing_you(parser.llm)
         self.navigator = Navigator(memory, self.searcher)
         self.notes = NoteTaker(memory, has_model=lambda: self.parser.llm is not None)
         self.interviewer = Interviewer(memory, self.notes, questions, interview_wait)
@@ -91,13 +84,13 @@ class Assistant:
     def use_llm(self, llm: LlmClient | None) -> None:
         """Switch language model (or to none) for understanding and answering alike."""
         self.parser.llm = self._knowing_you(llm)
-        self.answers.use_llm(self.parser.llm)
+        self.answers.use_llm(llm)  # it answers as you, so it isn't told it's helping you
 
     def _knowing_you(self, llm: LlmClient | None) -> LlmClient | None:
         return KnowsYou(llm, self._your_name) if llm else None
 
     def _your_name(self) -> str | None:
-        return your_name(self.memory.index, self.replies("en"))
+        return your_name(self.memory.index)
 
     def use_min_similarity(self, value: float) -> None:
         """How close in meaning a card must be to count as found."""

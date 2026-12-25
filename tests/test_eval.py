@@ -76,3 +76,30 @@ def test_answer_bench_says_which_questions_the_model_didnt_reply_to(vault):
     table = silent.table(verbose=True)
     assert f"model didn't reply (your own words read instead): {len(asked)}" in table
     assert all(q in table for q in asked)  # which ones, to see whether it was the same question each time
+
+
+def test_answer_bench_scores_an_opinion_you_never_wrote_down_as_wrong(vault):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    invents = run_answers(
+        vault, load_queries(), FakeLlm(reply={"found": True, "answer": "I think she's lovely.", "sources": [1]})
+    )
+    assert invents.rate("unstated") == 0.0
+    refuses = run_answers(vault, load_queries(), FakeLlm(reply={"found": False, "answer": "", "sources": []}))
+    assert refuses.rate("unstated") == 1.0
+    assert "unstated" in refuses.table()
+
+
+def test_answer_bench_counts_answers_that_say_you(vault):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    def table(answer):
+        llm = FakeLlm(reply={"found": True, "answer": answer, "sources": [1]})
+        return run_answers(vault, load_queries(), llm).table(verbose=True)
+
+    assert 'model answers that say "you" (should be "I"): 0' in table('I heard "you win" from my wife.')
+    slipped = table("You're fond of your wife.")
+    assert 'model answers that say "you" (should be "I"): 0' not in slipped
+    assert "You're fond of your wife." in slipped.split('say "you" (')[-1]  # which ones

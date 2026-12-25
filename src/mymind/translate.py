@@ -20,7 +20,6 @@ from .nlu.llm import LlmClient, LlmError
 from .saying import ENGLISH
 
 TRIES = 2
-TABLES = ("second_person",)
 
 PROMPT = """You translate what a personal memory assistant says aloud into {language}. Translate the English you are
 given as a short, natural spoken sentence in {language}, the way a friendly assistant would say it to the person.
@@ -32,10 +31,6 @@ FORMS_PROMPT = """You translate what a personal memory assistant says aloud into
 sentence said with a number {{n}}, and the {language} plural forms to write: for each form, the sentence as said with
 a number like the examples given. Keep every placeholder in curly braces exactly as it is, untranslated.
 Reply with JSON only."""
-
-PERSON_PROMPT = """In {language}, list the words a person uses about themselves (like English I, me, my, mine,
-myself, I'm, I was) with the words used to say the same back to them (you, your, yours, yourself, you're, you were),
-in lowercase. Reply with JSON only."""
 
 
 class TranslateError(Exception):
@@ -116,16 +111,6 @@ class _Translator:
                 return out
         return None
 
-    def second_person(self) -> dict[str, str]:
-        pair = {"type": "object", "properties": {"first": {"type": "string"}, "second": {"type": "string"}}}
-        schema = {"type": "object", "properties": {"pairs": {"type": "array", "items": pair}}, "required": ["pairs"]}
-        pairs = self._ask(PERSON_PROMPT, "List them.", schema).get("pairs") or []
-        return {
-            str(p["first"]).lower().strip(): str(p["second"]).strip()
-            for p in pairs
-            if isinstance(p, dict) and p.get("first") and p.get("second")
-        }
-
 
 def english_entries() -> dict[str, Any]:
     text = resources.files("mymind").joinpath("replies", f"{ENGLISH}.yaml").read_text(encoding="utf-8")
@@ -140,9 +125,7 @@ def draft_replies(language: str, llm: LlmClient) -> Draft:
     translator = _Translator(language, llm)
     draft = Draft(language)
     for key, english in english_entries().items():
-        if key in TABLES:
-            draft.entries[key] = translator.second_person()
-        elif isinstance(english, dict):
+        if isinstance(english, dict):
             forms = translator.forms(english, ordinal=key == "ordinal")
             draft.entries[key] = forms if forms is not None else english
             if forms is None:
