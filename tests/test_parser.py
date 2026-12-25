@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import ClassVar
 
@@ -110,11 +111,13 @@ class _Handler(BaseHTTPRequestHandler):
     reply: ClassVar[dict | str] = {}
     status = 200
     thinks = False
+    slow_s = 0.0  # before it answers, as when the model has to load first
     received: ClassVar[list[dict]] = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _Handler.received.append({"path": self.path, "body": body})
+        time.sleep(self.slow_s)
         content = self.reply if isinstance(self.reply, str) else json.dumps(self.reply)
         message, finish = {"content": content}, "stop"
         if self.thinks and body.get("reasoning_effort") != "none":
@@ -132,7 +135,7 @@ class _Handler(BaseHTTPRequestHandler):
 @pytest.fixture
 def llm_server():
     _Handler.received = []
-    _Handler.status, _Handler.thinks = 200, False
+    _Handler.status, _Handler.thinks, _Handler.slow_s = 200, False, 0.0
     server = HTTPServer(("127.0.0.1", 0), _Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/v1"
@@ -178,6 +181,12 @@ def test_client_reports_failures_as_one_error_type(llm_server, status, reply):
 def test_client_reports_an_unreachable_server():
     with pytest.raises(LlmError):
         OpenAICompatClient("http://127.0.0.1:9/v1", "m", timeout_s=1).complete_json("s", "u", {})
+
+
+def test_a_model_that_is_too_slow_is_not_called_unreachable(llm_server):
+    _Handler.slow_s = 0.5
+    with pytest.raises(LlmError, match=r"no answer within 0\.1 s"):
+        OpenAICompatClient(llm_server, "m", timeout_s=0.1).complete_json("s", "u", {})
 
 
 def test_what_a_rule_knows_for_sure_is_kept_over_the_model():

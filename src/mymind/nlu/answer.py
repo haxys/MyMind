@@ -91,6 +91,13 @@ class Unusable:
     said: str
 
 
+@dataclass(frozen=True)
+class Silent:
+    """There is a model, but it didn't reply: not running, or too slow."""
+
+    why: str
+
+
 class Answerer:
     def __init__(self, llm: LlmClient | None, temperature: float = 0.0):
         """`temperature`: how freely the answer is worded."""
@@ -99,8 +106,8 @@ class Answerer:
 
     def answer(
         self, question: str, notes: list[Note], page: str | None = None, name: str | None = None
-    ) -> Answer | Unusable | None:
-        """The model's answer; Unusable if what it said isn't one; None if there is no model or it didn't reply.
+    ) -> Answer | Unusable | Silent | None:
+        """The model's answer; Unusable if what it said isn't one; Silent if it didn't reply; None without a model.
         `page`: the title of your About Me page, if there is one; `name`: your name, if it's known."""
         if self.llm is None or not notes:
             return None
@@ -111,7 +118,7 @@ class Answerer:
             )
         except LlmError as e:
             log.warning("answering without the model: %s", e)
-            return None
+            return Silent(str(e))
         found, text = data.get("found"), data.get("answer")
         if not isinstance(found, bool) or not isinstance(text, str) or (found and not _is_an_answer(text)):
             log.warning("the model's answer was unusable: %r", data)

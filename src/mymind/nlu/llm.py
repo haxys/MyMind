@@ -27,7 +27,7 @@ class LlmClient(Protocol):
 
 
 class OpenAICompatClient:
-    def __init__(self, base_url: str, model: str, timeout_s: float = 10.0, max_tokens: int = 400):
+    def __init__(self, base_url: str, model: str, timeout_s: float = 30.0, max_tokens: int = 400):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.name = model
@@ -51,6 +51,8 @@ class OpenAICompatClient:
             if not content:
                 raise LlmError(f"{self.model}: empty answer (finish_reason: {choice.get('finish_reason')})")
             data = json.loads(content)
+        except httpx.ReadTimeout as e:
+            raise LlmError(f"{self.model}: no answer within {self.timeout_s:g} s") from e
         except httpx.TransportError as e:
             raise LlmError(f"{self.model}: not reachable at {self.url} ({e})") from e
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:

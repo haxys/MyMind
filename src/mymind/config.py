@@ -77,7 +77,7 @@ class LlmConfig(_Section):
     backend: str = "openai"  # openai (any OpenAI-compatible server: Ollama, LM Studio, llama.cpp) | none
     base_url: str = "http://localhost:11434/v1"  # Ollama's default
     model: str = "llama3.2:3b"  # ~1.3 s to parse, where 8B took ~2 s (see docs/testing.md)
-    timeout_s: float = 10.0
+    timeout_s: float = 30.0  # a model that has to load first can take well over 10 s
     # how freely the model words what it says, answers and interview questions (0: the same words every time);
     # understanding what you say is always at 0
     answer_temperature: float = 0.5

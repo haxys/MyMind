@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from .answering import HOW_MODEL, HOW_NO_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_UNSURE, HOW_UNUSABLE
+from .answering import HOW_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_SILENT, HOW_UNSURE, HOW_UNUSABLE
 from .assistant import Assistant
 from .core.embedding import Embedder
 from .core.service import MemoryService
@@ -236,7 +236,7 @@ class AnswerReport:
         lines.append(f"answers given as unsure (closest note read out): {unsure}")
         caught = [r for r in self.results if r.how.startswith(HOW_UNUSABLE)]
         lines.append(f"model answers that weren't answers (your own words read instead): {len(caught)}")
-        silent = [r for r in self.results if r.how == HOW_NO_MODEL]
+        silent = [r for r in self.results if r.how.startswith(HOW_SILENT)]
         lines.append(f"model didn't reply (your own words read instead): {len(silent)}")
         to_you = [r for r in self.results if r.says_you]
         lines.append(f'model answers that say "you" (should be "I"): {len(to_you)}')

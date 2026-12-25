@@ -10,7 +10,7 @@ from rapidfuzz import fuzz
 
 from .core.index import Index, NoteRow, SearchFilters
 from .core.naming import norm_key
-from .nlu.answer import Answer, Answerer, Unusable
+from .nlu.answer import Answer, Answerer, Silent, Unusable
 from .nlu.llm import LlmClient
 from .nlu.when import find_when
 from .phrasing import as_note, sentence_end, spoken_answer
@@ -24,7 +24,8 @@ HOW_NOTHING = "no card matched"
 HOW_MODEL = "the model, from the cards found"
 HOW_REFUSED = "the model: the cards found don't answer it"
 HOW_UNSURE = "the closest card, flagged as unsure (the model found no answer, but both searches agree)"
-HOW_NO_MODEL = "your own words: no model, or it didn't reply"
+HOW_NO_MODEL = "your own words: no model"
+HOW_SILENT = "your own words: the model didn't reply"
 HOW_UNUSABLE = "your own words: the model's answer wasn't an answer"
 
 
@@ -104,14 +105,8 @@ class Answers:
             return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)
         if not hits:
             return Reply(say("nothing_found"), how=HOW_NOTHING)
-        top = hits[0]
-        if answer is None or isinstance(answer, Unusable):  # the best card, in your own words
-            how = HOW_NO_MODEL if answer is None else f"{HOW_UNUSABLE} ({answer.said})"
-            return Reply(spoken_answer(top.note, today, say, question), top.note.path, found, how)
-        if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
-            said = say("unsure", said=spoken_answer(top.note, today, say, question))
-            return Reply(said, top.note.path, found, HOW_UNSURE)
-        return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
+        own_words = spoken_answer(hits[0].note, today, say, question)
+        return _without_an_answer(answer, hits[0], own_words, say, found)
 
     def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
         """Your own page; when the search found nothing, the latest cards about you too, up to MATCHES in all."""
@@ -120,6 +115,22 @@ class Answers:
             cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), MATCHES)
             notes += [c.note for c in cards if c.note.id != me.id][: MATCHES - 1]
         return [n for n in notes if n.id not in have]
+
+
+def _without_an_answer(
+    answer: Answer | Unusable | Silent | None, top: Hit, own_words: str, say: Replies, found: tuple[Found, ...]
+) -> Reply:
+    """What to say when the model gave no answer. `own_words`: the best card's, as you said it."""
+    path = top.note.path
+    if answer is None:
+        return Reply(own_words, path, found, HOW_NO_MODEL)
+    if isinstance(answer, Unusable):
+        return Reply(own_words, path, found, f"{HOW_UNUSABLE} ({answer.said})")
+    if isinstance(answer, Silent):  # not passed off as the answer: other notes may say more
+        return Reply(say("model_silent", said=own_words), path, found, f"{HOW_SILENT} ({answer.why})")
+    if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
+        return Reply(say("unsure", said=own_words), path, found, HOW_UNSURE)
+    return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
 
 
 def _different(notes: Iterable[NoteRow]) -> list[tuple[NoteRow, list[NoteRow]]]:

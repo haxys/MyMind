@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 
 import numpy as np
 
+REPLY_WAIT_S = 90.0  # a question may wait for the model twice: to be understood, then answered
+
 
 class ServerError(Exception):
     pass
@@ -67,12 +69,12 @@ class Server:
     def status(self, timeout: float = 5.0) -> dict[str, Any]:
         return self._call("GET", "/api/status", timeout=timeout)
 
-    def say(self, text: str, timeout: float = 60.0) -> dict[str, Any]:
+    def say(self, text: str, timeout: float = REPLY_WAIT_S) -> dict[str, Any]:
         """Send typed text as if it were spoken; returns the reply and, for a question, the cards found.
         (A model may take a while on its first call.)"""
         return self._call("POST", "/api/text", timeout=timeout, body={"text": text})
 
-    def ask(self, question: str, timeout: float = 60.0) -> dict[str, Any]:
+    def ask(self, question: str, timeout: float = REPLY_WAIT_S) -> dict[str, Any]:
         """Only ask: the answer, the cards found and how it was answered. Nothing asked is ever saved."""
         return self._call("POST", "/api/ask", timeout=timeout, body={"text": question})
 
@@ -146,7 +148,7 @@ class CaptureSession:
         finally:
             self.close()
 
-    def finish(self, timeout: float = 60.0) -> Iterator[Event]:
+    def finish(self, timeout: float = REPLY_WAIT_S) -> Iterator[Event]:
         """Signal the end of speech, then yield the server's events as they arrive."""
         self.ws.send(json.dumps({"type": "end"}))
         pending_audio: dict[str, Any] | None = None

@@ -283,7 +283,6 @@ def test_when_no_note_answers_it_says_so_and_still_lists_what_it_found(memory):
 @pytest.mark.parametrize(
     ("reply", "error", "how"),
     [
-        (None, True, "no model"),  # not running
         (None, False, "wasn't an answer"),  # not the JSON asked for
         ({"found": True, "answer": ""}, False, "wasn't an answer"),
         ({"found": True, "answer": "[1].", "sources": [1]}, False, "'[1].'"),  # a note number is not an answer
@@ -294,6 +293,17 @@ def test_without_a_usable_model_answer_it_answers_in_your_own_words(memory, repl
     answer, _ = ask_with(memory, f"What movie did I see with {NEIGHBOR}?", reply, error)
     assert answer.text.startswith("October 4th: Dune Part Two")
     assert how in answer.how  # says why it answered without the model
+
+
+def test_when_the_model_doesnt_reply_the_closest_note_is_not_passed_off_as_its_answer(memory):
+    reply, _ = ask_with(memory, f"What movie did I see with {NEIGHBOR}?", error=True)
+    assert reply.text.startswith("My language model didn't answer. The closest note says: October 4th: Dune Part Two")
+    assert "didn't reply" in reply.how
+
+
+def test_with_no_model_set_up_your_own_words_are_the_answer(memory):
+    reply = Assistant(memory, Parser(None)).answer(f"What movie did I see with {NEIGHBOR}?", SPOKEN)
+    assert reply.text.startswith("October 4th: Dune Part Two")
 
 
 @pytest.mark.parametrize(

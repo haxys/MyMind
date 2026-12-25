@@ -550,7 +550,8 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
-  doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). Without a model, the top
+  doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). If the model doesn't
+  reply in time, the answer says so and reads the closest note. Without a model, the top
   card's summary is read back as you said it ("My wife is Ana."), never its title, which names the topic
   and may carry the model's additions; the date leads for events and tasks or a "when" question.
 - **Answers are said as you.** MyMind is your memory, not an assistant, so an answer's "I" is the person on the About

@@ -108,6 +108,7 @@ card_memorable_topic: "{name}"
 nothing_found: I couldn't find anything about that.
 not_in_notes: My notes don't say.
 unsure: "I'm not sure that answers it, but the closest note says: {said}"
+model_silent: "My language model didn't answer. The closest note says: {said}"
 dated: "{date}: {said}"
 
 # --- dates

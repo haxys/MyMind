@@ -14,8 +14,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out.
 - The model reads all five notes listed with an answer, not only the first three, and an answer can be twice as long.
+- The language model gets 30 seconds to answer instead of 10, unless you set `timeout_s` under `[llm]`: one that has to
+  load first was given up on.
 
 ### Fixed
+- When the language model doesn't answer, MyMind says so before reading the closest note, instead of passing it off as
+  the answer. The log tells a model that was too slow from one that can't be reached.
 - "What do I think about…?" and "How do I feel about…?" someone or somewhere found nothing unless a note used those
   words. Their page and the notes about them are now read.
 - **Answers use every note that fits:** a question with several answers got only the first, or "My notes don't say."
