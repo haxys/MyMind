@@ -42,7 +42,7 @@ queries:
   # --- promises
   - {q: "What have I said I'd do and not done yet?", kind: promise, list_of: [promise-open], says_all: [[porch, light], [tent], [photo], [drill], [reference]]}
   - {q: "What did I promise Theo?", kind: promise, expect: [tent], says: [tent]}
-  - {q: "Do I still owe Sam for the tickets?", kind: promise, expect: [paid-sam], says: ["paid", "no,"]}
+  - {q: "Do I still owe Sam for the tickets?", kind: promise, expect: [paid-sam], says: ["paid", "no,", "no."]}
   - {q: "Did I ever take the ladder back to Mia?", kind: promise, expect: [ladder-done], says: ["yes", "took", "September 20"]}
   - {q: "What do I still have to do for Elena?", kind: promise, expect: [photos], says: [photo]}
   # --- what has changed since
