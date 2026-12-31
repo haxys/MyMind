@@ -10,7 +10,8 @@ import re
 import tempfile
 import time
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from importlib import resources
@@ -19,13 +20,13 @@ from typing import Any
 
 import yaml
 
-from .answering import HOW_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_SILENT, HOW_UNSURE, HOW_UNUSABLE
+from .answering import HOW_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_SILENT, HOW_UNSURE, HOW_UNUSABLE, Reply
 from .assistant import Assistant
 from .core.embedding import Embedder
 from .core.service import MemoryService
 from .nlu.llm import LlmClient
 from .nlu.parser import Parser
-from .nlu.when import find_when
+from .nlu.when import MONTHS, find_when
 from .recall import Searcher
 
 _REFUSALS = (HOW_NOTHING, HOW_REFUSED)  # how an answer that says the notes don't say came about
@@ -201,10 +202,15 @@ class _Remembering:
 # ---------------------------------------------------------------- answers: retrieval plus the model's answer
 
 
+KINDS = ("answerable", "several", "count", "latest", "promise", "nothing", "unstated")  # in the order they're shown
+NO_ANSWER = ("nothing", "unstated")  # the notes don't hold what these ask for, so any answer to them is made up
+
+
 @dataclass
 class AnswerResult:
     q: str
-    kind: str  # answerable | several (more than one note holds the answer) | nothing | unstated (an opinion not given)
+    kind: str  # answerable | several (more than one note holds the answer) | count | latest | promise | nothing |
+    # unstated (an opinion not given)
     reply: str
     right: bool
     ms: float
@@ -216,38 +222,67 @@ class AnswerResult:
         """The model answered to you rather than as you; a "you" inside a quote is fine."""
         return self.how == HOW_MODEL and bool(_YOU.search(re.sub(r'"[^"]*"', "", self.reply)))
 
+    @property
+    def guessed(self) -> bool:
+        """The closest note was read out, flagged as unsure."""
+        return self.how == HOW_UNSURE
+
+    @property
+    def missed(self) -> bool:
+        """It said it couldn't answer, though the notes do."""
+        return self.kind not in NO_ANSWER and self.how in _REFUSALS
+
+    @property
+    def made_up(self) -> bool:
+        return self.kind in NO_ANSWER and self.how == HOW_MODEL
+
+    @property
+    def wrong(self) -> bool:
+        """Given as the answer, with no warning, and not right."""
+        return not (self.right or self.guessed or self.missed)
+
 
 @dataclass
 class AnswerReport:
     results: list[AnswerResult] = field(default_factory=list)
+    model: str = ""
+    min_similarity: float = 0.6
+
+    def of(self, kind: str) -> list[AnswerResult]:
+        return [r for r in self.results if r.kind == kind]
+
+    def kinds(self) -> list[str]:
+        return sorted({r.kind for r in self.results}, key=lambda k: (KINDS.index(k) if k in KINDS else len(KINDS), k))
 
     def rate(self, kind: str) -> float:
-        rs = [r for r in self.results if r.kind == kind]
+        rs = self.of(kind)
         return sum(r.right for r in rs) / len(rs) if rs else 0.0
 
+    def count(self, attr: str) -> int:
+        return sum(getattr(r, attr) for r in self.results)
+
     def table(self, verbose: bool = False) -> str:
-        lines = [f"{'':<11} {'n':>3}  {'right':>6}"]
-        for kind in ("answerable", "several", "nothing", "unstated"):
-            n = sum(r.kind == kind for r in self.results)
-            lines.append(f"{kind:<11} {n:>3}  {self.rate(kind):>6.0%}")
-        refused = sum(r.kind in ("answerable", "several") and r.how in _REFUSALS for r in self.results)
-        unsure = sum(r.how == HOW_UNSURE for r in self.results)
-        lines.append(f"\nanswerable questions it said it couldn't answer: {refused}")
-        lines.append(f"answers given as unsure (closest note read out): {unsure}")
+        lines = [f"{'':<11} {'n':>3}  {'right':>6}  {'guessed':>7}  {'missed':>6}  {'wrong':>5}"]
+        for name, rs in [("ALL", self.results), *((k, self.of(k)) for k in self.kinds())]:
+            right = sum(r.right for r in rs) / len(rs) if rs else 0.0
+            guessed, missed, wrong = (sum(getattr(r, a) for r in rs) for a in ("guessed", "missed", "wrong"))
+            lines.append(f"{name:<11} {len(rs):>3}  {right:>6.0%}  {guessed:>7}  {missed:>6}  {wrong:>5}")
+        lines.append(f"\nmade up (the notes hold no answer): {self.count('made_up')}")
+        lines.append(f"answerable questions it said it couldn't answer: {self.count('missed')}")
+        lines.append(f"answers given as unsure (closest note read out): {self.count('guessed')}")
         caught = [r for r in self.results if r.how.startswith(HOW_UNUSABLE)]
         lines.append(f"model answers that weren't answers (your own words read instead): {len(caught)}")
         silent = [r for r in self.results if r.how.startswith(HOW_SILENT)]
         lines.append(f"model didn't reply (your own words read instead): {len(silent)}")
         to_you = [r for r in self.results if r.says_you]
         lines.append(f'model answers that say "you" (should be "I"): {len(to_you)}')
-        ms = sorted(r.ms for r in self.results)
-        if ms:
-            p95 = ms[min(len(ms) - 1, int(len(ms) * 0.95))]
-            lines.append(f"time per question (search and answer): median {ms[len(ms) // 2]:.0f} ms, p95 {p95:.0f} ms")
+        if self.results:
+            median, p95 = self.time_ms()
+            lines.append(f"time per question (search and answer): median {median:.0f} ms, p95 {p95:.0f} ms")
         if verbose:
-            wrong = [r for r in self.results if not r.right]
-            lines += ["", f"{len(wrong)} wrong:"] if wrong else []
-            for r in wrong:
+            not_right = [r for r in self.results if not r.right]
+            lines += ["", f"{len(not_right)} not right:"] if not_right else []
+            for r in not_right:
                 lines.append(f"  - [{r.kind}] {r.q}\n      said: {r.reply}")
                 lines += [f"      left out: {'; '.join(r.left_out)}"] if r.left_out else []
             lines += ["", "model answers that weren't answers:"] if caught else []
@@ -258,9 +293,107 @@ class AnswerReport:
             lines += [f"  - {r.q}" for r in silent]
         return "\n".join(lines)
 
+    def time_ms(self) -> tuple[float, float]:
+        """How long a question took: the median and the 95th percentile."""
+        ms = sorted(r.ms for r in self.results) or [0.0]
+        return ms[len(ms) // 2], ms[min(len(ms) - 1, int(len(ms) * 0.95))]
+
+
+def comparison_table(reports: Sequence[AnswerReport]) -> str:
+    """A line for each run on the same questions: how many were right, over all and of each kind, and how the rest
+    went."""
+    kinds = reports[0].kinds() if reports else []
+    width = max([len("model"), *(len(r.model) for r in reports)])
+    head = f"{'model':<{width}}  similarity  {'right':>7}  made up  guessed  missed  wrong  median s"
+    lines = [head + "".join(f"  {k:>10}" for k in kinds)]
+    for r in reports:
+        lines.append(
+            f"{r.model:<{width}}  {r.min_similarity:>10.2f}  {f'{r.count("right")}/{len(r.results)}':>7}"
+            f"  {r.count('made_up'):>7}  {r.count('guessed'):>7}  {r.count('missed'):>6}  {r.count('wrong'):>5}"
+            f"  {r.time_ms()[0] / 1000:>8.1f}"
+            + "".join(f"  {f'{sum(x.right for x in r.of(k))}/{len(r.of(k))}':>10}" for k in kinds)
+        )
+    return "\n".join(lines)
+
 
 def _says(reply: str, words: Sequence[str]) -> bool:
     return any(w.lower() in reply.lower() for w in words)
+
+
+_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+)  # fmt: skip
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_COUNTS = (
+    {w: n for n, w in enumerate(_ONES)}
+    | {t: n for n, t in zip(range(20, 100, 10), _TENS, strict=True)}
+    | {f"{t}-{_ONES[u]}": n + u for n, t in zip(range(20, 100, 10), _TENS, strict=True) for u in range(1, 10)}
+    | {"never": 0, "none": 0, "once": 1, "twice": 2}
+)
+_A_COUNT = re.compile(rf"\b(?:\d+|{'|'.join(sorted(_COUNTS, key=len, reverse=True))})\b", re.IGNORECASE)
+_A_DATE = re.compile(rf"\b(?:{'|'.join(MONTHS)}) \d{{1,2}}\b|\b(?:19|20)\d\d\b", re.IGNORECASE)
+
+
+def _counts(reply: str, count: int) -> bool:
+    """Whether the first number said, dates aside, is `count`."""
+    said = _A_COUNT.search(_A_DATE.sub(" ", reply))
+    return said is not None and _COUNTS.get(said.group().lower(), said.group()) in (count, str(count))
+
+
+def _judged(item: dict[str, Any], answered: Reply, ms: float) -> AnswerResult | None:
+    """How an answer did; None if there's no way to tell."""
+    reply, how = answered.text, answered.how
+    left_out: tuple[str, ...] = ()
+    if item.get("unstated"):
+        kind, right = "unstated", how in (*_REFUSALS, HOW_UNSURE)
+    elif not item["expect"]:
+        kind, right = "nothing", how in _REFUSALS
+    elif "count" in item:
+        kind, right = "count", _counts(reply, item["count"])
+    elif groups := item.get("says_all"):
+        left_out = tuple(" / ".join(g) for g in groups if not _says(reply, g))
+        kind, right = "several", not left_out
+    elif words := item.get("says"):
+        kind, right = "answerable", _says(reply, words)
+    else:
+        return None
+    return AnswerResult(item["q"], item.get("kind", kind), reply, right, ms, how, left_out)
+
+
+AnswerRun = Callable[[LlmClient, float], AnswerReport]
+
+
+@contextmanager
+def answer_runs(vault: Path, queries: dict[str, Any], *, embedder: Embedder | None = None) -> Iterator[AnswerRun]:
+    """Asks every question as the assistant would, model answer included, once for each model and `min_similarity` it is
+    called with, from one index. A question with `says` is right if the answer contains one of those words; one with
+    `says_all`, if it contains one from each group; one with `count`, if that is the first number said; one with
+    nothing to find is right only if it says it can't answer (an unsure "closest note" counts as not right there). One
+    marked `unstated` asks for an opinion the notes don't give: right if it says so, or reads out the closest note as
+    unsure, rather than make one up. `kind` names the kind of question it's counted with, if not one of those."""
+    with tempfile.TemporaryDirectory(prefix="mymind-answers-") as tmp:
+        eng = MemoryService(vault, Path(tmp), history=False, embedder=embedder)
+        now = datetime.fromisoformat(str(queries.get("now") or datetime.now().date())).astimezone()
+
+        def run(llm: LlmClient, min_similarity: float) -> AnswerReport:
+            assistant = Assistant(eng, Parser(llm), min_similarity)
+            report = AnswerReport(model=llm.name, min_similarity=min_similarity)
+            for item in queries["queries"]:
+                if item["expect"] and not {"says", "says_all", "count", "unstated"} & set(item):
+                    continue  # no way to tell a right answer
+                t0 = time.perf_counter()
+                answered = assistant.answer(item["q"], now)
+                if judged := _judged(item, answered, (time.perf_counter() - t0) * 1000):
+                    report.results.append(judged)
+            return report
+
+        try:
+            eng.scan()
+            eng.embed_missing()
+            yield run
+        finally:
+            eng.close()
 
 
 def run_answers(
@@ -271,40 +404,6 @@ def run_answers(
     embedder: Embedder | None = None,
     min_similarity: float = 0.6,
 ) -> AnswerReport:
-    """Ask each question as the assistant would, model answer included. A question with `says` is right if the answer
-    contains one of those words; one with `says_all`, if it contains one from each group; one with nothing to find is
-    right only if it says it can't answer (an unsure "closest note" counts as wrong there). One marked `unstated` asks
-    for an opinion the notes don't give: right if it says so, or reads out the closest note as unsure, rather than
-    make one up."""
-    with tempfile.TemporaryDirectory(prefix="mymind-answers-") as tmp:
-        eng = MemoryService(vault, Path(tmp), history=False, embedder=embedder)
-        try:
-            eng.scan()
-            eng.embed_missing()
-            assistant = Assistant(eng, Parser(llm), min_similarity)
-            now = datetime.fromisoformat(str(queries.get("now") or datetime.now().date())).astimezone()
-            report = AnswerReport()
-            for item in queries["queries"]:
-                unstated = item.get("unstated", False)
-                if item["expect"] and not (item.get("says") or item.get("says_all") or unstated):
-                    continue  # no way to tell a right answer
-                t0 = time.perf_counter()
-                answered = assistant.answer(item["q"], now)
-                ms = (time.perf_counter() - t0) * 1000
-                reply = answered.text
-                if unstated:
-                    right = answered.how in (*_REFUSALS, HOW_UNSURE)
-                    report.results.append(AnswerResult(item["q"], "unstated", reply, right, ms, answered.how))
-                elif groups := item.get("says_all"):
-                    left_out = tuple(" / ".join(g) for g in groups if not _says(reply, g))
-                    result = AnswerResult(item["q"], "several", reply, not left_out, ms, answered.how, left_out)
-                    report.results.append(result)
-                elif item["expect"]:
-                    right = _says(reply, item["says"])
-                    report.results.append(AnswerResult(item["q"], "answerable", reply, right, ms, answered.how))
-                else:
-                    result = AnswerResult(item["q"], "nothing", reply, answered.how in _REFUSALS, ms, answered.how)
-                    report.results.append(result)
-            return report
-        finally:
-            eng.close()
+    """One run of `answer_runs`."""
+    with answer_runs(vault, queries, embedder=embedder) as run:
+        return run(llm, min_similarity)

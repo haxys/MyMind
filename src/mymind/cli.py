@@ -7,6 +7,7 @@ import logging
 import sys
 import time
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -433,35 +434,48 @@ def cmd_eval(args: argparse.Namespace) -> int:
     embedder = None if args.keywords_only else make_embedder(cfg.embedding)
     queries = load_queries(Path(args.queries) if args.queries else None)
     if args.answers:
-        return _eval_answers(cfg, vault, queries, embedder, verbose=args.verbose)
-    if args.sweep:
-        reports = run_sweep(vault, queries, SWEEP, embedder=embedder)
+        return _eval_answers(cfg, args, vault, queries, embedder)
+    if args.sweep or len(args.min_similarity or []) > 1:
+        reports = run_sweep(vault, queries, args.min_similarity or SWEEP, embedder=embedder)
         print(f"search: {reports[0].search}\n{sweep_table(reports)}")
         return 0
-    threshold = cfg.embedding.min_similarity if args.min_similarity is None else args.min_similarity
+    threshold = args.min_similarity[0] if args.min_similarity else cfg.embedding.min_similarity
     report = run_eval(vault, queries, embedder=embedder, min_similarity=threshold)
     print(f"search: {report.search}, min_similarity {threshold:.2f}\n{report.table(verbose=args.verbose)}")
     return 0
 
 
 def _eval_answers(
-    cfg: Config, vault: Path, queries: dict[str, Any], embedder: Embedder | None, *, verbose: bool
+    cfg: Config, args: argparse.Namespace, vault: Path, queries: dict[str, Any], embedder: Embedder | None
 ) -> int:
-    from .eval import run_answers
-    from .nlu.llm import LlmError, make_llm
+    """Each model with each similarity asked for (the configured ones otherwise)."""
+    from .eval import answer_runs, comparison_table
+    from .nlu.llm import LlmError, check, make_llm
 
-    llm = make_llm(cfg.llm)
-    if llm is None:
+    llms = [llm for m in args.model or [cfg.llm.model] if (llm := make_llm(replace(cfg.llm, model=m)))]
+    if not llms:
         print("--answers needs the language model: set [llm] in the config", file=sys.stderr)
         return 2
-    try:  # load the model first, so loading isn't counted as answering
-        llm.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
-    except LlmError as e:
-        print(f"--answers needs the language model, which is not reachable: {e}", file=sys.stderr)
-        return 2
-    report = run_answers(vault, queries, llm, embedder=embedder, min_similarity=cfg.embedding.min_similarity)
-    print(f"answers by {llm.name}\n{report.table(verbose=verbose)}")
-    return 0
+    reports = []
+    ok = True
+    with answer_runs(vault, queries, embedder=embedder) as run:
+        for llm in llms:
+            try:  # load the model first, so loading isn't counted as answering
+                check(llm)
+            except LlmError as e:
+                print(f"--answers needs the language model, which is not reachable: {e}", file=sys.stderr)
+                ok = False
+                continue
+            for level in args.min_similarity or [cfg.embedding.min_similarity]:
+                # shown as it's done: a run can take minutes
+                reports.append(run(llm, level))
+                print(f"answers by {llm.name}, min_similarity {level:.2f}\n{reports[-1].table(verbose=args.verbose)}\n")
+                sys.stdout.flush()
+    if len(reports) > 1:
+        print(comparison_table(reports))
+    if reports:
+        return 0 if ok else 1
+    return 2
 
 
 def cmd_translate_replies(args: argparse.Namespace) -> int:
@@ -669,9 +683,12 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--vault", required=False)
     p.add_argument("--queries", help="queries YAML (default: built-in set)")
     p.add_argument("--keywords-only", action="store_true", help="without the embedding model")
-    p.add_argument("--min-similarity", type=float, help="override [embedding] min_similarity")
+    p.add_argument(
+        "--min-similarity", type=float, action="append", help="override [embedding] min_similarity; repeatable"
+    )
     p.add_argument("--sweep", action="store_true", help="compare a range of min_similarity values")
     p.add_argument("--answers", action="store_true", help="also have the language model answer, and score that")
+    p.add_argument("--model", action="append", help="with --answers: model name, repeatable (default: the configured)")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_eval)
 

@@ -14,6 +14,8 @@
 #
 # says: for `mymind eval --answers`, words a right spoken answer contains (any one, case ignored)
 # says_all: for `--answers`, when several notes hold the answer: it must contain a word from each group
+# count: for `--answers`, the number a right answer says first, in figures or words
+# kind: for `--answers`, the kind of question it is scored with (latest, promise…), if not the one its answer implies
 # unstated: for `--answers`, the notes found say nothing of what you think: right only if the answer admits it
 #
 # Recordings: each question will also be recorded on each client's mic (milestone 2 hardware test)

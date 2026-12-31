@@ -13,6 +13,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   until you edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out.
+- `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up
+  answers apart. Repeat `--model` and `--min-similarity` to compare them in one run. It now uses the `--min-similarity`
+  you give, which it ignored.
 - The model reads all five notes listed with an answer, not only the first three, and an answer can be twice as long.
 - The language model gets 30 seconds to answer instead of 10, unless you set `timeout_s` under `[llm]`: one that has to
   load first was given up on.

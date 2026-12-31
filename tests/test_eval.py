@@ -1,3 +1,5 @@
+import pytest
+
 from conftest import FakeEmbedder
 from mymind.eval import load_queries, run_eval
 
@@ -122,3 +124,66 @@ def test_answer_bench_wants_everything_a_list_question_asks_for(vault):
     assert partial.rate("several") == 0.0
     assert "several" in partial.table()
     assert "tram / phone" in partial.table(verbose=True)  # what the answer left out
+
+
+def bench(vault, query, answer, **kw):
+    """The report for one question that the model answers with `answer` (None: it says the notes don't)."""
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    reply = {"found": answer is not None, "answer": answer or "", "sources": [1]}
+    queries = {"now": "2026-12-19", "queries": [{"q": "Who made paella?", "expect": ["a24"], **query}]}
+    return run_answers(vault, queries, FakeLlm(reply=reply), **kw)
+
+
+@pytest.mark.parametrize(
+    ("answer", "right"),
+    [
+        ("I went climbing with Theo 14 times. The last was December 9th.", True),
+        ("Fourteen. The last was December 9th.", True),
+        ("In 2026 I went 14 times.", True),  # a year isn't the count
+        ("Nine times. The last was December 14th.", False),  # nor is a date
+        ("I went 140 times.", False),
+        ("I went climbing a lot.", False),
+    ],
+)
+def test_a_count_is_right_only_if_that_number_is_said(vault, answer, right):
+    assert bench(vault, {"count": 14}, answer).rate("count") == right
+
+
+@pytest.mark.parametrize(("count", "answer"), [(1, "Once."), (2, "I went twice."), (0, "Never."), (29, "Twenty-nine.")])
+def test_a_count_can_be_said_in_words(vault, count, answer):
+    assert bench(vault, {"count": count}, answer).rate("count") == 1.0
+
+
+def test_answers_are_scored_by_the_kind_of_question(vault):
+    report = bench(vault, {"says": ["August 9th"], "kind": "latest"}, "August 9th, four months ago.")
+    assert report.rate("latest") == 1.0
+    assert "latest" in report.table()
+
+
+def test_made_up_answers_are_counted_apart_from_other_wrong_ones(vault):
+    nothing_there = {"expect": []}
+    assert "made up (the notes hold no answer): 1" in bench(vault, nothing_there, "Rafael did.").table()
+    assert "made up (the notes hold no answer): 0" in bench(vault, nothing_there, None).table()
+    wrong = bench(vault, {"says": ["Rafa"]}, "Sam made it.").table(verbose=True)
+    assert "made up (the notes hold no answer): 0" in wrong
+    assert "1 not right" in wrong
+
+
+def test_a_right_answer_given_as_a_guess_is_right_but_counted_as_a_guess(vault):
+    # the model finds no answer, but both searches agree on the note
+    report = bench(vault, {"says": ["Rafa"]}, None, embedder=FakeEmbedder(), min_similarity=0.2)
+    assert report.rate("answerable") == 1.0
+    assert "answers given as unsure (closest note read out): 1" in report.table()
+
+
+def test_comparing_puts_each_run_on_a_line_with_its_scores(vault):
+    from mymind.eval import comparison_table
+
+    right = bench(vault, {"says": ["Rafa"]}, "Rafa did.", min_similarity=0.5)
+    made_up = bench(vault, {"expect": []}, "Rafa did.", min_similarity=0.6)
+    header, first, second = comparison_table([right, made_up]).splitlines()
+    assert header.split()[:4] == ["model", "similarity", "right", "made"]
+    assert first.split()[:4] == ["fake", "0.50", "1/1", "0"]
+    assert second.split()[:4] == ["fake", "0.60", "0/1", "1"]

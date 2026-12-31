@@ -256,6 +256,18 @@ answer. `several` questions are answered by more than one note, and are right on
 what was). `unstated` questions ask what you think of someone the notes only give facts about: right only if no opinion is
 made up. Answers are said as you, so any that say "you" are counted; `-v` lists them, and each wrong answer, as said.
 
+Scores are given for each kind of question. `right` includes a right answer read out as a guess; `guessed` counts every
+such guess, `missed` the questions it said it couldn't answer though the notes do, and `wrong` what it gave as the
+answer with no warning. An answer to a question the notes don't answer is also counted as made up. A question set of
+your own (`--queries`) can hold counts (`count: 14`) and name its own kinds (`kind: latest`).
+
+**Comparing models and similarity settings:** repeat `--model` and `--min-similarity`. Every combination is run on the
+same questions, shown as it finishes, and compared in a table at the end. A model that isn't there is skipped.
+
+```bash
+uv run mymind eval --vault ~/mymind-test-vault --answers --model llama3.2:3b --model gemma4:e4b --min-similarity 0.6 --min-similarity 0.5
+```
+
 **Calibrating `[embedding] min_similarity`:** if `nothing` questions find cards, raise it; if `semantic` questions
 find nothing, lower it. `mymind eval --sweep` shows both rates for a range of values in one run; `mymind ask "…"`
 shows each card's similarity.

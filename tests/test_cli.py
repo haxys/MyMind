@@ -1,8 +1,11 @@
 """Both command lines, driven through main() the way a person would use them."""
 
+import json
 import os
 import sys
+import threading
 import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pytest
@@ -83,6 +86,57 @@ def test_seeding_over_a_vault_says_how_to_replace_it(capsys, state, tmp_path):
     assert code == 1
     assert "--force" in out.err
     assert run(capsys, "--state", state, "seed-test-vault", dest, "--force")[0] == 0
+
+
+@pytest.fixture
+def model_server():
+    """A stand-in for Ollama with two models, "sure" (always answers) and "shy" (never does)."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            known = asked["model"] in ("sure", "shy")
+            reply = json.dumps({"found": asked["model"] == "sure", "answer": "It was Arrival.", "sources": [1]})
+            body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+            self.send_response(200 if known else 404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/v1"
+    server.shutdown()
+    server.server_close()
+
+
+def test_eval_compares_models_and_similarities_in_one_run(capsys, state, vault, model_server, tmp_path):
+    run(capsys, "--state", state, "init", "--vault", vault)
+    config = state / "config.toml"
+    config.write_text(config.read_text().replace("http://localhost:11434/v1", model_server))
+    queries = tmp_path / "queries.yaml"
+    queries.write_text(
+        f'now: 2026-12-19\nqueries:\n  - {{q: "What movie did I see with {FRIEND}?", expect: [a01], says: [Arrival]}}\n'
+    )
+    models = ["--model", "sure", "--model", "gone", "--model", "shy"]
+    levels = ["--min-similarity", "0.5", "--min-similarity", "0.6"]
+    args = ["--vault", vault, "--queries", queries, "--keywords-only", "--answers", *models, *levels]
+    code, out = run(capsys, "--state", state, "eval", *args)
+    lines = [ln.split()[:3] for ln in out.out.splitlines()]
+    assert ["sure", "0.50", "1/1"] in lines
+    assert ["sure", "0.60", "1/1"] in lines
+    assert ["shy", "0.50", "0/1"] in lines
+    assert "gone" in out.err  # the others are still compared, but it isn't passed over in silence
+    assert code == 1
+
+
+def test_eval_tries_only_the_similarities_given(capsys, state, vault):
+    levels = ["--min-similarity", "0.45", "--min-similarity", "0.55"]
+    _, out = run(capsys, "--state", state, "eval", "--vault", vault, "--keywords-only", *levels)
+    assert [ln.split()[0] for ln in out.out.splitlines()[-2:]] == ["0.45", "0.55"]
 
 
 def test_eval_answers_needs_a_model(capsys, state, vault):
