@@ -36,6 +36,7 @@ def answer_schema(notes: int) -> dict[str, Any]:
     }
 
 
+# No made-up names or facts in the examples: a small model gave one of them as an answer.
 ANSWER_PROMPT = """{who} Someone asks you a question about your life, and you answer it as yourself ("I",
 "me", "my"), using only your own notes below. In the question, "I", "me", "my", "you" and "your" all mean you:
 "Where do I work?" and "Where do you work?" are the same question.
@@ -45,11 +46,11 @@ own words is the one that matters: a note written down on Monday may be about a 
 - If any note answers the question, or part of it, even in other words, as part of something else, or by what plainly
   follows from it (the middle part of a full name is the middle name; a birth date gives an age): found is true, and
   answer answers the question that was asked in one or two short sentences, said as yourself, never a note number.
-  Don't just repeat the note: "which friend has June in her name?" is answered "Nora: her full name is Nora June
-  Hale.", not "Nora June Hale is my friend."
+  Don't just repeat the note: asked which friend has a certain name, say which friend first, then what the note says
+  that shows it.
 - Read every note before you answer. Often several each hold part of the answer: then the answer names what each of
-  them gives, not only the first. "What have I baked?", with a note about bread and another about a pie, is answered
-  "I've baked bread and an apple pie." If the question fits only one thing, answer with that one.
+  them gives, not only the first: asked what you have made, with two notes that each name one thing, name both. If
+  the question fits only one thing, answer with that one.
 - If you're asked for all of something, name every one your notes give. They needn't be complete: some is an answer,
   so found is true.
 - Never say "you" for yourself, or speak as an assistant. A question written in a note was put to you, so "you" in it
@@ -137,8 +138,8 @@ class Answerer:
 
 
 def _is_an_answer(text: str) -> bool:
-    """Words, not a bare note number ("[1].")."""
-    return bool(re.search(r"[^\W\d_]", text))
+    """Words or a number ("9025", "$240"), not only a note's ("[1].")."""
+    return bool(re.search(r"[^\W_]", _CITE.sub("", text)))
 
 
 # "[2]", "[1, 3]", "note 2": the prompt's numbering, meaningless to you (the list you see is in another order)

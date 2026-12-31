@@ -342,12 +342,17 @@ def test_the_model_is_told_whether_a_date_is_when_it_happened_or_when_it_was_wri
     assert "happened: October 4th" in llm.asked[-1]
 
 
-@pytest.mark.parametrize("word", ["Dune", "Me"])  # "who said that at the party?" "Me."
+@pytest.mark.parametrize("word", ["Dune", "Me", "9025", "3:41", "$240"])  # "who said that at the party?" "Me."
 def test_a_one_word_answer_is_an_answer(memory, word):
     reply, _ = ask_with(
         memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": word, "sources": [1]}
     )
     assert reply.text == f"{word}."
+
+
+def test_the_models_instructions_hold_no_made_up_facts_it_could_answer_with(memory):
+    _, llm = ask_with(memory, "Who made paella?", {"found": False, "answer": "", "sources": []})
+    assert not [fact for fact in ("Nora", "Hale", "bread", "apple pie") if fact in llm.told[-1]]
 
 
 def test_a_calendar_date_in_your_words_is_kept(memory):
