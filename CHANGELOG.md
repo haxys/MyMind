@@ -30,6 +30,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A place mentioned in passing ("the garage behind the office") no longer hides every note that isn't about that place.
 - More times are understood in English questions: "three weeks ago", "two months ago", "last summer" (seasons are the
   northern hemisphere's), "since June", "between May and July", "in March 2024".
+- A note read out keeps the days it names, said as dates: "The appointment is December 25th", not "The appointment
+  is." A time like "last month" is kept, with the day you said it first.
 
 ## [0.7.1] - 2026-12-22
 

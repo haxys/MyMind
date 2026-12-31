@@ -350,6 +350,41 @@ def test_a_one_word_answer_is_an_answer(memory, word):
     assert reply.text == f"{word}."
 
 
+@pytest.mark.parametrize(
+    ("said", "asked", "answer"),
+    [
+        ("The dentist appointment is next Friday.", "What about the dentist appointment?", "is December 25th, 2026."),
+        ("The dentist appointment is tomorrow.", "What about the dentist appointment?", "is December 20th, 2026."),
+        ("I need the report by next Friday.", "What about the report?", "I need the report by December 25th, 2026."),
+    ],
+)
+def test_a_day_a_note_names_is_said_as_its_date(memory, said, asked, answer):
+    a = assistant(memory, title="Something to remember", type="fact", people=[])
+    say(a, said)
+    later = a.handle(asked, device="air", spoken_at=SPOKEN + timedelta(days=30))
+    assert later.text.endswith(answer)
+
+
+def test_a_days_date_is_said_once(memory):
+    a = assistant(memory, title="Dentist appointment", type="event", people=[], when="next Friday")
+    say(a, "The dentist appointment is next Friday.")
+    later = a.handle("When is the dentist appointment?", device="air", spoken_at=SPOKEN + timedelta(days=30))
+    assert later.text == "The dentist appointment is December 25th, 2026."
+
+
+def test_every_day_a_note_names_is_said_as_its_date(memory):
+    a = assistant(memory, title="Dentist moved", type="fact", people=[])
+    say(a, "The dentist moved me from tomorrow to next Friday.")
+    assert say(a, "What about the dentist?") == "The dentist moved me from tomorrow to Friday the 25th."
+
+
+def test_a_time_with_no_exact_day_is_kept_with_the_day_it_was_said(memory):
+    a = assistant(memory, title="Started running", type="fact", people=[])
+    say(a, "I started running last month.")
+    later = a.handle("What about running?", device="air", spoken_at=SPOKEN + timedelta(days=30))
+    assert later.text == "December 19th, 2026: I started running last month."
+
+
 def test_the_models_instructions_hold_no_made_up_facts_it_could_answer_with(memory):
     _, llm = ask_with(memory, "Who made paella?", {"found": False, "answer": "", "sources": []})
     assert not [fact for fact in ("Nora", "Hale", "bread", "apple pie") if fact in llm.told[-1]]
