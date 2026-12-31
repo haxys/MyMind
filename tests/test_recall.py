@@ -60,6 +60,22 @@ def test_a_place_in_the_question_lists_what_happened_there(memory):
     assert set(titles(ask(memory, "What happened in Lisbon?"))) == {"Lost in Alfama", "Pastéis de nata"}
 
 
+def test_a_place_mentioned_in_passing_does_not_hide_the_answer(memory):
+    card(memory, "Garage code", "The garage behind the Lisbon flat opens with 9025.", "2026-12-01")
+    card(memory, "Pastéis de nata", "Best custard tarts.", "2023-05-03", places=["Lisbon"])
+    assert titles(ask(memory, "What's the garage code behind the flat in Lisbon?")) == ["Garage code"]
+
+
+def test_what_happened_somewhere_else_is_not_the_answer_for_a_place(memory):
+    card(memory, "Dinner in Porto", "Ate grilled sardines for dinner.", "2023-05-06")
+    assert ask(memory, "What did I eat for dinner in Lisbon?", min_similarity=1.0) == []
+
+
+def test_a_place_in_passing_never_brings_someone_elses_cards(memory):
+    card(memory, "Paella", f"{FRIEND} cooked paella.", "2026-11-26", people=[FRIEND])
+    assert ask(memory, f"Did {NEIGHBOR} cook paella in Lisbon?") == []
+
+
 def test_a_time_phrase_prefers_cards_from_then(memory):
     card(memory, "Watched Arrival", f"Watched Arrival with {FRIEND}.", "2026-12-16", people=[FRIEND])
     card(memory, "Watched Contact", f"Watched Contact with {FRIEND}.", "2026-06-01", people=[FRIEND])

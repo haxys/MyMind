@@ -27,6 +27,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   someone's page first. A note a little under the similarity cutoff is now found beside one that is over it.
 - An answer that is only a number ("9025", "3:41", "$240") is given, instead of being rejected.
 - The language model could answer with a name from its own instructions. They no longer hold made-up names or facts.
+- A place mentioned in passing ("the garage behind the office") no longer hides every note that isn't about that place.
 
 ## [0.7.1] - 2026-12-22
 

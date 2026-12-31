@@ -2,7 +2,8 @@
 
 Two searches run side by side: keywords (BM25) and meaning (embeddings). Their rankings are combined with reciprocal
 rank fusion, so a card that both find comes first. Names and time phrases in the question narrow the search. If that
-leaves nothing, the time is dropped (dates are misremembered), but never the names.
+leaves nothing, the time is dropped (dates are misremembered), then the places (one may be mentioned only in passing,
+"the garage behind the office"), but never the people.
 Nothing found is better than a guess. A card found only by meaning must be close enough to the question. One found
 by keywords must contain more than half of the question's words (everyday verbs count for less), so sharing "number"
 with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
@@ -115,13 +116,17 @@ class Searcher:
         entities = self.memory.index.entities()
         people, places = names_in(question, entities)
         window = when_window(when, spoken_at, language)
-        named = {e.name for e in entities if e.name in (*people, *places)}
-        # Every way of saying a name the search is narrowed to: the cards left all have it, so it tells nothing,
-        # and in an embedding it would outweigh the rest ("Andy" makes all her cards look alike).
-        words = _ASKING.sub(" ", _without(question, when, *(k for e in entities if e.name in named for k in e.keys)))
-        meaning = self._embed(words)
+        meanings: dict[str, np.ndarray | None] = {}
         for filters in _narrowest_first(people, places, window):
-            if hits := self._search(words, meaning, filters, limit):
+            # Every way of saying a name the search is narrowed to: the cards left all have it, so it tells nothing,
+            # and in an embedding it would outweigh the rest ("Andy" makes all her cards look alike). A place it isn't
+            # narrowed to stays: cards have to mention it like any other word.
+            named = {*filters.people, *filters.places}
+            keys = (k for e in entities if e.name in named for k in e.keys)
+            words = _ASKING.sub(" ", _without(question, when, *keys))
+            if words not in meanings:
+                meanings[words] = self._embed(words)
+            if hits := self._search(words, meanings[words], filters, limit):
                 return hits
         return []
 
@@ -243,10 +248,12 @@ def _without(question: str, *phrases: str | None) -> str:
 
 def _narrowest_first(people: tuple[str, ...], places: tuple[str, ...], window: Window | None) -> list[SearchFilters]:
     since, until = (window[0].isoformat(), window[1].isoformat()) if window else (None, None)
-    # Names are never dropped: they matched the vault exactly, so the question is about them, and anyone else's
+    # People are never dropped: their names matched the vault exactly, so the question is about them, and anyone else's
     # card would be a wrong answer.
     tries = [
         SearchFilters(people=people, places=places, since=since, until=until),
         SearchFilters(people=people, places=places),  # the time was misheard or misremembered
+        SearchFilters(people=people, since=since, until=until),  # the place was mentioned in passing
+        SearchFilters(people=people),
     ]
     return list(dict.fromkeys(tries))
