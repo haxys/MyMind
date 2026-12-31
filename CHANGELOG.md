@@ -30,7 +30,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   someone's page first. A note a little under the similarity cutoff is now found beside one that is over it.
 - An answer that is only a number ("9025", "3:41", "$240") is given, instead of being rejected.
 - The language model could answer with a name from its own instructions. They no longer hold made-up names or facts.
-- A place mentioned in passing ("the garage behind the office") no longer hides every note that isn't about that place.
+- A place mentioned in passing ("the garage behind the office") no longer hides the notes that aren't about any
+  place.
 - More times are understood in English questions: "three weeks ago", "two months ago", "last summer" (seasons are the
   northern hemisphere's), "since June", "between May and July", "in March 2024".
 - A note read out keeps the days it names, said as dates: "The appointment is December 25th", not "The appointment

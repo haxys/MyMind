@@ -3,7 +3,7 @@
 Two searches run side by side: keywords (BM25) and meaning (embeddings). Their rankings are combined with reciprocal
 rank fusion, so a card that both find comes first. Names and time phrases in the question narrow the search. If that
 leaves nothing, the time is dropped (dates are misremembered), then the places (one may be mentioned only in passing,
-"the garage behind the office"), but never the people.
+"the garage behind the office"), but never the people. Without its place, only cards about no place at all count.
 Nothing found is better than a guess. A card found only by meaning must be close enough to the question. One found
 by keywords must contain more than half of the question's words (everyday verbs count for less), so sharing "number"
 with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
@@ -22,8 +22,9 @@ from datetime import datetime
 
 import numpy as np
 
+from .core.card import EntityKind
 from .core.embedding import EmbedError
-from .core.index import Index, NoteRow, SearchFilters
+from .core.index import Index, KnownEntity, NoteRow, SearchFilters
 from .core.service import MemoryService
 from .nlu.names import names_in
 from .nlu.when import Window, when_window
@@ -126,9 +127,19 @@ class Searcher:
             words = _ASKING.sub(" ", _without(question, when, *keys))
             if words not in meanings:
                 meanings[words] = self._embed(words)
-            if hits := self._search(words, meanings[words], filters, limit):
-                return hits
+            hits = self._search(words, meanings[words], filters)
+            if places and not filters.places:
+                somewhere = self._somewhere(entities)
+                hits = [h for h in hits if h.note.id not in somewhere]
+            if hits:
+                return hits[:limit]
         return []
+
+    def _somewhere(self, entities: list[KnownEntity]) -> set[str]:
+        """The cards about a place. When a question's place turns up nothing, these aren't its answer: those about that
+        place were just ruled out (its name alone makes them look close), and the rest are about somewhere else."""
+        places = tuple(e.name for e in entities if e.kind == EntityKind.PLACE)
+        return {r.note.id for r in self.memory.index.find("", SearchFilters(places=places), limit=-1)}
 
     def _embed(self, question: str) -> np.ndarray | None:
         embedder = self.memory.embedder
@@ -140,10 +151,10 @@ class Searcher:
             log.warning("searching by keyword only: %s", e)
             return None
 
-    def _search(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
+    def _search(self, words: str, meaning: np.ndarray | None, filters: SearchFilters) -> list[Hit]:
         asked = set(self.memory.index.terms(words))
         if (filters.people or filters.places) and asked and asked <= OPINION_WORDS:
-            return self._opinions(words, meaning, filters, limit)
+            return self._opinions(words, meaning, filters)
         # a memory beats a page that merely shares a word ("Sam: book club" for "what book did Sam recommend?")
         by_words = _cards_first(self._by_words(words, filters))
         similarity = self._similarities(meaning, filters)  # every candidate's, so keyword hits get one too
@@ -163,9 +174,9 @@ class Searcher:
         ]
         # found equally well, a memory comes before a page
         hits.sort(key=lambda h: (_is_bio(h.note), -h.score, h.note.is_page, h.note.occurred or ""))
-        return hits[:limit]
+        return hits
 
-    def _opinions(self, words: str, meaning: np.ndarray | None, filters: SearchFilters, limit: int) -> list[Hit]:
+    def _opinions(self, words: str, meaning: np.ndarray | None, filters: SearchFilters) -> list[Hit]:
         """What may say what you think of whoever or wherever `filters` names: their own page, then the cards that use
         the question's words, then the rest, closest in meaning first (or newest, without the embedding model)."""
         index = self.memory.index
@@ -175,7 +186,7 @@ class Searcher:
         newest = [r.note for r in index.find("", filters, POOL)]
         notes = {n.id: n for n in (*said, *closest, *newest) if n is not None and can_answer(n)}
         named = {*filters.people, *filters.places}
-        best = sorted(notes.values(), key=lambda n: not (n.is_page and n.title in named))[:limit]
+        best = sorted(notes.values(), key=lambda n: not (n.is_page and n.title in named))
         return [Hit(n, 1 / (RRF_K + i), i, None, similarity.get(n.id)) for i, n in enumerate(best, 1)]
 
     def _by_words(self, words: str, filters: SearchFilters) -> list[NoteRow]:

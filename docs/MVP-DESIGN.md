@@ -538,7 +538,8 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   This also keeps the model's ~1.3 s out of every answer.
 - **Narrowing relaxes, but never the people:** names and time window first, then without the window (misheard or
   misremembered), then without the places (one may be mentioned in passing: "the garage behind the office"), whose
-  names are then words to find like any other. People are never dropped: their names matched the vault exactly, so
+  names are then words to find like any other, among the cards about no place at all: those about the place named
+  were just ruled out, and another place's card would be a wrong answer. People are never dropped: their names matched the vault exactly, so
   anyone else's card would be a wrong answer. Within a name's cards, meaning is compared on the question without the
   name, which would otherwise dominate the embedding (every card about Andy looks like an answer to any question about her). A window matches when a card happened *or* when it was written down ("what did I note on the 15th?").
 - **Don't guess:** a card found only by meaning needs `min_similarity`; one found by keywords must contain more than

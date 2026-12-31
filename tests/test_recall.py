@@ -71,6 +71,19 @@ def test_what_happened_somewhere_else_is_not_the_answer_for_a_place(memory):
     assert ask(memory, "What did I eat for dinner in Lisbon?", min_similarity=1.0) == []
 
 
+def test_what_a_place_was_already_searched_for_is_not_brought_back_by_its_name(memory):
+    """Kyoto's temple isn't its museum, and naming Kyoto makes it no closer."""
+    memory.add_entity(EntityKind.PLACE, "Kyoto")
+    card(memory, "Kyoto", "Kyoto temple.", "2024-04-08", places=["Kyoto"])
+    assert ask(memory, "Which museum was it in Kyoto?") == []
+
+
+def test_another_places_cards_are_not_the_answer_for_a_place(memory):
+    memory.add_entity(EntityKind.PLACE, "Porto")
+    card(memory, "Tile museum", "Visited the tile museum.", "2023-05-06", places=["Porto"])
+    assert ask(memory, "Which museum did we visit in Lisbon?") == []
+
+
 def test_a_place_in_passing_never_brings_someone_elses_cards(memory):
     card(memory, "Paella", f"{FRIEND} cooked paella.", "2026-11-26", people=[FRIEND])
     assert ask(memory, f"Did {NEIGHBOR} cook paella in Lisbon?") == []
