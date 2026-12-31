@@ -21,7 +21,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up
   answers apart. Repeat `--model` and `--min-similarity` to compare them in one run. It now uses the `--min-similarity`
   you give, which it ignored.
-- The model reads all five notes listed with an answer, not only the first three, and an answer can be twice as long.
+- **Every note close enough to a question is found and read**, not only the best five, and an answer can be longer. The
+  only limit is what the language model can read at once; if some notes don't fit, the answer says so. With a larger
+  context on the model server (Ollama: `OLLAMA_CONTEXT_LENGTH`), raise `context_tokens` under `[llm]` to match.
 - The language model gets 30 seconds to answer instead of 10, unless you set `timeout_s` under `[llm]`: one that has to
   load first was given up on.
 

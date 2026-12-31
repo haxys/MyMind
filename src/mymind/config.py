@@ -78,6 +78,9 @@ class LlmConfig(_Section):
     base_url: str = "http://localhost:11434/v1"  # Ollama's default
     model: str = "llama3.2:3b"  # ~1.3 s to parse, where 8B took ~2 s (see docs/testing.md)
     timeout_s: float = 30.0  # a model that has to load first can take well over 10 s
+    # how much the model can read and write at once, as set on the model server (Ollama's default on a computer with
+    # under 24 GB of video memory): the more, the more notes are read for a question
+    context_tokens: int = 4096
     # how freely the model words what it says, answers and interview questions (0: the same words every time);
     # understanding what you say is always at 0
     answer_temperature: float = 0.5
@@ -154,6 +157,7 @@ voice   = ""            # say: e.g. "Samantha"; piper: path to a .onnx voice
 backend  = "openai"     # any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | none (rules only)
 base_url = "http://localhost:11434/v1"
 model    = "llama3.2:3b"   # compare candidates with `mymind bench-parser` and `mymind eval --answers`
+context_tokens = 4096   # what the model server allows (Ollama: OLLAMA_CONTEXT_LENGTH); more reads more notes at once
 
 [embedding]                # finds cards by meaning, not just by their words
 backend  = "openai"     # any OpenAI-compatible server (Ollama) | none (keyword search only)

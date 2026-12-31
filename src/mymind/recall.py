@@ -9,8 +9,9 @@ by keywords must contain more than half of the question's words (everyday verbs 
 with a card is not enough to answer "what's my passport number?". If the question names someone or somewhere, their
 cards are already the evidence, and one shared word is enough, unless it is only an everyday verb. Asking what you
 think or feel about them shares no word with the answer ("she's wonderful"), so all that is about them is found.
-A question can have several answers ("which films have I seen?"), so a card a little too far from it to be found alone
-is found beside one that is close. Words that only ask for a list ("show me all…") aren't searched for.
+A question can have several answers ("which films have I seen?"), so every card that passes is found, however many, and
+a card a little too far from it to be found alone is found beside one that is close. Words that only ask for a list
+("show me all…") aren't searched for.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from .nlu.when import Window, when_window
 log = logging.getLogger(__name__)
 
 RRF_K = 60  # the usual constant: dampens the difference between rank 1 and rank 2
-POOL = 20  # candidates taken from each search
+ALL = -1  # no limit: whether a card is found depends on how well it fits, not on how many others do
 COVERAGE = 0.5  # a keyword hit must contain more than this share of the question's word weight
 # Everyday verbs say little about which card is meant, and their past tense rarely matches ("buy" vs "bought").
 LIGHT_WORDS = frozenset(
@@ -111,9 +112,10 @@ class Searcher:
         self.min_similarity = min_similarity
 
     def ask(
-        self, question: str, when: str | None, spoken_at: datetime, limit: int = 5, language: str = "en"
+        self, question: str, when: str | None, spoken_at: datetime, limit: int | None = None, language: str = "en"
     ) -> list[Hit]:
-        """The cards that best answer `question`, best first. `when` is its time phrase, as spoken."""
+        """Every card that may answer `question`, best first (the best `limit`, if given). `when` is its time phrase, as
+        spoken."""
         entities = self.memory.index.entities()
         people, places = names_in(question, entities)
         window = when_window(when, spoken_at, language)
@@ -139,7 +141,7 @@ class Searcher:
         """The cards about a place. When a question's place turns up nothing, these aren't its answer: those about that
         place were just ruled out (its name alone makes them look close), and the rest are about somewhere else."""
         places = tuple(e.name for e in entities if e.kind == EntityKind.PLACE)
-        return {r.note.id for r in self.memory.index.find("", SearchFilters(places=places), limit=-1)}
+        return {r.note.id for r in self.memory.index.find("", SearchFilters(places=places), limit=ALL)}
 
     def _embed(self, question: str) -> np.ndarray | None:
         embedder = self.memory.embedder
@@ -181,9 +183,9 @@ class Searcher:
         the question's words, then the rest, closest in meaning first (or newest, without the embedding model)."""
         index = self.memory.index
         similarity = self._similarities(meaning, filters)
-        closest = (index.get(i) for i in sorted(similarity, key=lambda i: -similarity[i])[:POOL])
-        said = [r.note for r in index.find(words, filters, POOL)]
-        newest = [r.note for r in index.find("", filters, POOL)]
+        closest = (index.get(i) for i in sorted(similarity, key=lambda i: -similarity[i]))
+        said = [r.note for r in index.find(words, filters, ALL)]
+        newest = [r.note for r in index.find("", filters, ALL)]
         notes = {n.id: n for n in (*said, *closest, *newest) if n is not None and can_answer(n)}
         named = {*filters.people, *filters.places}
         best = sorted(notes.values(), key=lambda n: not (n.is_page and n.title in named))
@@ -191,10 +193,10 @@ class Searcher:
 
     def _by_words(self, words: str, filters: SearchFilters) -> list[NoteRow]:
         index = self.memory.index
-        found = [r.note for r in index.find(words, filters, POOL) if can_answer(r.note)]
+        found = [r.note for r in index.find(words, filters, ALL) if can_answer(r.note)]
         weights = _weights(index, words)
         if not weights:  # "what did I do yesterday?", "what happened in Lisbon?": the name or date is the question
-            return [r.note for r in index.find("", filters, POOL) if can_answer(r.note)]
+            return [r.note for r in index.find("", filters, ALL) if can_answer(r.note)]
         # narrowed to a name, one shared word will do, but an everyday verb alone ("say") is no evidence
         needed = LIGHT_WEIGHT if filters.people or filters.places else COVERAGE * sum(weights.values())
         contains = {t: index.notes_with(t) for t in weights}
@@ -227,7 +229,7 @@ class Searcher:
         best = similarity[notes[0].id] if notes else 0.0
         cutoff = self.min_similarity if best < self.min_similarity else min(self.min_similarity, best - ALIKE)
         cutoff = max(cutoff, self.min_similarity - NEARLY)
-        return [n for n in notes if similarity[n.id] >= cutoff][:POOL]
+        return [n for n in notes if similarity[n.id] >= cutoff]
 
 
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:

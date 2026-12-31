@@ -311,3 +311,18 @@ def test_cards_all_under_the_cutoff_are_not_found(placed):
     for title in ("Arrival", "Contact"):
         card(memory, title, "Noted.", "2026-12-16")
     assert ask(memory, "Which film have I watched?", min_similarity=0.6) == []
+
+
+def test_every_card_with_the_words_is_found_however_many(memory):
+    swims = {f"Swim {n}" for n in range(30)}
+    for title in swims:
+        card(memory, title, "Swam across the lake.", "2026-12-10")
+    assert set(titles(ask(memory, "When did I swim in the lake?", min_similarity=1.0))) == swims
+
+
+def test_every_card_close_enough_in_meaning_is_found_however_many(placed):
+    swims = [f"Swim{n:02d}" for n in range(30)]
+    memory = placed(**dict.fromkeys(swims, 0.7), Gate=0.5)
+    for title in (*swims, "Gate"):
+        card(memory, title, "Noted.", "2026-12-16")
+    assert set(titles(ask(memory, "Which film have I watched?", min_similarity=0.6))) == set(swims)

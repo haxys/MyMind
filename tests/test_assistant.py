@@ -421,6 +421,56 @@ def test_the_model_reads_every_note_listed_with_the_answer(memory):
     assert all(f"title: {lake} swim" in llm.asked[-1] for lake in lakes)
 
 
+def swims(memory, n, words=""):
+    """`n` different notes that all answer SWAM."""
+    for i in range(n):
+        text = f"Swam in lake {i}. {words}".strip()
+        day = f"2026-07-{i % 28 + 1:02d}"
+        memory.remember(CardDraft(title=f"Swim {i}", summary=text, raw=text, type="event", occurred=day))
+
+
+SWAM = "Where have I swam in a lake?"
+FOUND = {"found": True, "answer": "Many.", "sources": [1]}
+
+
+def test_a_dozen_notes_that_match_are_all_read_and_listed(memory):
+    swims(memory, 12)
+    reply, llm = ask_with(memory, SWAM, FOUND)
+    assert {m.title for m in reply.matches} == {f"Swim {i}" for i in range(12)}
+    assert all(f"title: Swim {i}\n" in llm.asked[-1] for i in range(12))
+    assert reply.text == "Many."
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"), [(FOUND, "Many."), ({"found": False, "answer": "", "sources": []}, "My notes don't say.")]
+)
+def test_when_not_every_match_fits_the_model_the_answer_says_so(memory, answer, said):
+    swims(memory, 40, "The water was cold and clear. " * 20)
+    reply, llm = ask_with(memory, SWAM, answer)
+    read = llm.asked[-1].count("title: ")
+    assert 1 < read < 40
+    assert len(reply.matches) == read
+    assert reply.text == f"{said} I could only read {read} of the 40 notes that match."
+    assert len(llm.told[-1]) + len(llm.asked[-1]) < 3.5 * llm.context_tokens  # about 4 characters a token in English
+
+
+def test_a_model_that_can_read_more_is_given_more(memory):
+    swims(memory, 40, "The water was cold and clear. " * 20)
+    llm = FakeLlm(reply=FOUND)
+    llm.context_tokens = 32_000
+    reply = Assistant(memory, Parser(llm)).handle(SWAM, device="air", spoken_at=SPOKEN)
+    assert llm.asked[-1].count("title: ") == 40
+    assert reply.text == "Many."
+
+
+def test_your_page_is_read_even_when_not_every_match_fits(memory):
+    rel = memory.set_me("Alice")
+    memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
+    swims(memory, 40, "The water was cold and clear. " * 20)
+    _, llm = ask_with(memory, SWAM, FOUND)
+    assert "A nurse who paints." in llm.asked[-1]
+
+
 def test_an_answer_that_lists_several_things_is_said_in_full(memory):
     listed = "I watched " + ", ".join(f"the film Number {n} with a friend" for n in range(1, 13)) + "."
     assert len(listed) > 400

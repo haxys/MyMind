@@ -14,12 +14,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..core.markdown import unlink
-from .llm import LlmClient, LlmError
+from .llm import MAX_TOKENS, LlmClient, LlmError
 
 log = logging.getLogger(__name__)
 
 NOTE_CHARS = 1200  # of each note's own words: enough for a memory, short enough to stay fast
-ANSWER_CHARS = 600  # a sentence naming something from every note fits; a model that loops is stopped here
+ANSWER_CHARS = 1000  # a sentence naming something from every note fits; a model that loops is stopped here
+# A token is about four characters of English, fewer in other languages and in names and dates. Too long a request is
+# cut by the model server without a word, so this errs on the short side.
+TOKEN_CHARS = 3
 
 
 def answer_schema(notes: int) -> dict[str, Any]:
@@ -106,6 +109,17 @@ class Answerer:
         self.llm = llm
         self.temperature = temperature
 
+    def fitting(self, question: str, notes: list[Note], always: list[Note], name: str | None = None) -> int:
+        """How many of `notes`, from the first, the model can read at once beside `always`: one at least."""
+        if self.llm is None:
+            return len(notes)
+        room = (self.llm.context_tokens - MAX_TOKENS) * TOKEN_CHARS - len(_told(name)) - len(_prompt(question, always))
+        for i, note in enumerate(notes):
+            room -= len(_listed(i, note)) + len(_BETWEEN)
+            if room < 0:
+                return max(1, i)
+        return len(notes)
+
     def answer(
         self, question: str, notes: list[Note], page: str | None = None, name: str | None = None
     ) -> Answer | Unusable | Silent | None:
@@ -113,10 +127,9 @@ class Answerer:
         `page`: the title of your About Me page, if there is one; `name`: your name, if it's known."""
         if self.llm is None or not notes:
             return None
-        system = ANSWER_PROMPT.format(who=NAMED.format(name=name) if name else UNNAMED)
         try:
             data = self.llm.complete_json(
-                system, _prompt(question, notes, page), answer_schema(len(notes)), self.temperature
+                _told(name), _prompt(question, notes, page), answer_schema(len(notes)), self.temperature
             )
         except LlmError as e:
             log.warning("answering without the model: %s", e)
@@ -158,10 +171,18 @@ def _uncited(text: str) -> str:
     return text
 
 
+_BETWEEN = "\n\n"
+
+
+def _told(name: str | None) -> str:
+    return ANSWER_PROMPT.format(who=NAMED.format(name=name) if name else UNNAMED)
+
+
+def _listed(i: int, note: Note, page: str | None = None) -> str:
+    own = " (this page is about you)" if note.title == page else ""
+    return f"[{i}] {note.when}\ntitle: {note.title}{own}\n{note.text[:NOTE_CHARS]}"
+
+
 def _prompt(question: str, notes: list[Note], page: str | None = None) -> str:
-    own = " (this page is about you)"
-    listed = "\n\n".join(
-        f"[{i}] {n.when}\ntitle: {n.title}{own if n.title == page else ''}\n{n.text[:NOTE_CHARS]}"
-        for i, n in enumerate(notes, 1)
-    )
+    listed = _BETWEEN.join(_listed(i, n, page) for i, n in enumerate(notes, 1))
     return f"Question: {question}\n\nNotes:\n{listed}"

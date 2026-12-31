@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 
 from rapidfuzz import fuzz
 
@@ -17,7 +17,7 @@ from .phrasing import as_note, sentence_end, spoken_answer
 from .recall import Hit, Searcher
 from .saying import ENGLISH, Replies, replies_for
 
-MATCHES = 5  # cards found for a question: all are listed with the answer, and the model reads them all
+LATEST = 5  # cards about you that are read when the search finds nothing
 COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are the same thing written down again
 # how an answer was made
 HOW_NOTHING = "no card matched"
@@ -86,17 +86,35 @@ class Answers:
         `say`: the replies to answer with; `language`: the question's."""
         say = say or replies_for(ENGLISH)
         phrase = when or find_when(question, language)
-        hits = self.searcher.ask(question, phrase, spoken_at, limit=MATCHES, language=language)
+        hits = self.searcher.ask(question, phrase, spoken_at, language=language)
         chosen = _different(h.note for h in hits)
         me = next(iter(self.searcher.memory.index.me()), None)
-        if me:  # only you can ask, so the model always has your page, whatever the search found
-            chosen += [(note, []) for note in self._about(me, {n.id for n, again in chosen for n in (n, *again)})]
-        if not chosen:
+        # only you can ask, so the model always has your page, whatever the search found
+        yours = self._about(me, {h.note.id for h in hits}) if me else []
+        if not (chosen or yours):
             return Reply(say("nothing_found"), how=HOW_NOTHING)
-        read = [note for note, _ in chosen]
-        today = spoken_at.date()
+        today, name = spoken_at.date(), your_name(self.searcher.memory.index)
         notes = [as_note(note, today, again, question) for note, again in chosen]
-        answer = self.answerer.answer(question, notes, me.title if me else None, your_name(self.searcher.memory.index))
+        about_you = [as_note(note, today, question=question) for note in yours]
+        fit = self.answerer.fitting(question, notes, about_you, name) if notes else 0
+        ids = {n.id for note, again in chosen[:fit] for n in (note, *again)}
+        total, hits = len(hits), [h for h in hits if h.note.id in ids]
+        read = [*(note for note, _ in chosen[:fit]), *yours]
+        answer = self.answerer.answer(question, notes[:fit] + about_you, me.title if me else None, name)
+        reply = self._reply(answer, hits, read, today, say, question)
+        if len(hits) < total and reply.how in (HOW_MODEL, HOW_REFUSED):  # it answers for the notes it read, not all
+            return replace(reply, text=say("not_all_read", said=reply.text, read=len(hits), found=total))
+        return reply
+
+    @staticmethod
+    def _reply(  # noqa: PLR0913, PLR0917 - what was found, what was made of it, and how to say it
+        answer: Answer | Unusable | Silent | None,
+        hits: list[Hit],
+        read: list[NoteRow],
+        today: date,
+        say: Replies,
+        question: str,
+    ) -> Reply:
         found = tuple(Found.of(h) for h in hits)
         if isinstance(answer, Answer) and answer.found:
             note = read[answer.sources[0]] if answer.sources else read[0]
@@ -109,11 +127,11 @@ class Answers:
         return _without_an_answer(answer, hits[0], own_words, say, found)
 
     def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
-        """Your own page; when the search found nothing, the latest cards about you too, up to MATCHES in all."""
+        """Your own page; when the search found nothing, the latest cards about you too, up to LATEST in all."""
         notes = [me]
         if not have:
-            cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), MATCHES)
-            notes += [c.note for c in cards if c.note.id != me.id][: MATCHES - 1]
+            cards = self.searcher.memory.index.find("", SearchFilters(people=(me.title,)), LATEST)
+            notes += [c.note for c in cards if c.note.id != me.id][: LATEST - 1]
         return [n for n in notes if n.id not in have]
 
 

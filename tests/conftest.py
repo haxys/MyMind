@@ -151,6 +151,7 @@ class FakeLlm:
     """Answers like a model would; records what it was asked."""
 
     name = "fake"
+    context_tokens = 4096
 
     def __init__(self, answer=None, error=False, reply=None, answers=True):
         self.answer = answer or {}  # to parsing

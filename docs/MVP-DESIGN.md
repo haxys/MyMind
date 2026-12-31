@@ -548,7 +548,7 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   Words that only ask for a list ("list every", "show me all") don't count. Once one card clears `min_similarity`,
   so do those up to 0.05 under it that are within 0.1 of the closest: a question can have several answers.
   A question that is only a name or a date ("what did I do yesterday?") lists the cards that fit.
-- **Spoken answer (revised after trying it):** the model reads the top 5 cards, the ones listed (each with its date already in
+- **Spoken answer (revised after trying it):** the model reads every card found, best first, as far as they fit its context, and those are listed (each with its date already in
   words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
@@ -620,6 +620,7 @@ listen = "0.0.0.0:8443"        # or a specific LAN interface
 [llm]
 base_url = "http://localhost:11434/v1"
 model    = "llama3.2:3b"
+context_tokens = 4096             # what the model server lets it read and write at once; more reads more notes
 answer_temperature = 0.5          # how freely answers are worded; understanding speech is always at 0
 
 [stt]

@@ -18,8 +18,12 @@ class LlmError(Exception):
     """The model couldn't answer: not running, timed out, or replied with something that isn't the JSON asked for."""
 
 
+MAX_TOKENS = 400  # of a reply
+
+
 class LlmClient(Protocol):
     name: str
+    context_tokens: int  # how much it can read and write at once
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
         """`temperature`: 0 answers the same way every time; higher words it more freely."""
@@ -27,12 +31,20 @@ class LlmClient(Protocol):
 
 
 class OpenAICompatClient:
-    def __init__(self, base_url: str, model: str, timeout_s: float = 30.0, max_tokens: int = 400):
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        timeout_s: float = 30.0,
+        max_tokens: int = MAX_TOKENS,
+        context_tokens: int = LlmConfig.context_tokens,
+    ):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.name = model
         self.timeout_s = timeout_s
         self.max_tokens = max_tokens
+        self.context_tokens = context_tokens
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
         body = {
@@ -75,6 +87,7 @@ class KnowsYou:
         """`you`: your name now (your page can be renamed while running); None if it isn't known."""
         self.llm = llm
         self.name = llm.name
+        self.context_tokens = llm.context_tokens
         self.you = you
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any], temperature: float = 0.0) -> dict[str, Any]:
@@ -92,5 +105,5 @@ def make_llm(cfg: LlmConfig) -> LlmClient | None:
     if cfg.backend == "none":
         return None
     if cfg.backend == "openai":
-        return OpenAICompatClient(cfg.base_url, cfg.model, timeout_s=cfg.timeout_s)
+        return OpenAICompatClient(cfg.base_url, cfg.model, timeout_s=cfg.timeout_s, context_tokens=cfg.context_tokens)
     raise ValueError(f"unknown llm backend {cfg.backend!r}; choose openai or none")
