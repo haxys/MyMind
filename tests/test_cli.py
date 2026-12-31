@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import threading
 import wave
@@ -77,6 +78,14 @@ def test_seed_and_eval(capsys, state, tmp_path):
     assert code == 0
     assert "top-1" in out.out
     assert "search: keywords only" in out.out
+
+
+def test_the_simulated_year_is_seeded_and_asked_with_its_own_questions(capsys, state, tmp_path):
+    dest = tmp_path / "year"
+    assert run(capsys, "--state", state, "seed-test-vault", dest, "--year")[0] == 0
+    code, out = run(capsys, "--state", state, "eval", "--vault", dest, "--keywords-only", "--year")
+    assert code == 0
+    assert re.search(r"^ALL +91 ", out.out, re.MULTILINE)
 
 
 def test_seeding_over_a_vault_says_how_to_replace_it(capsys, state, tmp_path):

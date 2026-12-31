@@ -411,9 +411,10 @@ def cmd_devices(args: argparse.Namespace) -> int:
 
 def cmd_seed(args: argparse.Namespace) -> int:
     from .testdata.seed import generate
+    from .testdata.year import generate_year
 
     try:
-        counts = generate(Path(args.dest).expanduser(), overwrite=args.force)
+        counts = (generate_year if args.year else generate)(Path(args.dest).expanduser(), overwrite=args.force)
     except FileExistsError:
         print(f"{args.dest} already exists; add --force to replace it with a fresh test vault", file=sys.stderr)
         return 1
@@ -429,10 +430,11 @@ def cmd_eval(args: argparse.Namespace) -> int:
         print("give --vault (e.g. the folder from `mymind seed-test-vault`)", file=sys.stderr)
         return 2
     from .nlu.embed import make_embedder
+    from .testdata.year import load_year_queries
 
     cfg = _cfg(args)
     embedder = None if args.keywords_only else make_embedder(cfg.embedding)
-    queries = load_queries(Path(args.queries) if args.queries else None)
+    queries = load_year_queries() if args.year else load_queries(Path(args.queries) if args.queries else None)
     if args.answers:
         return _eval_answers(cfg, args, vault, queries, embedder)
     if args.sweep or len(args.min_similarity or []) > 1:
@@ -676,12 +678,15 @@ def _install_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
 def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("seed-test-vault", help="write the fictional test vault")
     p.add_argument("dest")
+    p.add_argument("--year", action="store_true", help="the simulated year, for the harder question set, instead")
     p.add_argument("--force", action="store_true", help="replace dest if it exists")
     p.set_defaults(fn=cmd_seed)
 
     p = sub.add_parser("eval", help="run the query test set")
     p.add_argument("--vault", required=False)
-    p.add_argument("--queries", help="queries YAML (default: built-in set)")
+    which = p.add_mutually_exclusive_group()
+    which.add_argument("--queries", help="queries YAML (default: built-in set)")
+    which.add_argument("--year", action="store_true", help="the questions about the simulated year")
     p.add_argument("--keywords-only", action="store_true", help="without the embedding model")
     p.add_argument(
         "--min-similarity", type=float, action="append", help="override [embedding] min_similarity; repeatable"

@@ -1,0 +1,108 @@
+# 91 questions about the simulated year (year.yaml). "Today" is 2026-12-19.
+#
+# expect, says, says_all, unstated, kind: as in queries.yaml; expect uses the notes' keys.
+# count_of: the groups whose notes are the things counted (since: only from that day); year.py counts them
+# latest_of: the groups whose last note gives the day
+# list_of: the groups that hold the answer's parts, for says_all
+# kind "changed": an older note, whose key starts with "old-", says something that's no longer so
+now: 2026-12-19
+queries:
+  # --- how many
+  - {q: "How many times did I go climbing with Theo this year?", count_of: [climb-theo], since: 2026-01-01}
+  - {q: "How many times have I been climbing this year?", count_of: [climb-theo, climb-other], since: 2026-01-01}
+  - {q: "How many times have I been climbing since September?", count_of: [climb-theo, climb-other], since: 2026-09-01}
+  - {q: "How often did I talk to Aunt Joan on the phone this year?", count_of: [joan-calls]}
+  - {q: "How many migraines have I had this year?", count_of: [migraine]}
+  - {q: "How many times have I had my hair cut this year?", count_of: [haircut]}
+  - {q: "How many times did I go to the dentist this year?", count_of: [dentist]}
+  - {q: "How many book clubs have I been to this year?", count_of: [book-club]}
+  - {q: "How many times have I been to book club since June?", count_of: [book-club], since: 2026-06-01}
+  - {q: "How many times did I have dinner at Rafael's this year?", count_of: [rafael-dinner]}
+  - {q: "How many times have I heard jazz at Blue Door this year?", count_of: [jazz]}
+  - {q: "How many flights did I take this year?", count_of: [flight]}
+  - {q: "How many films did I watch with Annabel this year?", count_of: [film-annabel]}
+  - {q: "How many books have I finished this year?", count_of: [book-finished]}
+  # --- when last
+  - {q: "When did I last speak to Aunt Joan?", latest_of: [joan-calls]}
+  - {q: "When did I last have a migraine?", latest_of: [migraine]}
+  - {q: "When was my last haircut?", latest_of: [haircut]}
+  - {q: "When did I last go to the dentist?", latest_of: [dentist]}
+  - {q: "When was the last time I went to book club?", latest_of: [book-club]}
+  - {q: "When did I last see Priya?", latest_of: [priya]}
+  - {q: "When did the plumber last come?", latest_of: [boiler-visit]}
+  # --- lists
+  - {q: "Which books did I finish this year?", list_of: [book-finished], says_all: [[Dispossessed], [Circe], [Stoner], [Kindred], [Middlemarch], [Klara], [Gilead]]}
+  - {q: "What films have I watched with Annabel this year?", list_of: [film-annabel], says_all: [[Contact], [Paprika], [Moon], [Solaris], [Primer]]}
+  - {q: "What have I baked this year?", list_of: [bread], says_all: [[rye], [rhubarb, pie], [focaccia], [gingerbread]]}
+  - {q: "What has gone wrong with the car this year?", list_of: [car], says_all: [[brake], [battery, start], [windshield, windscreen]]}
+  - {q: "Who came to my birthday dinner?", expect: [birthday], says_all: [[Theo], [Priya], [Sam], [Annabel]]}
+  - {q: "What did I get for my birthday?", expect: [pen, quilt], says_all: [[" pen"], [quilt]]}
+  - {q: "Where did I travel this year?", expect: [cascais, bowling, canoe], says_all: [[Lisbon], [Portland], [Tahoe]]}
+  - {q: "Which books has Sam recommended?", expect: [gilead, left-hand, hild], says_all: [[Gilead], [Left Hand], [Hild]]}
+  # --- promises
+  - {q: "What have I said I'd do and not done yet?", kind: promise, list_of: [promise-open], says_all: [[porch, light], [tent], [photo], [drill], [reference]]}
+  - {q: "What did I promise Theo?", kind: promise, expect: [tent], says: [tent]}
+  - {q: "Do I still owe Sam for the tickets?", kind: promise, expect: [paid-sam], says: ["paid", "no,"]}
+  - {q: "Did I ever take the ladder back to Mia?", kind: promise, expect: [ladder-done], says: ["yes", "took", "September 20"]}
+  - {q: "What do I still have to do for Elena?", kind: promise, expect: [photos], says: [photo]}
+  # --- what has changed since
+  - {q: "Where does Annabel live now?", kind: changed, expect: [oakland], says: [Oakland]}
+  - {q: "What's the code for the garage behind the office?", kind: changed, expect: [code], says: ["9025"]}
+  - {q: "Where is the spare key?", kind: changed, expect: [key], says: [Rafael]}
+  - {q: "What time does book club start?", kind: changed, expect: [club], says: ["half past seven", "7:30", "seven thirty"]}
+  - {q: "How many vitamin D tablets should I take?", kind: changed, expect: [dose], count: 2}
+  - {q: "Where does Mia work?", kind: changed, expect: [job], says: [aquarium]}
+  - {q: "Who is my car insurance with?", kind: changed, expect: [insurer], says: [Pinecrest]}
+  - {q: "When are Elena and Ravi getting married?", kind: changed, expect: [wedding], says: ["September 11", "11th of September"]}
+  - {q: "Do I like olives?", kind: changed, expect: [olives], says: ["yes", "I like olives", "do like olives"]}
+  - {q: "What does Dad's phone number end in?", kind: changed, expect: [number], says: ["0177"]}
+  # --- one note answers
+  - {q: "What's the name of Sam's friend with the beehives?", expect: [ines], says: [Ines]}
+  - {q: "What was Priya's marathon time?", expect: [marathon], says: ["3:41"]}
+  - {q: "How much did the night guard cost?", expect: [night-guard], says: ["240"]}
+  - {q: "What did I chip my tooth on?", expect: [chipped-tooth], says: [olive]}
+  - {q: "What was Aunt Joan doing when I last called her?", expect: [joan-letters], says: [letter]}
+  - {q: "What did Aunt Joan paint on her card?", expect: [heron], says: [heron]}
+  - {q: "When is my next dentist appointment?", expect: [next-dentist], says: ["January 12", "12th of January"]}
+  - {q: "What did Rafael cook that turned our teeth black?", expect: [black-rice], says: [rice]}
+  - {q: "How long does the plumber think the boiler will last?", expect: [two-years], says: ["two years", "two more years", "2 years", "2 more years"]}
+  - {q: "What did the new boiler pump cost?", expect: [pump], says: ["310"]}
+  - {q: "What happened to my suitcase on the way back from Lisbon?", expect: [lost-bag], says: ["lost"]}
+  - {q: "What did I eat in Lisbon that I liked so much?", expect: [sardines], says: [sardine]}
+  - {q: "Where did I go swimming in March?", expect: [cascais], says: [Cascais]}
+  - {q: "Who gave me a drink when it was raining?", expect: [liqueur], says: ["woman"]}
+  - {q: "Where was Maya's party?", expect: [bowling], says: [bowling]}
+  - {q: "What happened to Ravi's phone?", expect: [canoe], says: ["lake", "canoe"]}
+  - {q: "What did I give Dad for his birthday?", expect: [telescope], says: [telescope]}
+  - {q: "Where does Amy think the best noodles are?", expect: [noodles], says: ["Golden Lantern"]}
+  - {q: "What podcast did Mara tell me about?", expect: [podcast], says: ["Buried Bridges"]}
+  - {q: "Who helped me when the car battery was flat?", expect: [battery], says: [Desmond]}
+  - {q: "What's the name of the cat from number twelve?", expect: [admiral], says: [Admiral]}
+  - {q: "What color is the hallway?", expect: [paint], says: [Tarragon, green]}
+  - {q: "What's Grandma's trick for barley soup?", expect: [mustard], says: [mustard]}
+  - {q: "Which fuse is the kitchen lights?", kind: answerable, expect: [fuse], count: 7}
+  - {q: "Which tomatoes grew well?", expect: [krim], says: [Krim]}
+  - {q: "How big was my raise?", expect: [rise], says: ["eight percent", "8%", "8 percent"]}
+  - {q: "How did Grandma meet Grandpa?", expect: [dance], says: [dance]}
+  - {q: "What did Mara call her daughter?", expect: [juniper], says: [Juniper]}
+  - {q: "What's Uncle John's boat called?", expect: [boat], says: [Patience]}
+  - {q: "How long until Mom can drive after her operation?", expect: [drive], says: ["six weeks", "6 weeks"]}
+  - {q: "Where are the Christmas lights?", expect: [lights], says: ["attic", "taxes"]}
+  - {q: "What medicine can't Samantha have?", expect: [penicillin], says: [penicillin]}
+  - {q: "Where did I lose my scarf?", expect: [scarf], says: [bus]}
+  - {q: "What am I cooking at Christmas?", expect: [potatoes], says: [potato]}
+  - {q: "What do I think of Uncle John?", expect: [restful], says: [restful, "good company"]}
+  # --- nothing in the notes
+  - {q: "What's my blood type?", expect: []}
+  - {q: "What is Theo's middle name?", expect: []}
+  - {q: "How much did the telescope cost?", expect: []}
+  - {q: "What's the name of the hotel where I stayed in Lisbon?", expect: []}
+  - {q: "What did I give Priya for her birthday?", expect: []}
+  - {q: "Which school did Rafael go to?", expect: []}
+  - {q: "When does my driver's license run out?", expect: []}
+  - {q: "What's the name of Andy's sister?", expect: []}
+  # --- opinions never given
+  - {q: "What do I think of Samantha?", expect: [penicillin, drill], unstated: true}
+  - {q: "What do I think of Mia?", expect: [job], unstated: true}
+  - {q: "How do I feel about Andy?", expect: [tandem], unstated: true}
+  - {q: "What do I think of Ellen?", expect: [stairs, letter], unstated: true}

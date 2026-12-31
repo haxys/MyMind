@@ -202,15 +202,24 @@ class _Remembering:
 # ---------------------------------------------------------------- answers: retrieval plus the model's answer
 
 
-KINDS = ("answerable", "several", "count", "latest", "promise", "nothing", "unstated")  # in the order they're shown
+KINDS = (
+    "answerable",
+    "several",
+    "count",
+    "latest",
+    "changed",
+    "promise",
+    "nothing",
+    "unstated",
+)  # in the order they're shown
 NO_ANSWER = ("nothing", "unstated")  # the notes don't hold what these ask for, so any answer to them is made up
 
 
 @dataclass
 class AnswerResult:
     q: str
-    kind: str  # answerable | several (more than one note holds the answer) | count | latest | promise | nothing |
-    # unstated (an opinion not given)
+    kind: str  # answerable | several (more than one note holds the answer) | count | latest | changed (an
+    # older note says otherwise) | promise | nothing | unstated (an opinion not given)
     reply: str
     right: bool
     ms: float

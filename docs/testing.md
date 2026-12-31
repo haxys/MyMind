@@ -268,6 +268,23 @@ same questions, shown as it finishes, and compared in a table at the end. A mode
 uv run mymind eval --vault ~/mymind-test-vault --answers --model llama3.2:3b --model gemma4:e4b --min-similarity 0.6 --min-similarity 0.5
 ```
 
+**The simulated year (harder):** 455 notes from one made-up year, and 91 questions about them. Things happen again and
+again in different words, nearly happen, or stop being true, and one note in five has no tags. It's a vault of its own,
+with its own questions:
+
+```bash
+uv run mymind seed-test-vault ~/mymind-test-year --year
+```
+
+```bash
+uv run mymind eval --vault ~/mymind-test-year --year --answers -v
+```
+
+Besides the kinds above, `count` asks how many times, `latest` when something last happened, `promise` what was promised
+and whether it was done, and `changed` something an older note has out of date. The right counts, last days and lists
+are worked out from the notes (`testdata/year.py`), so a new note in `year.yaml` can't make them wrong, as long as it
+goes in the group it belongs to.
+
 **Calibrating `[embedding] min_similarity`:** if `nothing` questions find cards, raise it; if `semantic` questions
 find nothing, lower it. `mymind eval --sweep` shows both rates for a range of values in one run; `mymind ask "…"`
 shows each card's similarity.

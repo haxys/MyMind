@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A harder test of answers: a simulated year of 455 notes and 91 questions about it, on how many times, when last, what
+  was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
+  `mymind eval --vault <folder> --year --answers` asks it.
+
 ### Changed
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import shutil
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -829,64 +830,93 @@ def anchor_titles() -> dict[str, str]:
     return {a[0]: a[1] for a in ANCHORS}
 
 
-def generate(dest: Path, *, n_filler: int = 105, overwrite: bool = False) -> dict[str, int]:
-    dest = Path(dest)
-    if dest.exists():
-        if not overwrite:
-            raise FileExistsError(f"{dest} exists (use overwrite=True)")
-        shutil.rmtree(dest)
-    rng = random.Random(42)
-    counts = {"people": 0, "places": 0, "projects": 0, "anchors": 0, "filler": 0}
+class VaultWriter:
+    """Writes a made-up vault: pages, and notes as if they had been said. `rng` gives the time of day."""
 
-    def write(rel: str, text: str) -> None:
-        p = dest / rel
+    def __init__(self, dest: Path, rng: random.Random, *, overwrite: bool = False):
+        if dest.exists():
+            if not overwrite:
+                raise FileExistsError(f"{dest} exists (use overwrite=True)")
+            shutil.rmtree(dest)
+        self.dest = dest
+        self.rng = rng
+
+    def page(self, folder: str, kind: str, name: str, aliases: list[str], notes: str) -> None:
+        meta = {"id": f"test-{kind}-{slugify(name)}", "type": kind, "aliases": aliases or None}
+        self._write(f"{folder}/{safe_filename(name)}.md", Card(meta, name, notes))
+
+    def note(  # noqa: PLR0913 - a note has this many parts
+        self,
+        key: str,
+        title: str,
+        summary: str,
+        raw: str,
+        *,
+        type: str,
+        occurred: date,
+        said: date | None = None,
+        people: Sequence[str] = (),
+        places: Sequence[str] = (),
+        tags: Sequence[str] = (),
+        links: Sequence[Link] = (),
+    ) -> None:
+        """`said`: the day it was said, if not the day it's about."""
+        meta = {
+            "id": f"test-{key}",
+            "type": type,
+            "created": _created(said or occurred, self.rng),
+            "occurred": occurred.isoformat(),
+            "people": [f"[[{p}]]" for p in people] or None,
+            "places": [f"[[{p}]]" for p in places] or None,
+            "tags": list(tags),
+            "source": "voice",
+        }
+        stem = f"cards/{said or occurred:%Y-%m-%d}-{slugify(title)}"
+        rel = f"{stem}.md"
+        n = 2
+        while (self.dest / rel).exists():
+            rel = f"{stem}-{n}.md"
+            n += 1
+        self._write(rel, Card(meta, title, summary, raw, list(links)))
+
+    def _write(self, rel: str, card: Card) -> None:
+        p = self.dest / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8", newline="\n")
+        p.write_text(render_card(card), encoding="utf-8", newline="\n")
 
+
+def generate(dest: Path, *, n_filler: int = 105, overwrite: bool = False) -> dict[str, int]:
+    rng = random.Random(42)
+    vault = VaultWriter(Path(dest), rng, overwrite=overwrite)
     for folder, kind, items in (
         ("people", "person", PEOPLE),
         ("places", "place", PLACES),
         ("projects", "project", PROJECTS),
     ):
         for name, aliases, notes in items:
-            meta = {"id": f"test-{kind}-{slugify(name)}", "type": kind, "aliases": aliases or None}
-            write(f"{folder}/{safe_filename(name)}.md", render_card(Card(meta, name, notes)))
-            counts[folder] += 1
+            vault.page(folder, kind, name, aliases, notes)
 
     titles = anchor_titles()
     for key, title, typ, occ, people, places, tags, summary, raw, links in ANCHORS:
-        d = date.fromisoformat(occ)
-        meta = {
-            "id": f"test-{key}",
-            "type": typ,
-            "created": _created(d, rng),
-            "occurred": occ,
-            "people": [f"[[{p}]]" for p in people] or None,
-            "places": [f"[[{p}]]" for p in places] or None,
-            "tags": tags,
-            "source": "voice",
-        }
-        lns = [Link(titles[k], r) for k, r in links]
-        write(f"cards/{d:%Y-%m-%d}-{slugify(title)}.md", render_card(Card(meta, title, summary, raw, lns)))
-        counts["anchors"] += 1
-
-    for i, f in enumerate(_filler(rng, n_filler), 1):
-        d = f["occurred"]
-        meta = {
-            "id": f"test-f{i:03d}",
-            "type": f["type"],
-            "created": _created(d, rng),
-            "occurred": d.isoformat(),
-            "people": [f"[[{p}]]" for p in f["people"]] or None,
-            "places": [f"[[{p}]]" for p in f["places"]] or None,
-            "tags": f["tags"],
-            "source": "voice",
-        }
-        rel = f"cards/{d:%Y-%m-%d}-{slugify(f['title'])}.md"
-        n = 2
-        while (dest / rel).exists():
-            rel = f"cards/{d:%Y-%m-%d}-{slugify(f['title'])}-{n}.md"
-            n += 1
-        write(rel, render_card(Card(meta, f["title"], f["summary"], f["raw"])))
-        counts["filler"] += 1
-    return counts
+        vault.note(
+            key,
+            title,
+            summary,
+            raw,
+            type=typ,
+            occurred=date.fromisoformat(occ),
+            people=people,
+            places=places,
+            tags=tags,
+            links=[Link(titles[k], r) for k, r in links],
+        )
+    filler = _filler(rng, n_filler)
+    for i, f in enumerate(filler, 1):
+        vault.note(f"f{i:03d}", **f)
+    return {
+        "people": len(PEOPLE),
+        "places": len(PLACES),
+        "projects": len(PROJECTS),
+        "anchors": len(ANCHORS),
+        "filler": len(filler),
+    }

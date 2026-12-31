@@ -1,0 +1,373 @@
+# A year in a made-up life, for the harder question set (see year.py). "Today" is 2026-12-19.
+#
+# The people and places are the test vault's (seed.py), with pages that give nothing away.
+# notes, by group: [date, title, what was said, {what differs from the group: who, at, tags, type, key}]
+#   The notes of a group are one thing that happened again and again, so code counts them and finds the last: a note
+#   belongs in a group only if it really happened. What nearly belongs (called off, only planned, someone else's)
+#   goes in `near`, so that a careless count is wrong.
+# One note in five loses its tags (year.py), as real ones do. Everyday noise is added there too.
+
+now: 2026-12-19
+
+notes:
+  climb-theo:
+    who: [Theo]
+    at: [Summit Climbing Gym]
+    tags: [climbing]
+    all:
+      - [2026-01-07, "First climb of the year", "Back on the wall with Theo after the holidays. My forearms gave out after forty minutes."]
+      - [2026-01-28, "Climbing with Theo", "Theo and I tried the new yellow routes. He got the hard one first go, which was annoying."]
+      - [2026-02-18, "Bouldering with Theo", "Bouldering with Theo tonight, only the easy circuit because we both had colds."]
+      - [2026-03-11, "Climbing at Summit", "Climbed at Summit, Theo belayed me on the tall wall and I finally stopped looking down."]
+      - [2026-04-01, "Session at Summit with Theo", "Session at Summit with Theo. Warmed up on slabs, then he made me do the overhang four times."]
+      - [2026-04-22, "Climbing after work", "Straight from work to the wall with Theo. We were so tired we mostly talked on the mats."]
+      - [2026-05-20, "Climbing outdoors with Theo", "Theo and I climbed real rock for once, up at the quarry. Sunburn on the back of my neck.", {at: []}]
+      - [2026-06-10, "Summit with Theo", "Theo and I went to the gym and climbed until they switched the lights off."]
+      - [2026-07-08, "Climbed the red route", "Got the red route I've been stuck on since spring! Theo filmed it, I look terrified."]
+      - [2026-08-05, "Climbing with Theo", "Climbing with Theo, very hot, chalk turned to paste. We left early and got ice cream."]
+      - [2026-09-16, "Lead climbing practice", "Practiced lead climbing with Theo. Took my first proper fall and lived."]
+      - [2026-10-14, "Evening at Summit", "Evening at Summit with Theo, three routes each and then his shoulder started clicking."]
+      - [2026-11-18, "Climbing with Theo", "Theo and I climbed tonight. He showed me how to rest on a heel hook."]
+      - [2026-12-09, "Climbing with Theo", "Climbed with Theo tonight, the Christmas routes are up. I fell off the one shaped like a reindeer."]
+
+  climb-other:
+    at: [Summit Climbing Gym]
+    tags: [climbing]
+    all:
+      - [2026-02-04, "Climbing on my own", "Went climbing on my own, just the auto belays. Oddly peaceful."]
+      - [2026-03-25, "Climbing with Jon", "Jon came climbing for the first time in a year and complained about his fingers all evening.", {who: [Jon Reyes]}]
+      - [2026-06-24, "Taught Mara to climb", "Took Mara climbing. She got to the top of the second route and screamed with joy.", {who: [Mara]}]
+      - [2026-09-02, "Solo climb", "Climbed by myself before work. Nobody there but the route setter."]
+      - [2026-10-28, "Climbing with Jon", "Climbing with Jon again. He brought tape this time.", {who: [Jon Reyes]}]
+
+  joan-calls:
+    who: [Aunt Joan]
+    tags: [family]
+    all:
+      - [2026-01-18, "Call with Aunt Joan", "Rang Aunt Joan. She's taken up watercolors and says all her trees look like broccoli."]
+      - [2026-03-08, "Aunt Joan rang", "Aunt Joan rang while I was cooking. An hour about her knee and the neighbor's rooster."]
+      - [2026-05-03, "Long talk with Aunt Joan", "Long phone call with Aunt Joan about her time in Ghana. She still dreams about the market."]
+      - [2026-06-21, "Aunt Joan on the phone", "Spoke to Aunt Joan on the phone, she's booked the cataract operation for July."]
+      - [2026-08-09, "Phoned Aunt Joan", "Phoned Aunt Joan. Her eyes are fine now, and she was sorting her old letters into shoeboxes.", {key: joan-letters}]
+
+  migraine:
+    tags: [health]
+    all:
+      - [2026-01-14, "Migraine", "Migraine from about two o'clock. Dark room, no dinner."]
+      - [2026-02-23, "Another migraine", "Woke up with a migraine and called in sick."]
+      - [2026-04-12, "Migraine on Sunday", "Lost the whole Sunday to a migraine. Zigzags in my left eye first."]
+      - [2026-05-27, "Head pounding", "Migraine started in the budget meeting, I had to leave. The pill worked in an hour."]
+      - [2026-07-19, "Migraine after the heat", "Migraine after sitting in the sun too long. My own fault, no hat."]
+      - [2026-09-24, "Migraine again", "Migraine again, a short one. Tea and a nap fixed it."]
+      - [2026-11-05, "Bad migraine", "The worst migraine this year, I was sick twice. Theo drove me home.", {who: [Theo]}]
+
+  haircut:
+    tags: [errand]
+    all:
+      - [2026-01-24, "Haircut", "Got my hair cut, shorter than I asked for."]
+      - [2026-04-04, "Haircut at the new place", "Tried the new barber on Mill Street. Good haircut, terrible radio."]
+      - [2026-07-11, "Summer haircut", "Haircut on Mill Street again, took it right down for the summer."]
+      - [2026-10-24, "Hair cut", "Had my hair cut. The barber is having twins."]
+
+  dentist:
+    tags: [health]
+    all:
+      - [2026-02-10, "Dentist checkup", "Dentist this morning. All fine, but I grind my teeth at night."]
+      - [2026-06-16, "Dentist for the chipped tooth", "Back at the dentist about the tooth I chipped on an olive. Filled it in twenty minutes.", {key: chipped-tooth}]
+      - [2026-10-20, "Dentist, night guard", "Dentist fitted the night guard. It cost $240 and tastes of plastic.", {key: night-guard}]
+
+  book-club:
+    who: [Sam]
+    tags: [book club]
+    all:
+      - [2026-01-15, "Book club", "Book club at Sam's. Nobody had finished it, so we ate cheese."]
+      - [2026-02-19, "Book club at mine", "Hosted book club. Sam talked for half an hour about maps."]
+      - [2026-04-16, "Book club", "Book club tonight, a proper argument about the ending."]
+      - [2026-05-21, "Book club in the park", "We held book club in the park and got rained on."]
+      - [2026-07-16, "Book club", "Book club, small one, just Sam and Elena and me.", {who: [Sam, Elena]}]
+      - [2026-09-17, "Book club back after the summer", "First book club since the summer. Everyone wanted a short book."]
+      - [2026-10-15, "Book club", "Good book club tonight. Sam cried at the last chapter and denied it."]
+      - [2026-11-19, "Book club at Elena's", "Book club at Elena's, she made soup for ten and six of us came.", {who: [Sam, Elena]}]
+
+  rafael-dinner:
+    who: [Rafael]
+    tags: [dinner]
+    all:
+      - [2026-02-07, "Dinner at Rafael's", "Dinner at Rafael's, he made a black rice that dyed everyone's teeth.", {key: black-rice}]
+      - [2026-04-25, "Rafael cooked for us", "Went over to Rafael's for dinner. Grilled artichokes, and far too much wine."]
+      - [2026-07-25, "Supper on Rafael's roof", "Supper on Rafael's roof with half the street. He made cold almond soup."]
+      - [2026-09-26, "Dinner at Rafael's", "Ate at Rafael's tonight, his mother was visiting from Valencia and took over the kitchen."]
+      - [2026-11-26, "Thanksgiving at Rafael's", "Thanksgiving dinner at Rafael's. Paella and no turkey, and nobody missed it."]
+
+  jazz:
+    who: [Amy Park]
+    at: [Blue Door Café]
+    tags: [music]
+    all:
+      - [2026-03-06, "Jazz at Blue Door", "Live jazz at Blue Door with Amy. The drummer played a chair."]
+      - [2026-06-05, "First Friday jazz", "First Friday jazz with Amy at Blue Door, we got the table by the piano."]
+      - [2026-09-04, "Jazz night", "Jazz night at Blue Door with Amy, a singer from Chicago with a huge voice."]
+      - [2026-12-04, "Christmas jazz", "Amy and I heard the Christmas jazz set at Blue Door. Sleigh bells on everything."]
+
+  flight:
+    tags: [travel]
+    all:
+      - [2026-03-13, "Flight to Lisbon", "Flew to Lisbon overnight. No sleep, somebody's baby and I both cried.", {at: [Lisbon]}]
+      - [2026-03-22, "Flying home from Lisbon", "Flew home from Lisbon, three hours late, and they lost my bag for a day.", {at: [Lisbon], key: lost-bag}]
+      - [2026-06-12, "Flight to Portland", "Flew up to Portland for Maya's anniversary party. Window seat, saw the mountain.", {at: [Portland]}]
+      - [2026-06-15, "Flight back from Portland", "Flew back from Portland this morning and went straight to work.", {at: [Portland]}]
+
+  film-annabel:
+    who: [Annabel]
+    tags: [movie]
+    all:
+      - [2026-01-10, "Watched Contact with Annabel", "Annabel came over and we watched Contact. She knew every line."]
+      - [2026-02-21, "Paprika at the Roxie", "Saw Paprika at the Roxie with Annabel. I followed about half of it."]
+      - [2026-05-09, "Moon with Annabel", "Annabel picked Moon for film night. We both went quiet at the end."]
+      - [2026-08-29, "Solaris, the long one", "Finally sat through Solaris with Annabel. She loved it, I dozed."]
+      - [2026-11-14, "Watched Primer with Annabel", "Watched Primer with Annabel and drew a diagram afterwards. The diagram is also wrong."]
+
+  book-finished:
+    tags: [book]
+    all:
+      - [2026-01-31, "Finished The Dispossessed", "Finished The Dispossessed. I want to live on the moon and also really don't."]
+      - [2026-03-19, "Read Circe on the trip", "Read all of Circe in Lisbon, finished it on the beach.", {at: [Lisbon]}]
+      - [2026-04-30, "Finished Stoner", "Finished Stoner last night. Quiet and devastating."]
+      - [2026-06-28, "Finished Kindred", "Finished Kindred in two days. Couldn't sleep after."]
+      - [2026-08-02, "Done with Middlemarch", "I have actually finished Middlemarch. It took since Easter."]
+      - [2026-09-13, "Finished Klara and the Sun", "Finished Klara and the Sun for book club. The ending is still with me."]
+      - [2026-11-08, "Finished Gilead", "Finished Gilead on the train. Read the last pages twice."]
+
+  boiler-visit:
+    tags: [house]
+    all:
+      - [2026-01-20, "Plumber for the boiler", "The plumber came about the boiler. Error E4, he cleaned something and left."]
+      - [2026-02-02, "Plumber back again", "Plumber came back, the boiler had died again. New pump this time, $310.", {key: pump}]
+      - [2026-10-27, "Boiler serviced", "The plumber came to service the boiler before winter. He says it has two years left in it.", {key: two-years}]
+
+  bread:
+    tags: [baking]
+    all:
+      - [2026-01-25, "Baked a rye loaf", "Baked a rye loaf, dense as a brick, delicious with butter."]
+      - [2026-05-17, "Rhubarb pie", "Made a rhubarb pie with Mom's rhubarb. The lattice looked like a parking lot.", {who: [Mom]}]
+      - [2026-08-16, "Focaccia for the street party", "Baked focaccia for the street party and it was gone in five minutes."]
+      - [2026-12-12, "Gingerbread disaster", "Baked gingerbread people. They spread into one gingerbread crowd."]
+
+  near:
+    all:
+      - [2025-12-22, "Last climb of 2025", "Climbed with Theo one last time before Christmas.", {who: [Theo], at: [Summit Climbing Gym], tags: [climbing]}]
+      - [2025-11-12, "Climbing with Theo", "Theo and I climbed, he was off his crutches at last.", {who: [Theo], tags: [climbing]}]
+      - [2026-02-25, "Theo cancelled climbing", "Theo called off climbing tonight, his car wouldn't start. I stayed in.", {who: [Theo], tags: [climbing]}]
+      - [2026-05-06, "No climbing this week", "We were meant to climb but Theo had to work late.", {who: [Theo], tags: [climbing]}]
+      - [2026-07-22, "Theo's new shoes", "Theo spent a fortune on climbing shoes that are a size too small, on purpose.", {who: [Theo], tags: [climbing]}]
+      - [2026-08-26, "Pizza with Theo", "Pizza with Theo. He wants us to climb in Spain one day.", {who: [Theo], tags: [dinner]}]
+      - [2026-10-11, "Mom spoke to Aunt Joan", "Mom says Aunt Joan rang her and is thinking of moving somewhere warmer.", {who: [Mom, Aunt Joan], tags: [family]}]
+      - [2026-09-30, "Should ring Aunt Joan", "I keep meaning to ring Aunt Joan and it gets too late in the evening.", {who: [Aunt Joan], tags: [family], type: thought}]
+      - [2026-11-29, "Aunt Joan's card", "A card came from Aunt Joan with one of her watercolors on it. A heron, I think.", {who: [Aunt Joan], tags: [family], key: heron}]
+      - [2026-08-12, "Priya's migraine", "Priya had to stop halfway round the park with a migraine, so I walked her home.", {who: [Priya], tags: [health]}]
+      - [2026-10-08, "Migraine triggers", "Read that red wine and skipped meals set off migraines. Both of those are my hobbies.", {tags: [health], type: thought}]
+      - [2026-12-14, "Hair is too long", "My hair is in my eyes, must book a haircut before the holidays.", {tags: [errand], type: thought}]
+      - [2026-12-01, "Dentist moved my appointment", "The dentist's office rang to move my checkup from December to January 12th.", {tags: [health], key: next-dentist}]
+      - [2026-03-19, "Missed book club", "Missed book club because I was in Lisbon. Sam sent me a photo of the cake.", {who: [Sam], tags: [book club]}]
+      - [2026-06-18, "Book club called off", "No book club this month, Sam has the flu.", {who: [Sam], tags: [book club]}]
+      - [2026-12-17, "No December book club", "Book club is skipping December. Next one in the new year.", {who: [Sam], tags: [book club]}]
+      - [2026-05-30, "Rafael came to dinner", "Cooked for Rafael at my place for once. He was very kind about the rice.", {who: [Rafael], tags: [dinner]}]
+      - [2026-07-03, "Jazz record", "Amy lent me a jazz record, all vibraphone.", {who: [Amy Park], tags: [music]}]
+      - [2026-10-02, "Skipped first Friday", "Too tired for jazz at Blue Door, Amy went with her sister.", {who: [Amy Park], tags: [music]}]
+      - [2026-10-24, "Annabel missed film night", "Annabel had to cancel film night, so I watched Alien by myself with the lights on.", {who: [Annabel], tags: [movie]}]
+      - [2026-04-18, "The Red Shoes with Mara", "Saw The Red Shoes with Mara. The dancing goes on for fifteen minutes and I could have watched an hour.", {who: [Mara], tags: [movie]}]
+      - [2026-05-14, "Gave up on Ulysses", "I'm giving up on Ulysses at page ninety. Life is short.", {tags: [book]}]
+      - [2026-10-18, "Started Wolf Hall", "Started Wolf Hall. Everyone is called Thomas.", {tags: [book]}]
+      - [2026-08-20, "Flight cancelled", "The airline cancelled my flight to Denver, so no visit this month after all.", {tags: [travel], key: denver-cancelled}]
+      - [2026-01-19, "Rang the plumber", "Rang the plumber, he can come tomorrow. House is freezing.", {tags: [house]}]
+      - [2026-03-28, "Bought sourdough", "Bought a sourdough from the market because I couldn't face baking.", {tags: [food]}]
+      - [2026-01-03, "Too icy to run", "Wanted to run but the sidewalks were sheet ice.", {tags: [running]}]
+
+  priya:
+    who: [Priya]
+    tags: [running]
+    all:
+      - [2026-02-14, "Run with Priya", "Ran by the river with Priya, eight slow kilometers and a hot chocolate."]
+      - [2026-04-19, "Priya's marathon", "Cheered Priya on at the marathon. She did it in 3:41 and then lay down in the road.", {key: marathon}]
+      - [2026-06-07, "Breakfast with Priya", "Breakfast with Priya, who is already planning the next marathon.", {tags: [friends]}]
+      - [2026-11-22, "Run with Priya", "Priya and I ran the whole ridge path in the fog. Saw a deer about a yard away."]
+
+  promise-open:
+    type: task
+    tags: [promise]
+    all:
+      - [2026-12-22, "Fix Mom's porch light", "I told Mom I'd fix her porch light when I'm over on Tuesday.", {who: [Mom], key: porch-light, said: 2026-12-13}]
+      - [2026-12-27, "Lend Theo the tent", "I said I'd lend Theo the tent, he needs it by the 27th.", {who: [Theo], key: tent, said: 2026-12-09}]
+      - [2026-12-31, "Send Elena the photos", "I promised Elena I'd send her the photos from the engagement party before New Year.", {who: [Elena], key: photos, said: 2026-11-19}]
+      - [2027-01-08, "Return Samantha's drill", "I still have Samantha's drill, I told her she'd have it back by January 8th.", {who: [Samantha], key: drill, said: 2026-11-30}]
+      - [2027-01-15, "Write Ravi a reference", "Said yes to writing Ravi a reference for the teaching course. It's due on January 15th.", {who: [Ravi], key: reference, said: 2026-12-11}]
+
+  promise-done:
+    tags: [promise]
+    all:
+      - [2026-07-30, "Owe Sam for the concert tickets", "I owe Sam forty dollars for the concert tickets.", {who: [Sam], type: task, key: owe-sam}]
+      - [2026-08-22, "Paid Sam back", "Paid Sam back the forty dollars for the tickets.", {who: [Sam], key: paid-sam}]
+      - [2026-05-10, "Mom's gutter", "I told Mom I'd clear her gutter before the storms.", {who: [Mom], type: task, key: gutter}]
+      - [2026-05-24, "Cleared Mom's gutter", "Cleared the gutter at Mom's. There was a tennis ball in it and most of a bird's nest.", {who: [Mom], key: gutter-done}]
+      - [2026-09-08, "Need to take Mia's ladder back", "Have to take Mia's ladder back, she has asked twice.", {who: [Mia], type: task, key: ladder}]
+      - [2026-09-20, "Took the ladder back", "Took the ladder back to Mia and stayed for tea.", {who: [Mia], key: ladder-done}]
+      - [2026-10-05, "Promised to book the cabin", "I said I'd book the Tahoe cabin for everyone.", {at: [Lake Tahoe], type: task, key: cabin}]
+      - [2026-10-09, "Booked the cabin", "Booked the cabin at Tahoe, February 12th to the 15th, it sleeps eight.", {at: [Lake Tahoe], key: cabin-booked}]
+      - [2026-11-10, "Renew the passport", "I must renew my passport before it runs out in March.", {type: task, key: passport}]
+      - [2026-11-24, "Passport renewed", "Sent off the passport forms last week and the new one came today. The photo is criminal.", {key: passport-done}]
+
+  changed:
+    all:
+      - [2026-01-06, "Annabel is moving to Denver", "Annabel says she's moving to Denver in the spring for the job.", {who: [Annabel], tags: [friends], key: old-oakland}]
+      - [2026-04-11, "Annabel moved to Oakland instead", "Denver fell through. Annabel has moved to Oakland, two streets from the lake.", {who: [Annabel], tags: [friends], key: oakland}]
+      - [2026-02-12, "Garage code", "The code for the garage behind the office is 4471.", {type: fact, tags: [practical], key: old-code}]
+      - [2026-08-24, "New garage code", "They changed the code for the garage, it's 9025 now.", {type: fact, tags: [practical], key: code}]
+      - [2026-01-12, "Spare key is under the pot", "The spare key is under the blue flowerpot.", {type: fact, tags: [house], key: old-key}]
+      - [2026-07-06, "Moved the spare key", "Moved the spare key, it's with Rafael now. Under the pot was silly.", {who: [Rafael], type: fact, tags: [house], key: key}]
+      - [2026-01-16, "Book club is on Thursdays at seven", "Book club starts at seven.", {type: fact, tags: [book club], key: old-club}]
+      - [2026-09-18, "Book club starts later", "We agreed book club starts at half past seven from now on, because of Elena's train.", {who: [Elena], type: fact, tags: [book club], key: club}]
+      - [2026-02-03, "Vitamin D dose", "The doctor says to take one vitamin D tablet a day.", {type: fact, tags: [health], key: old-dose}]
+      - [2026-08-18, "Vitamin D doubled", "Blood test came back low, so it's two vitamin D tablets a day now.", {type: fact, tags: [health], key: dose}]
+      - [2026-03-03, "Mia works at the library", "Mia started at the city library, she loves the basement.", {who: [Mia], tags: [friends], key: old-job}]
+      - [2026-10-30, "Mia's new job", "Mia has left the library and works at the aquarium, mostly with the otters.", {who: [Mia], tags: [friends], key: job}]
+      - [2026-01-29, "Car insurance with Harbor", "Renewed the car insurance with Harbor Mutual.", {tags: [car], key: old-insurer}]
+      - [2026-07-28, "Switched car insurance", "Switched the car insurance to Pinecrest, it's thirty dollars a month cheaper.", {tags: [car], key: insurer}]
+      - [2026-04-07, "Elena's wedding date", "Elena and Ravi have set the wedding for June 5th next year.", {who: [Elena, Ravi], type: fact, tags: [wedding], key: old-wedding}]
+      - [2026-09-09, "Wedding moved", "Elena and Ravi had to move the wedding to September 11th next year, the garden wasn't free.", {who: [Elena, Ravi], type: fact, tags: [wedding], key: wedding}]
+      - [2026-02-27, "I don't like olives", "Tried olives again. Still no.", {type: thought, tags: [food], key: old-olives}]
+      - [2026-06-19, "I like olives now", "Something has happened, I like olives now. Ate a whole bowl.", {type: thought, tags: [food], key: olives}]
+      - [2026-03-30, "Dad's phone number", "Dad's number ends in 0142.", {who: [Dad], type: fact, tags: [practical], key: old-number}]
+      - [2026-11-16, "Dad's new number", "Dad has a new phone number, it ends in 0177.", {who: [Dad], type: fact, tags: [practical], key: number}]
+
+  lisbon:
+    at: [Lisbon]
+    tags: [travel]
+    all:
+      - [2026-03-14, "Tram 28", "Rode tram 28 end to end in Lisbon and hit my head on the window twice."]
+      - [2026-03-15, "The tile museum", "The tile museum in Lisbon has a whole city painted on one wall, from before the earthquake.", {key: tile-museum}]
+      - [2026-03-16, "Grilled sardines", "Best meal of the trip, sardines grilled in the street by a man called Duarte.", {key: sardines}]
+      - [2026-03-17, "Rain in Alfama", "It poured all day so I sat in a doorway in Alfama and a woman gave me cherry liqueur.", {at: [Lisbon, Alfama], key: liqueur}]
+      - [2026-03-20, "Day at the coast", "Took the train out to Cascais and swam. In March. My feet have not forgiven me.", {key: cascais}]
+
+  portland:
+    at: [Portland]
+    tags: [travel]
+    all:
+      - [2026-06-13, "Maya's anniversary party", "Maya's anniversary party was in a bowling alley. Her husband gave a speech from lane six.", {who: [Maya], key: bowling}]
+      - [2026-06-14, "The rose garden", "Maya and I walked round the rose garden in Portland, every rose has a ridiculous name.", {who: [Maya]}]
+
+  tahoe:
+    at: [Lake Tahoe]
+    tags: [camping]
+    all:
+      - [2026-08-14, "Camping at Tahoe", "Drove up to Tahoe with Ravi and Elena to camp. Forgot the pillows.", {who: [Ravi, Elena]}]
+      - [2026-08-15, "Ravi and the canoe", "Ravi stood up in the canoe at Tahoe. We told him not to. His phone is at the bottom of the lake.", {who: [Ravi], key: canoe}]
+
+  birthday:
+    tags: [birthday]
+    all:
+      - [2026-10-10, "My birthday dinner", "Birthday dinner with Theo, Priya, Sam and Annabel. We were so loud they moved us upstairs.", {who: [Theo, Priya, Sam, Annabel], key: birthday}]
+      - [2026-10-10, "Sam's birthday present", "Sam gave me a fountain pen for my birthday, green ink and everything.", {who: [Sam], key: pen}]
+      - [2026-10-12, "Late birthday present from Mom", "Mom's present came late, it's the quilt she's been making since spring.", {who: [Mom], key: quilt}]
+      - [2026-04-29, "Dad's birthday", "Dad's birthday. I gave him a telescope and he had it up in the garden before the cake.", {who: [Dad], key: telescope}]
+
+  recommended:
+    type: recommendation
+    all:
+      - [2026-01-22, "Sam says read Gilead", "Sam says I have to read Gilead.", {who: [Sam], tags: [book], key: gilead}]
+      - [2026-05-22, "Sam recommends The Left Hand of Darkness", "Sam recommended The Left Hand of Darkness, since I liked the other one.", {who: [Sam], tags: [book], key: left-hand}]
+      - [2026-11-20, "Sam recommends Hild", "Sam says I should try Hild next, it's about a girl in the seventh century.", {who: [Sam], tags: [book], key: hild}]
+      - [2026-07-14, "Amy's noodle place", "Amy says the best noodles in town are at Golden Lantern, behind the cinema.", {who: [Amy Park], tags: [food], key: noodles}]
+      - [2026-09-12, "Mara's podcast tip", "Mara says to listen to Buried Bridges, a podcast about engineering failures.", {who: [Mara], tags: [podcast], key: podcast}]
+      - [2026-03-01, "Jon's stretch", "Jon showed me a stretch for my back, lying down with one knee across. It works.", {who: [Jon Reyes], tags: [health], key: stretch}]
+
+  car:
+    tags: [car]
+    all:
+      - [2026-04-13, "Squeaky brakes", "The car's brakes are squealing. Took it to the garage on Fifth, new pads."]
+      - [2026-07-21, "Car wouldn't start", "The car wouldn't start in the supermarket parking lot. Flat battery, a stranger called Desmond jumped it for me.", {key: battery}]
+      - [2026-11-12, "Cracked windshield", "A stone cracked the windshield on the highway. The glass man came to the house."]
+
+  once:
+    all:
+      - [2026-01-04, "New year's resolution", "This year's resolution is one letter a month, on paper, to someone.", {type: thought, tags: [life], key: resolution}]
+      - [2026-01-09, "Neighbour's cat", "The cat from number twelve is called Admiral, it says so on his collar.", {type: fact, tags: [neighbors], key: admiral}]
+      - [2026-01-23, "Office plant", "Someone has named the office fern Gerald and made him a badge.", {at: [The office], tags: [work], key: gerald}]
+      - [2026-02-01, "Ellen's grayhound won't use stairs", "Ellen's grayhound is scared of the stairs, she carries him up every night.", {who: [Ellen], tags: [family], key: stairs}]
+      - [2026-02-08, "Bee friend of Sam's", "Met Sam's friend Ines, the one with the beehives. She gave us a jar of honey.", {who: [Sam], tags: [friends], key: ines}]
+      - [2026-02-16, "Paint for the hall", "The green in the hallway is called Tarragon, half strength.", {type: fact, tags: [house], key: paint}]
+      - [2026-02-28, "Grandma's soup", "Grandma told me the trick with her barley soup, a spoon of mustard right at the end.", {who: [Grandma Rose], type: fact, tags: [recipe], key: mustard}]
+      - [2026-03-05, "What Elena said about meetings", "Elena said something good, if a meeting has no question it doesn't need a meeting.", {who: [Elena], type: quote, tags: [work], key: meetings}]
+      - [2026-04-02, "Uncle John's fish", "Uncle John caught a trout as long as his arm and let it go. No photo, naturally.", {who: [Uncle John], tags: [family], key: trout}]
+      - [2026-04-09, "Lost my gray scarf", "Left my gray scarf on the number nine bus. It's gone for good.", {tags: [life], key: scarf}]
+      - [2026-04-27, "Jon's band has a new name", "Jon's band changed its name to The Late Fees.", {who: [Jon Reyes], tags: [music], key: band}]
+      - [2026-05-05, "Fuse for the kitchen", "The kitchen lights are on fuse seven, not fuse four like the label says.", {type: fact, tags: [house], key: fuse}]
+      - [2026-05-12, "Sprained wrist", "Slipped on the back steps and sprained my left wrist. Two weeks in a splint.", {tags: [health], key: wrist}]
+      - [2026-05-25, "The fox", "There's a fox in the backyard at sunrise. She sat on the shed roof like she owned it.", {tags: [garden], key: fox}]
+      - [2026-06-02, "Talk at work", "Gave the talk at work about the new checkout. My hands shook but nobody saw.", {at: [The office], tags: [work], key: talk}]
+      - [2026-06-22, "Tomato variety", "The tomatoes that did so well are called Black Krim.", {type: fact, tags: [garden], key: krim}]
+      - [2026-07-01, "Pay rise", "Got the pay rise! Eight percent, starting in August.", {at: [The office], tags: [work], key: rise}]
+      - [2026-07-13, "Grandma's story about the dance", "Grandma met Grandpa at a dance she'd only gone to because her sister was ill.", {who: [Grandma Rose], tags: [family], key: dance}]
+      - [2026-08-07, "Mara's baby", "Mara had the baby! A girl, called Juniper.", {who: [Mara], tags: [friends], key: juniper}]
+      - [2026-08-30, "Lost at chess", "Ravi beat me at chess in nineteen moves. I counted because it hurt.", {who: [Ravi], tags: [games], key: chess}]
+      - [2026-09-06, "Uncle John's boat", "Uncle John has bought a little boat and named it Patience.", {who: [Uncle John], tags: [family], key: boat}]
+      - [2026-09-22, "Mom's knee", "Mom's knee surgery is on the 14th of October. Dad is doing the cooking, God help us.", {who: [Mom, Dad], type: fact, tags: [family], key: knee}]
+      - [2026-10-16, "Mom is home", "Mom's home from hospital, the knee went well. Six weeks before she can drive.", {who: [Mom], tags: [family], key: drive}]
+      - [2026-10-22, "Idea for a letterbox", "Idea, a letterbox at the bottom of the garden where the kids next door can leave me questions.", {type: idea, tags: [garden], key: letterbox}]
+      - [2026-11-03, "Andy's tandem", "Andy built a tandem out of two broken bikes. We rode it to the corner and fell off.", {who: [Andy], tags: [neighbors], key: tandem}]
+      - [2026-11-21, "Where I put the Christmas lights", "The Christmas lights are in the box marked taxes, in the attic.", {type: fact, tags: [house], key: lights}]
+      - [2026-11-27, "Samantha's allergy", "Samantha is allergic to penicillin, she told us at lunch.", {who: [Samantha], type: fact, tags: [health], key: penicillin}]
+      - [2026-12-06, "Saw an owl", "A barn owl flew alongside the car for a whole field. I have never been so quiet.", {tags: [nature], key: owl}]
+      - [2026-12-10, "Letter to Ellen", "Wrote this month's letter, to Ellen, about the owl.", {who: [Ellen], tags: [life], key: letter}]
+      - [2026-12-15, "Christmas plans", "Christmas is at Grandma's this year and I'm in charge of the potatoes.", {who: [Grandma Rose], at: ["Grandma's house"], tags: [family], key: potatoes}]
+      - [2026-04-26, "What I thought of the new office", "First week in the new building. It's bright and I hate it, there's nowhere to hide.", {at: [The office], type: thought, tags: [work], key: office-first}]
+      - [2026-09-10, "The office has grown on me", "I've come round to the new building. The light in the afternoon is lovely.", {at: [The office], type: thought, tags: [work], key: office-now}]
+      - [2026-08-31, "Uncle John is good company", "A whole day fishing with Uncle John and we said maybe ten words. He's the most restful person I know.", {who: [Uncle John], type: thought, tags: [family], key: restful}]
+
+# Everyday life, made up from parts (year.py) until there are 455 notes. It must not touch what the questions ask: no
+# climbing, books, films, trips, promises, headaches or opinions of people, and nobody whose visits are counted.
+noise:
+  people: [Sam, Samantha, Mara, Maya, Mia, Jon Reyes, Ravi, Elena, Ellen, Andy, Amy Park, Dad, Mom]
+  kinds:
+    - title: ["Coffee with {who}", "Caught up with {who}", "{who} at the café"]
+      text: ["Had a coffee with {who}, we talked about {x}.", "{who} and I sat outside and got onto {x}.", "Quick coffee with {who}. Mostly {x}.", "Bumped into {who}, who had a lot to say about {x}."]
+      x: [the price of rent, a neighbor's drum kit, whether fish sleep, their new phone, the roadworks, old teachers, the election, a documentary on bridges, bad landlords, getting up early, how to fold a fitted sheet, the best pencil, ghost stories, the bus strike]
+      tags: [friends]
+    - title: ["Phone call with {who}", "{who} rang", "Talked to {who}"]
+      text: ["{who} rang about {x} and we talked for ages.", "Called {who} on the walk home, it was all {x}.", "On the phone with {who}, mainly {x}."]
+      x: [a leaking roof, the new neighbors, a lost parcel, the parking tickets, some family news, the noisy fridge, moths, a strange dream, the weather up there, what to do about the shed]
+      tags: [call]
+    - title: ["Work: {x}", "{x} at work", "Long day of {x}"]
+      text: ["Most of the day went on {x}.", "Spent the afternoon on {x} and got nowhere.", "Finally some progress with {x}.", "Too many people in the room for {x}."]
+      x: [the search page, the quarterly plan, color contrast, the new icons, a broken build, user interviews, the settings screen, the handover, error messages, the style guide]
+      places: [The office]
+      tags: [work]
+    - title: ["Garden: {x}", "Out in the garden", "An hour in the garden"]
+      text: ["Did some gardening, {x}.", "In the garden before it got dark, {x}.", "Garden morning, {x}. Knees hurt."]
+      x: [pulled bindweed, moved the compost, planted garlic, cut back the lavender, sowed beans, mended the trellis, raked leaves, watered everything twice, found a toad under a brick, tied up the sweet peas]
+      tags: [garden]
+    - title: ["Run", "Slow run", "Morning run"]
+      text: ["Ran {x} on my own.", "Went for a run, {x}. Legs like wood.", "Early run, {x}, and nobody about."]
+      x: [five kilometers, six kilometers round the park, along the canal, up the hill and back, in the drizzle, seven kilometers, past the allotments, to the bridge and back]
+      tags: [running]
+    - title: ["Made {x}", "Dinner at home", "Cooked {x}"]
+      text: ["Made {x} for dinner, enough for tomorrow too.", "Cooked {x} and burnt the pan a bit.", "Tried a new recipe for {x}. Needs more salt."]
+      x: [lentil soup, mushroom risotto, dal, a big omelette, fried rice, chili, roast squash, miso eggplant, pasta with chickpeas, leek and potato soup]
+      tags: [food]
+    - title: ["Slept badly", "Bad night", "Awake at four"]
+      text: ["Slept badly because of {x}.", "Awake at four again, {x}.", "Bad night, {x}, so I got up and read the news."]
+      x: [the wind, a car alarm, too much coffee, thinking about work, the heat, foxes screaming, the neighbors' party, a dripping tap]
+      tags: [sleep]
+    - title: ["Thinking about {x}", "A thought on {x}", "On {x}"]
+      text: ["I keep coming back to {x}.", "Had a thought about {x} in the shower and lost half of it.", "Maybe I worry too much about {x}."]
+      x: [saying no more often, how fast the year goes, having fewer things, writing by hand, being on time, asking better questions, leaving the phone at home, doing one thing at a time, silence, what counts as enough]
+      type: thought
+      tags: [insight]
+    - title: ["Fixed {x}", "Sorted out {x}", "House jobs"]
+      text: ["Spent an hour fixing {x}.", "Finally sorted out {x}, it took two minutes.", "Had a go at {x} and made it slightly worse."]
+      x: [the squeaky door, the wobbly shelf, the bathroom fan, the bike pump, the kitchen drawer, the curtain rail, the doorbell, a stuck window, the garden tap, the bin lid]
+      tags: [house]
+    - title: ["Bought {x}", "New {x}", "Shopping"]
+      text: ["Bought {x} today.", "Gave in and bought {x}.", "Went to three shops for {x}."]
+      x: [wool socks, a proper umbrella, a desk lamp, light bulbs, a bread knife, seeds, winter gloves, a second-hand chair, batteries, a teapot]
+      tags: [errand]
