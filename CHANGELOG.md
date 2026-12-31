@@ -28,6 +28,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An answer that is only a number ("9025", "3:41", "$240") is given, instead of being rejected.
 - The language model could answer with a name from its own instructions. They no longer hold made-up names or facts.
 - A place mentioned in passing ("the garage behind the office") no longer hides every note that isn't about that place.
+- More times are understood in English questions: "three weeks ago", "two months ago", "last summer" (seasons are the
+  northern hemisphere's), "since June", "between May and July", "in March 2024".
 
 ## [0.7.1] - 2026-12-22
 

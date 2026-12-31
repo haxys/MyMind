@@ -8,6 +8,7 @@ Our own table handles the common relative phrases; dateparser handles absolute d
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -19,7 +20,9 @@ MONTHS = (
 )  # fmt: skip
 NUMBERS = {
     w: i for i, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"), 1)
-}
+} | {"a": 1, "an": 1, "a couple of": 2, "a few": 3}
+# The first month of each, in the northern hemisphere
+SEASONS = {"spring": 3, "summer": 6, "autumn": 9, "fall": 9, "winter": 12}
 
 # Fixed offsets in days from the day you spoke. "The other day" is vague; a few days ago is the best single guess.
 _OFFSETS = {
@@ -32,17 +35,24 @@ _OFFSETS = {
 _SPANS = ("recently", "lately", "this week", "this month", "last month", "this year", "last year")
 _DAYS = "|".join(WEEKDAYS)
 _MONTHS = "|".join(MONTHS)
-_COUNT = r"\d{1,2}|" + "|".join(NUMBERS)
-_PATTERN = re.compile(
-    r"\b(?:"
-    + "|".join(sorted((re.escape(p) for p in (*_OFFSETS, *_SPANS)), key=len, reverse=True))
-    + rf"|(?:{_COUNT}) days? ago"
+_SEASONS = "|".join(SEASONS)
+_YEAR = r"(?:19|20)\d\d"
+_COUNT = r"\d{1,2}|" + "|".join(sorted(NUMBERS, key=len, reverse=True))
+# (each is also matched whole, so groups are only counted there)
+_AGO = rf"({_COUNT}) (day|week|month|year)s? ago"
+_IN_MONTH = rf"(?:in|last|this) ({_MONTHS})(?: ({_YEAR}))?"  # not a bare month: "may" is usually the verb
+_SEASON = rf"(last|this|in the) ({_SEASONS})(?! of)"
+_DAY = (
+    "|".join(sorted((re.escape(p) for p in (*_OFFSETS, *_SPANS)), key=len, reverse=True))
+    + rf"|{_AGO}"
     + rf"|(?:last|next|on|this past|this) (?:{_DAYS})"
-    + rf"|(?:{_MONTHS}) \d{{1,2}}(?:st|nd|rd|th)?"
-    + rf"|(?:in|last|this) (?:{_MONTHS})"  # not a bare month: "may" is usually the verb
-    + r")\b",
-    re.IGNORECASE,
+    + rf"|(?:{_MONTHS}) \d{{1,2}}(?:st|nd|rd|th)?(?!\d)"
+    + rf"|{_IN_MONTH}|{_SEASON}"
 )
+# After "since" or "between", a month, a weekday or a year alone is a time too.
+_POINT = rf"{_DAY}|(?:{_MONTHS})(?: {_YEAR})?|(?:{_DAYS})|{_YEAR}"
+_STRETCHES = ("since ", "between ")
+_PATTERN = re.compile(rf"\b(?:since (?:{_POINT})|between (?:{_POINT}) and (?:{_POINT})|{_DAY})\b", re.IGNORECASE)
 
 
 def find_when(text: str, language: str = ENGLISH) -> str | None:
@@ -52,6 +62,11 @@ def find_when(text: str, language: str = ENGLISH) -> str | None:
         return None
     m = _PATTERN.search(text)
     return m.group(0) if m else None
+
+
+def replace_whens(text: str, replacement: Callable[[re.Match[str]], str]) -> str:
+    """`text` with each time phrase in it replaced (English only, as `find_when`)."""
+    return _PATTERN.sub(replacement, text)
 
 
 def _weekday(phrase: str, today: date, future: bool) -> date | None:
@@ -83,16 +98,34 @@ def resolve_when(
     today = spoken_at.date()
     if p in _OFFSETS:
         return today + timedelta(days=_OFFSETS[p])
-    if m := re.fullmatch(rf"({_COUNT}) days? ago", p):
-        n = int(m.group(1)) if m.group(1).isdigit() else NUMBERS[m.group(1)]
-        return today - timedelta(days=n)
-    if (day := _weekday(p, today, future)) is not None:
-        return day
-    return _absolute(p, spoken_at)
+    if ago := _ago(p):
+        return _back(today, *ago)
+    return _weekday(p, today, future) or _absolute(p, spoken_at)
+
+
+def _ago(phrase: str) -> tuple[int, str] | None:
+    """ "Three weeks ago" as (3, "week")."""
+    m = re.fullmatch(_AGO, phrase)
+    return (int(m.group(1)) if m.group(1).isdigit() else NUMBERS[m.group(1)], m.group(2)) if m else None
+
+
+def _back(today: date, n: int, unit: str) -> date:
+    if unit in ("day", "week"):
+        return today - timedelta(days=n * (7 if unit == "week" else 1))
+    months = today.year * 12 + today.month - 1 - n * (12 if unit == "year" else 1)
+    first = date(months // 12, months % 12 + 1, 1)
+    return min(first + timedelta(days=today.day - 1), _month(first)[1])  # a month ago from the 31st: its last day
+
+
+def exact_day(phrase: str, spoken_at: datetime, *, future: bool = False) -> date | None:
+    """The date `phrase` names, unless it's only roughly then ("the other day", "last week", "three weeks ago")."""
+    first, last = when_window(phrase, spoken_at) or (date.min, date.min)
+    return resolve_when(phrase, spoken_at, future=future) if last - first <= timedelta(days=2) else None
 
 
 def _absolute(phrase: str, spoken_at: datetime) -> date | None:
-    if not re.search(r"\d", phrase):  # dateparser reads too much into words alone ("recently", "banana")
+    # dateparser reads too much into words alone ("recently", "banana"), and a day into a stretch of time
+    if not re.search(r"\d", phrase) or phrase.startswith(_STRETCHES) or re.fullmatch(_IN_MONTH, phrase):
         return None
     return _parsed(phrase, spoken_at, ENGLISH)
 
@@ -131,11 +164,44 @@ def when_window(phrase: str | None, spoken_at: datetime, language: str = ENGLISH
     today = spoken_at.date()
     if (span := _span(p, today)) is not None:
         return span
-    if m := re.fullmatch(rf"({_COUNT}) days? ago", p):  # people round: give or take a day
-        n = int(m.group(1)) if m.group(1).isdigit() else NUMBERS[m.group(1)]
-        return today - timedelta(days=n + 1), today - timedelta(days=n - 1)
+    if p.startswith(_STRETCHES):
+        return _stretch(p, spoken_at)
+    if ago := _ago(p):
+        return _around(today, *ago)
     day = resolve_when(p, spoken_at)
     return (day, day) if day else None
+
+
+def _around(today: date, n: int, unit: str) -> Window:
+    """The days "three weeks ago" may mean: people round."""
+    day = _back(today, n, unit)
+    if unit == "year":
+        return date(day.year, 1, 1), date(day.year, 12, 31)
+    give = timedelta(days={"day": 1, "week": 3, "month": 15}[unit])
+    return day - give, min(day + give, today)
+
+
+def _stretch(p: str, spoken_at: datetime) -> Window | None:
+    """ "Since June": until today. "Between May and July": both included."""
+    kind, _, rest = p.partition(" ")
+    start, _, end = rest.partition(" and ")
+    first = _point(start, spoken_at)
+    last = _point(end, spoken_at) if kind == "between" else (spoken_at.date(), spoken_at.date())
+    if not first or not last:
+        return None
+    since, until = first[0], last[1]
+    if since > until:  # "between November and February": the November before. Or "between Friday and Monday"
+        since = _back(since, 1, "week" if since - until <= timedelta(days=7) else "year")
+    return (since, until) if since <= until else None
+
+
+def _point(p: str, spoken_at: datetime) -> Window | None:
+    """One end of "since…" or "between…": there a month or a year may stand alone."""
+    if re.fullmatch(_YEAR, p):
+        return date(int(p), 1, 1), date(int(p), 12, 31)
+    if re.fullmatch(rf"(?:{_MONTHS})(?: {_YEAR})?", p):
+        p = f"in {p}"
+    return when_window(p, spoken_at)
 
 
 def _span(p: str, today: date) -> Window | None:
@@ -154,11 +220,21 @@ def _span(p: str, today: date) -> Window | None:
     }
     if p in spans:
         return spans[p]
-    if m := re.fullmatch(rf"(?:in|last|this) ({_MONTHS})", p):  # the most recent one, this month included
+    if m := re.fullmatch(_IN_MONTH, p):  # with no year, the most recent one, this month included
         month = MONTHS.index(m.group(1)) + 1
-        year = today.year if month <= today.month else today.year - 1
+        year = int(m.group(2) or (today.year if month <= today.month else today.year - 1))
         return _month(date(year, month, 1))
+    if m := re.fullmatch(_SEASON, p):
+        return _season(SEASONS[m.group(2)], today, over=m.group(1) == "last")
     return None
+
+
+def _season(month: int, today: date, *, over: bool) -> Window:
+    """The most recent season starting in `month`, so far; `over`: the most recent that has ended."""
+    first = date(today.year, month, 1)
+    while first > today or (over and _month(first + timedelta(days=62))[1] >= today):
+        first = first.replace(year=first.year - 1)
+    return first, min(_month(first + timedelta(days=62))[1], today)
 
 
 def _month(day: date) -> Window:
