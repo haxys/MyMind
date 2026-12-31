@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Answers use every note that fits:** a question with several answers got only the first, or "My notes don't say."
 - "List every…", "Show me all…" and the like searched for those words too, which hid notes that fit and could put
   someone's page first. A note a little under the similarity cutoff is now found beside one that is over it.
+- A reply from a model that trails off into blank lines, as Gemma 4 can on Ollama, is cut short and read, instead of
+  being given up on after many seconds.
 - An answer that is only a number ("9025", "3:41", "$240") is given, instead of being rejected.
 - The language model could answer with a name from its own instructions. They no longer hold made-up names or facts.
 - A place mentioned in passing ("the garage behind the office") no longer hides the notes that aren't about any

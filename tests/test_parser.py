@@ -165,6 +165,20 @@ def test_a_thinking_model_answers_instead_of_thinking(llm_server):
     assert OpenAICompatClient(llm_server, "qwen3.5:2b").complete_json("s", "u", {}) == MOVIE
 
 
+@pytest.mark.parametrize("written", ['{"found": true, "answer": "Oakland."', '{"found": true, "answer": "Oakland.",'])
+def test_a_reply_that_trails_off_into_blank_lines_is_stopped_and_read(llm_server, written):
+    _Handler.reply = written + "\n" * 380  # as Gemma 4 did, until it ran out of tokens
+    reply = OpenAICompatClient(llm_server, "gemma4:e4b").complete_json("s", "u", {})
+    assert reply == {"found": True, "answer": "Oakland."}
+    assert any(stop in "\n" * 10 for stop in _Handler.received[0]["body"]["stop"])  # so it doesn't write them all
+
+
+def test_a_reply_cut_off_in_the_middle_of_a_word_is_a_failure(llm_server):
+    _Handler.reply = '{"found": true, "answer": "Oak'
+    with pytest.raises(LlmError):
+        OpenAICompatClient(llm_server, "m").complete_json("s", "u", {})
+
+
 def test_an_empty_answer_says_so(llm_server):
     _Handler.reply = ""
     with pytest.raises(LlmError, match="empty answer"):

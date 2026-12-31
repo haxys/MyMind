@@ -19,6 +19,9 @@ class LlmError(Exception):
 
 
 MAX_TOKENS = 400  # of a reply
+# Gemma 4 on Ollama can write blank lines after a value until it runs out of tokens (ollama/ollama#18567). JSON never
+# needs one: a line break within a text is written as \n.
+BLANK_LINES = "\n\n\n\n"
 
 
 class LlmClient(Protocol):
@@ -52,6 +55,7 @@ class OpenAICompatClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": temperature,
             "max_tokens": self.max_tokens,
+            "stop": [BLANK_LINES],
             "reasoning_effort": "none",  # a thinking model would spend max_tokens thinking and answer nothing
             "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         }
@@ -62,7 +66,7 @@ class OpenAICompatClient:
             content = choice["message"]["content"]
             if not content:
                 raise LlmError(f"{self.model}: empty answer (finish_reason: {choice.get('finish_reason')})")
-            data = json.loads(content)
+            data = _read(content)
         except httpx.ReadTimeout as e:
             raise LlmError(f"{self.model}: no answer within {self.timeout_s:g} s") from e
         except httpx.TransportError as e:
@@ -72,6 +76,14 @@ class OpenAICompatClient:
         if not isinstance(data, dict):
             raise LlmError(f"{self.model}: expected a JSON object, got {type(data).__name__}")
         return data
+
+
+def _read(content: str) -> Any:
+    """The JSON in a reply. One that stopped between two values is read as far as it got."""
+    try:
+        return json.loads(content)
+    except ValueError:
+        return json.loads(content.rstrip().removesuffix(",") + "}")
 
 
 WHO = """The person you are helping is {you}. In their words, "I", "me" and "my" are {you}; where their notes say {you},
