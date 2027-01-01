@@ -205,6 +205,13 @@ def test_the_last_time_can_be_asked_for_in_other_words(climbs, question):
     assert ask(climbs, question, model("when_last")).text == "The last time was September 30th."
 
 
+def test_each_note_is_checked_against_the_question_as_it_was_asked(climbs):
+    question = "How many climbs have I been on?"  # the model may name only the topic, which says less
+    llm = model(event="climbing")
+    ask(climbs, question, llm)
+    assert any("Went climbing." in asked and question in asked for asked in llm.asked)
+
+
 def test_if_the_model_leaves_out_what_is_counted_the_question_itself_is_checked_against(climbs):
     llm = model(event="I ... with ...")
     ask(climbs, HOW_MANY, llm)

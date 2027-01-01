@@ -54,7 +54,7 @@ queries:
   - {q: "Where does Mia work?", kind: changed, expect: [job], says: [aquarium]}
   - {q: "Who is my car insurance with?", kind: changed, expect: [insurer], says: [Pinecrest]}
   - {q: "When are Elena and Ravi getting married?", kind: changed, expect: [wedding], says: ["September 11", "11th of September"]}
-  - {q: "Do I like olives?", kind: changed, expect: [olives], says: ["yes", "I like olives", "do like olives", "now like", "started to like"]}
+  - {q: "Do I like olives?", kind: changed, expect: [olives], says: ["yes", "I like olives", "do like olives", "now like", "do like them", "started to like"]}
   - {q: "What does Dad's phone number end in?", kind: changed, expect: [number], says: ["0177"]}
   # --- one note answers
   - {q: "What's the name of Sam's friend with the beehives?", expect: [ines], says: [Ines]}

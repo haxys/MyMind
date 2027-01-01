@@ -62,7 +62,8 @@ class Counter:
         only_when = phrase if window is None else None
 
         def counts(note: NoteRow) -> bool:
-            return happened(llm, event, as_note(note, today, question=event), self._details(note), name, only_when)
+            shown = as_note(note, today, question=event)
+            return happened(llm, question, event, shown, self._details(note), name, only_when)
 
         return self._add_up(asked.asks, event, likely, counts)
 
