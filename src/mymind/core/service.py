@@ -287,6 +287,14 @@ class MemoryService:
         me = self.index.me()
         return me[0].path if me else self.set_me(title, device)
 
+    def bring_up(self, rel: str, wanted: bool, device: str | None = None) -> None:
+        """Let replays and interviews bring a note up, or not. A question finds it either way."""
+        with self.alone():
+            card = parse_card(self.vault.read(rel), fallback_title=Path(rel).stem)
+            if card.quiet == wanted:
+                message = f"{'bring up again' if wanted else 'keep quiet'}: {card.title}"
+                self.edit_card(rel, lambda c: c.kept_quiet(not wanted), signed(message, device))
+
     def is_stale(self, rel: str) -> bool:
         """The transcript was corrected after you edited the summary: the summary may be out of date."""
         return parse_card(self.vault.read(rel)).summary_state() == "stale"

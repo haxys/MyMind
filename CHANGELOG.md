@@ -6,9 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **"Take me back to Lisbon":** hear up to five notes about a place, a person, a time or anything else, one at a time, in
+  the words you said them in. "Next" goes on and "stop" ends it. "What did I think of it at the time?" reads the notes
+  from then instead of giving an answer.
+- **"Don't bring this up":** replays and interviews leave a note alone, and a question still finds it. For a person or a
+  place, the notes about them are left alone too. The web page has a button for it on every note.
 - **Promises and things to do:** "I told Theo I'd lend him the tent on Friday" is saved as a task, open until it's done.
   "What have I said I'd do?" reads out the open ones, soonest first. Saying you did one offers to mark it done, and an
-  answer about someone may end with the first thing you still have to do for them. A task's note has two new fields,
+  answer about someone may end with the first thing you still have to do for them (never one you don't want brought
+  up). A task's note has two new fields,
   `due` and `done`; an empty `done:` means it's still to do. Tasks you already have don't say whether they were done, so
   they're never read out as open; after your open ones, MyMind offers to go through them with you, and marks each only
   as you answer.
@@ -27,8 +33,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   page's settings. Any model Ollama doesn't have yet, from there or its own library, is now downloaded when you save,
   with progress and a Cancel button. MyMind switches once it has answered a test, and says how much memory it takes.
   `mymind setup` takes the same paths from the config.
+- **Compare speech engines on your own voice:** `mymind bench-hearing` makes sentences from the names in your notes,
+  `mymind-client record-sentences` records you reading them, and the first then shows how many words and names each
+  engine got right. The recordings are yours to keep or delete; nothing you say to MyMind is saved this way.
+- **Parakeet v3** as another speech engine on Apple Silicon (`stt-parakeet`). It isn't the default.
 
 ### Changed
+- Speech recognition is told the names you use most and most recently, not the first 60 it finds in your notes.
 - When the language model finds no answer, the closest note is read out, flagged as unsure, whenever it's close enough in
   meaning. Before, that took both searches ranking the same note first. It's never done for what you think or feel.
 - A new language model must answer in the form MyMind asks for, not just answer, before it's used. If a model can't be
@@ -39,11 +50,14 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
+- **Interview questions don't suggest things:** one that mentions something you never said, or that yes or no would
+  answer, is written again.
+- After updating, every note is indexed again once, which can take a few minutes.
 - A reply file for another language needs new entries, or replies are in English: `not_all_read`, `from_day`,
   `nothing_removed`, `counted`, `counted_at_least`, `last_time`, `let_me_count`, `couldnt_count`, `change_done`,
-  `change_to_do` and those under "things to do"; see `replies/en.yaml`. Its answers are in the old voice ("Your notes
-  don't say.") until you
-  edit `not_in_notes`. Its `second_person` list is no longer used.
+  `change_to_do`, `change_quiet`, `change_bring_up` and those under "things to do", "don't bring this up" and "taking
+  you back"; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you edit
+  `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.
 - `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up

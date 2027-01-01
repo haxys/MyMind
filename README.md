@@ -99,6 +99,11 @@ start it at login, `--at-boot` to start it with the computer).
 
 - The first transcription downloads the Whisper speech model (`small.en`, about 500 MB). On Apple Silicon,
   whisper.cpp (`--extra stt-whispercpp`) works too; set `[stt] backend` in the config to switch.
+- **Parakeet** is another speech engine to try on Apple Silicon (`--extra stt-parakeet`, or
+  `MYMIND_EXTRAS=stt-parakeet sh setup.sh` for the installed copy; then `[stt] backend = "parakeet"`). It downloads
+  2.5 GB, takes about 1.3 GB of memory where `small.en` takes about 0.5 GB, and works out which European language it
+  hears by itself. `mymind bench-hearing` compares engines on your own voice
+  (see [Testing](docs/testing.md#comparing-speech-engines)).
 - **Voice on a macOS server:** `[tts] backend = "say"` uses the system voices. To pick one, set `[tts] voice` to its name, such
   as `"Samantha"`; `say -v '?'` lists those installed, and more (including higher-quality "Premium" ones) are in
   System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
@@ -266,7 +271,8 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   waits for a yes. It won't overwrite an edit made since; the web UI's history can still restore any version.
 - **Be interviewed:** "Ask me something" (or "interview me") starts questions about the sparse parts of your notes:
   the ones with little written and few links, those you mention most first. The language model writes each question
-  from the note, and follow-ups from what you answer (without a model, fixed questions ask how you met someone, the
+  from the note, and follow-ups from what you answer. Questions are open, and one that suggests something you never
+  said is written again, as a question can plant a memory (without a model, fixed questions ask how you met someone, the
   story behind a place, or when something happened). Each answer is added to the card it's about, in your own words
   under the question (`## Interview`), and the next question follows (up to two more on the same subject, then
   another). A subject you've been asked about rests for a month. Something else said in between is handled as usual, and the question
@@ -275,6 +281,14 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   and asks its question again. MyMind never starts an interview by itself. Answers from before 0.6 are cards of
   their own: `mymind merge-answers`, on the server, shows which card each would move to, `--apply` moves them, and
   `--undo` takes that back.
+- **Hear it again:** "Take me back to Lisbon" (or to someone, a month, "the wedding") reads up to five of your notes, one at
+  a time, in the words you said them in, oldest first, each with the day you said it. "Next" goes on, "stop" ends it, as
+  does two minutes without a word. "What did I think of it at the time?" does the same for what you last asked about,
+  with the notes that say what you thought first in line. Nothing is summed up, and your to-dos are left out.
+- **"Don't bring this up":** replays and interviews then leave that note alone, while a question still finds it. "This" is
+  the note you just heard, or what an interview is asking about; or name it ("don't bring up the quarrel"). For
+  a person's or place's page, the notes about them are left alone too. "Undo" takes it back, and the web UI's **Bring up
+  again** does at any time (it's `bring_up: false` at the top of the note).
 - **Notes on people and places:** what you write on a person's or place's page ("We got together in June 2015") is
   found like any card when you ask about them.
 - **Web UI:** open `https://<server>:8443/` in a browser. The certificate is the server's own, so the browser warns

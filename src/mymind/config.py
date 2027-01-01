@@ -174,7 +174,7 @@ host   = "{host}"      # listen on the home network; use "127.0.0.1" for this ma
 port   = {port}
 
 [stt]
-backend = "{stt}"       # whispercpp | mlx | faster-whisper | dummy
+backend = "{stt}"       # whispercpp | mlx | faster-whisper | parakeet | dummy
 model   = "small.en"    # whisper model size or path
 language = "en"
 

@@ -16,6 +16,14 @@ _FILLER = re.compile(
 )  # "the page for Annabel", "Annabel's page", "the note about Arrival"
 
 
+def bare_name(target: str) -> str:
+    """ "The page for Annabel" -> "Annabel"."""
+    name = target.strip()
+    while (shorter := _FILLER.sub("", name).strip()) != name:
+        name = shorter
+    return name
+
+
 class Navigator:
     def __init__(self, memory: MemoryService, searcher: Searcher):
         self.memory = memory
@@ -23,14 +31,16 @@ class Navigator:
 
     def find(self, target: str, spoken_at: datetime) -> NoteRow | None:
         """The note named `target` (title, alias or file name), or else the card that best fits it, as a question."""
-        name = target.strip()
-        while (shorter := _FILLER.sub("", name).strip()) != name:
-            name = shorter
-        for candidate in (target.strip(), name):
-            if rows := self.memory.index.resolve(candidate):
-                return rows[0]
+        if note := self.named(target):
+            return note
+        name = bare_name(target)
         hits = self.searcher.ask(name, find_when(name), spoken_at, limit=1)
         return hits[0].note if hits else None
+
+    def named(self, target: str) -> NoteRow | None:
+        """The note whose title, alias or file name is `target`."""
+        candidates = (target.strip(), bare_name(target))
+        return next((rows[0] for c in candidates if (rows := self.memory.index.resolve(c))), None)
 
     def cards_about(self, page: NoteRow) -> list[NoteRow]:
         """The cards that link to a page or list it as a person, place or project; newest first."""

@@ -7,7 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import numpy as np
@@ -69,10 +69,9 @@ class Pipeline:
         turn = Turn(device=device)
         turn.timings["audio_s"] = round(audio.size / SAMPLE_RATE, 2)
         t0 = time.perf_counter()
+        names = self.mymind.index.names_by_use(date.today())
         with self._stt_lock:
-            turn.transcript = self.stt.transcribe(
-                audio, hints=self.mymind.index.entity_names(), language=self.language_of(device)
-            )
+            turn.transcript = self.stt.transcribe(audio, hints=names, language=self.language_of(device))
         turn.timings["stt_ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
         if self.keep_audio and audio.size:

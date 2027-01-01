@@ -194,6 +194,7 @@ function editing(on) {
   $("note-edit").hidden = !on;
   $("edit").hidden = on || !open || open.old;
   $("delete").hidden = on || !open || open.old;
+  $("bring-up").hidden = on || !open || open.old;
 }
 
 async function openNote(path, version) {
@@ -201,7 +202,10 @@ async function openNote(path, version) {
   if (version) q.set("version", version.sha);
   const n = await api("GET", `/api/note?${q}`);
   const current = version ? await api("GET", `/api/note?${new URLSearchParams({ path })}`) : n;
-  open = { path: n.path, title: current.title, version: current.version, base: current.text, old: Boolean(version) };
+  open = { path: n.path, title: current.title, version: current.version, base: current.text, old: Boolean(version),
+    quiet: current.meta.bring_up === false };
+  $("bring-up").textContent = open.quiet ? "Bring up again" : "Don't bring up";
+  $("quiet").hidden = !open.quiet;
   $("note-path").textContent = n.path;
   $("note-text").value = current.text;
   const links = showMeta(n);
@@ -291,6 +295,10 @@ $("delete").addEventListener("click", run(async () => {
   await search();
 }));
 
+$("bring-up").addEventListener("click", run(async () => {
+  await api("POST", "/api/bring-up", { path: open.path, version: open.version, wanted: open.quiet });
+  await openNote(open.path);
+}));
 $("undelete").addEventListener("click", run(async () => {
   await api("POST", "/api/restore", { path: deleted.path, sha: deleted.restore });
   $("deleted").hidden = true;

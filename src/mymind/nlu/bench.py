@@ -19,8 +19,10 @@ from .intents import (
     Guessed,
     Intent,
     InterviewAnswer,
+    KeepQuiet,
     Recall,
     Remember,
+    Replay,
     Skip,
     StartInterview,
     StopInterview,
@@ -51,6 +53,10 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one branch per intent
             return "yes" if yes else "no"
         case Delete():
             return "delete"
+        case KeepQuiet():
+            return "quiet"
+        case Replay():
+            return "replay"
         case Undo():
             return "undo"
         case Wrong():

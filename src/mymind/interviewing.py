@@ -15,7 +15,6 @@ from .dialogue import FiledAnswer, Session, Turn
 from .interview import Ask, Interview, QuestionSource
 from .nlu.intents import Remember, Skip, StartInterview, StopInterview
 from .noting import NoteTaker
-from .saying import Replies
 
 log = logging.getLogger(__name__)
 
@@ -51,15 +50,22 @@ class Interviewer:
             session.interview = Interview.start(self.questions, session.language)
         if session.interview is None:
             return Reply(session.say("nothing_to_ask"))
-        return self._ask(session.interview.question, session.say)
+        return Reply(session.interview.question.said(session.say))
 
     def _skip(self, session: Session) -> Reply:
         if session.interview is None:
             return Reply(session.say("nothing_to_skip"))
+        following = self.leave_subject(session)
+        return Reply(f"{session.say('skipped')} {following}" if session.interview else following)
+
+    def leave_subject(self, session: Session) -> str:
+        """Move on from what the open question is about: the next question, or that there is none."""
+        if session.interview is None:
+            return ""
         if (ask := session.interview.skip()) is None:
             session.interview = None
-            return Reply(session.say("all_asked"))
-        return self._ask(ask, session.say, session.say("skipped"))
+            return session.say("all_asked")
+        return ask.said(session.say)
 
     def take_answer(self, memory: Remember, interview: Interview, turn: Turn) -> Reply:
         """Add the answer to the card it was asked about, then ask the next question (after any names)."""
@@ -89,7 +95,7 @@ class Interviewer:
             return card.with_answer(question, draft.raw, day, named)
 
         message = signed(f"answer about {asked.about}", draft.device)
-        if note := self._asked_about(asked):
+        if note := self.asked_about(asked):
             rel = note.path
             self.memory.edit_card(rel, add, message)
         elif asked.kind in (EntityKind.PERSON, EntityKind.PLACE):
@@ -99,7 +105,7 @@ class Interviewer:
         turn.session.go(rel)
         return FiledAnswer(rel, asked, answered_section(question, draft.raw, day))
 
-    def _asked_about(self, asked: Ask) -> NoteRow | None:
+    def asked_about(self, asked: Ask) -> NoteRow | None:
         """The note a question was about, as it is now."""
         if asked.note and (note := self.memory.index.get(asked.note)):
             return note
@@ -111,10 +117,6 @@ class Interviewer:
     def _still_there(self, filed: FiledAnswer) -> bool:
         path = self.memory.vault.abs(filed.card)
         return path.exists() and filed.section in self.memory.vault.read(filed.card)
-
-    @staticmethod
-    def _ask(ask: Ask, say: Replies, said: str = "") -> Reply:
-        return Reply(f"{said} {ask.said(say)}".strip())
 
     def keep_open(self, reply: Reply, turn: Turn) -> Reply:
         """While an interview goes on, every reply leaves its question open, for as long as it waits."""

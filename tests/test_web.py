@@ -140,6 +140,24 @@ def test_a_deleted_note_is_gone_and_can_be_put_back(cfg, browser):
     assert (cfg.vault / path).read_text(encoding="utf-8") == note["text"]
 
 
+def test_a_note_can_be_kept_quiet_and_brought_up_again(cfg, browser):
+    _log_in(cfg, browser)
+    path = _paella_path(browser)
+
+    def bring_up(wanted, version):
+        body = {"path": path, "version": version, "wanted": wanted}
+        return browser.post("/api/bring-up", json=body, headers=SAFE)
+
+    before = browser.get("/api/note", params={"path": path}).json()
+    r = bring_up(False, before["version"])
+    quiet = browser.get("/api/note", params={"path": path}).json()
+    assert quiet["meta"]["bring_up"] is False
+    assert r.json()["version"] == quiet["version"]
+    assert bring_up(True, before["version"]).status_code == 409  # it changed since
+    bring_up(True, quiet["version"])
+    assert "bring_up" not in browser.get("/api/note", params={"path": path}).json()["meta"]
+
+
 def test_a_note_changed_since_it_was_opened_is_not_deleted(cfg, browser):
     _log_in(cfg, browser)
     path = _paella_path(browser)

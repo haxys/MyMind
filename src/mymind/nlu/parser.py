@@ -14,7 +14,7 @@ from typing import Any
 
 from ..core.card import CARD_TYPES
 from ..core.passages import terms
-from .intents import Guessed, Intent, InterviewAnswer, Recall, Remember, Undo, Unknown, Wrong
+from .intents import Guessed, Intent, InterviewAnswer, KeepQuiet, Recall, Remember, Undo, Unknown, Wrong
 from .llm import LlmClient, LlmError
 from .phrasebook import PhraseBook, phrases_for
 from .registry import SPECS, Situation, said, schema_and_menu, slots_of
@@ -155,11 +155,18 @@ class Parser:
         self.phrasebook = phrasebook
 
     def parse(
-        self, text: str, answering: str | None = None, *, confirming: bool = False, language: str = "en"
+        self,
+        text: str,
+        answering: str | None = None,
+        *,
+        confirming: bool = False,
+        replaying: bool = False,
+        language: str = "en",
     ) -> Intent:
         """`answering`: the interview question waiting for an answer, if any. What no phrase recognises is then
-        the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting."""
-        situation = Situation(confirming=confirming, interviewing=answering is not None)
+        the answer, unless the model says it isn't. `confirming`: a yes-or-no question is waiting.
+        `replaying`: so is the next note of a replay."""
+        situation = Situation(confirming=confirming, interviewing=answering is not None, replaying=replaying)
         intent = self.phrasebook(language).match(text, situation) or _asked(text)
         if answering and (intent is None or _maybe_answer(intent, text)):
             intent = self._answer(text, answering, language) or intent
@@ -223,6 +230,6 @@ class Parser:
         intent = spec.build(text, slots_of(spec, text, data))
         if intent is None:
             return Unknown(text)
-        if isinstance(intent, Undo | Wrong):  # changing what's saved on the model's word: ask first
+        if isinstance(intent, Undo | Wrong | KeepQuiet):  # changing what's saved on the model's word: ask first
             return Guessed(intent)
         return intent

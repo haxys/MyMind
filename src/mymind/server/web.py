@@ -61,6 +61,12 @@ class Resummarize(BaseModel):
     version: str  # the version you're looking at: a summary you edited since isn't replaced unseen
 
 
+class BringUp(BaseModel):
+    path: str
+    version: str
+    wanted: bool
+
+
 class RestoreRequest(BaseModel):
     path: str
     sha: str
@@ -242,6 +248,16 @@ def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str
     return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
 
 
+@router.post("/api/bring-up")
+def bring_up(req: BringUp, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
+    """Let replays and interviews bring this note up, or not."""
+    rel = note_path(s.memory, req.path)
+    with s.memory.alone():
+        _check_version(s.memory, rel, req.version)
+        s.memory.bring_up(rel, req.wanted, device)
+    return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
+
+
 @router.get("/api/history")
 def history(_device: DeviceDep, s: ServicesDep, path: str, n: int = 50) -> dict[str, Any]:
     rel = note_path(s.memory, path)
@@ -283,7 +299,7 @@ def set_language(
     name: str, req: LanguageRequest, _device: DeviceDep, devices: DevicesDep, s: ServicesDep
 ) -> dict[str, Any]:
     model = s.cfg.stt.model
-    if req.language and req.language != "en" and english_only(model):
+    if req.language and req.language != "en" and english_only(s.cfg.stt):
         raise HTTPException(409, f"The Whisper model {model} only hears English. Choose one without .en, like small.")
     if not devices.set_language(name, req.language or None):
         raise HTTPException(404, "no such device")

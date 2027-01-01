@@ -156,7 +156,13 @@ class VaultQuestions:
     def _gaps_by_turns(self) -> Iterator[Gap]:
         """Every gap, one of each kind in turn: a person, a place, an event, a person…"""
         kinds = (self._people(), self._places(), self._undated())
-        return (gap for gap in chain.from_iterable(zip_longest(*kinds)) if gap is not None)
+        quiet = self.index.kept_quiet()
+        gaps = (gap for gap in chain.from_iterable(zip_longest(*kinds)) if gap is not None)
+        return (gap for gap in gaps if not self._notes_of(gap) & quiet)
+
+    def _notes_of(self, gap: Gap) -> set[str]:
+        """The note a gap is in: the card itself, or the pages with that name."""
+        return {gap.note} if gap.note else {n.id for n in self.index.resolve(gap.about) if n.type == gap.kind}
 
     def _people(self) -> list[Gap]:
         """People named on several cards: family, or others whose notes don't say how you met; most mentioned first."""
@@ -210,16 +216,19 @@ def sparseness(c: Connected) -> float:
 
 
 def ranked(index: Index) -> list[Connected]:
-    """Every note, the most worth asking about first; never an answer, which would only be asked about again."""
-    notes = (c for c in index.connected() if not is_answer(c.note))
+    """Every note, the most worth asking about first; never an answer, which would only be asked about again, nor one
+    you don't want brought up."""
+    quiet = index.kept_quiet()
+    notes = (c for c in index.connected() if not is_answer(c.note) and c.note.id not in quiet)
     return sorted(notes, key=lambda c: (-sparseness(c), c.note.title))
 
 
 def topic_of(index: Index, c: Connected) -> Topic:
     """A note as the model is shown it, to ask about, with what the notes linked to it (either way) say: answers
     about it first, then what it links to, then the newest of those that link to it."""
-    note, own = c.note, len(c.related) - c.mentioned_in
+    note, own, quiet = c.note, len(c.related) - c.mentioned_in, index.kept_quiet()
     linked = [*c.related[:own], *sorted(c.related[own:], key=lambda r: (r.note and r.note.day) or "", reverse=True)]
+    linked = [r for r in linked if r.note is None or r.note.id not in quiet]  # or a question could bring them up
     linked.sort(key=lambda r: not (r.note and is_answer(r.note)))
     texts = [note.sections, *(r.note.sections for r in linked if r.note)]
     return Topic(

@@ -13,7 +13,7 @@ on each client OS after changes to the client:
 2. The shortcut is caught **and not typed into the app in front** (try it in a text editor).
 3. Press it: open chirp, the icon turns red (macOS shows its orange mic dot). Press again: close chirp, amber while
    it thinks, blue while it speaks.
-4. The transcript is right, including names already in the notes (they're given to Whisper as hints).
+4. The transcript is right, including names already in the notes (the ones used most and most recently are given to speech recognition as hints).
 5. Speed: the client log's `client_stop_to_first_audio_ms`. Target: under 2500 ms.
 6. Press once and wait: a warning chirp at 55 s, and the mic closes at 60 s.
 7. Stop the server, then talk: a "queued" chirp, a grey icon, and a `.wav` in the client's `queue/` folder.
@@ -202,7 +202,7 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 91 realistic utterances through the same parser the server uses, and scores intent,
+`mymind bench-parser` runs 99 realistic utterances through the same parser the server uses, and scores intent,
 card type, date and names, plus time per utterance (median and 95th percentile). Intent includes yes or no for the
 11 said while a question waits ("fo sho", "I'd rather not"), and whether a memory is about you. 18 are said right
 after an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual
@@ -244,6 +244,40 @@ Measured on an Apple Silicon server in January 2027; answers are on the simulate
 Loaded, Gemma took 12 GB there (`ollama ps`), so on a 16 GB computer it leaves little room for other programs.
 
 The Bonsai answers were measured before the last changes to search, so the two aren't strictly comparable.
+
+## Comparing speech engines
+
+`mymind bench-hearing` scores speech engines on sentences read aloud: words wrong, names right, and time per
+sentence, for each microphone, with the engine told your names and without. Recording takes about five minutes a
+microphone.
+
+1. On the server, make the sentences. There are about 30, with names from your notes, used often and rarely. Change
+   any that are awkward to say, but don't add or remove lines once you've recorded.
+
+   ```bash
+   mymind bench-hearing ~/mymind-hearing
+   ```
+
+2. Record them with each microphone you use, in the room where you use it, speaking as you would to MyMind. On another
+   computer, copy `sentences.txt` there first. Choose a microphone with `--device` (`mymind-client devices` lists them).
+   Enter starts and stops each one. Stop whenever you like: run it again and it goes on with those left. To redo one
+   later, delete its `.wav`.
+
+   ```bash
+   mymind-client record-sentences ~/mymind-hearing/sentences.txt --microphone desk
+   ```
+
+3. Put every `.wav` into the server's `~/mymind-hearing`. Keep the folder out of the source folder and out of your
+   notes: it's your voice and real names. Delete it when you've finished.
+4. Compare. `-v` lists each mistake. To try Parakeet without changing the installed copy, run this from the source
+   folder; it downloads 2.5 GB the first time.
+
+   ```bash
+   uv run --extra server --extra stt-mlx --extra stt-parakeet mymind bench-hearing ~/mymind-hearing --engine mlx:small.en --engine mlx:medium.en --engine parakeet -v
+   ```
+
+After switching from Whisper to Parakeet in the web page's settings, restart the server: MLX keeps the Whisper model
+in memory until then.
 
 ## Search evaluation
 
@@ -345,15 +379,19 @@ With a client paired, say each and check the spoken reply and the note in the we
     minute, "And who was with me?": "Zanele", with the day. Then, still within a minute, "Who made paella?": answered
     about the paella, not the climb. Wait more than a minute after a question, then "And who was with me?": it
     doesn't know what you mean.
-11. With the simulated year as the vault (see "Search evaluation"), "How many times have I been climbing in 2026?": "Let
+11. "Take me back to Lisbon.": how many notes, the first as you said it, with its day, then "Next?". "Next" reads another.
+    "Don't bring this up.": it names that note and offers the next; "stop" ends it. "Take me back to Lisbon." again: that
+    note is skipped. Ask about it: it's still found. Its page in the web UI has **Bring up again**.
+12. "When did I go to Lisbon?", then "What did I think of it at the time?": notes from then, oldest first, in your words.
+13. With the simulated year as the vault (see "Search evaluation"), "How many times have I been climbing in 2026?": "Let
     me count." is heard soon, the icon goes on thinking, and then the number, with the day of the latest.
-12. "I told Theo I'd lend him the tent on Friday.": the note has `type: task`, a `due` date and an empty `done:`. Then
+14. "I told Theo I'd lend him the tent on Friday.": the note has `type: task`, a `due` date and an empty `done:`. Then
     "What have I said I'd do?": it's read out with its date. "I lent Theo the tent.": it asks whether that's done; "yes",
     and the question no longer lists it. "Undo": it's listed again. Then ask something about Theo that your notes
     answer: the answer ends with the tent, and the same question again doesn't.
-13. With a few tasks whose notes have no `done:` line, "What have I said I'd do?" ends by offering to go through them.
+15. With a few tasks whose notes have no `done:` line, "What have I said I'd do?" ends by offering to go through them.
     "Yes", then answer yes, no, "skip" and "stop": only those answered yes or no changed, and "undo" takes back the last.
-14. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+16. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 
@@ -378,8 +416,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
    know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
 2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. Theo's
    page now has an `## Interview` section with the question, the date and your words, and no new card was made.
-   Check that no question assumes a detail your notes don't have, and that each is about its own subject rather than
-   someone or something linked to it (the server log says "sent back" for each one that was written again).
+   Check that no question assumes or suggests a detail your notes don't have, that yes or no answers none, and that
+   each is about its own subject rather than someone or something linked to it (the server log says "sent back" for each one that was written again).
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.
@@ -389,8 +427,10 @@ vault works), say each and check the spoken reply and the notes in the web UI:
 6. "Skip." A question on another subject. Start a new interview later: the skipped subject isn't asked about.
 7. "Undo" right after an answer removes it from the card, and asks its question again.
    Then ask "How did I meet Theo?" about an answer you kept: the reply comes from his page.
-8. "That's enough." "OK.", and the icon goes back to idle.
-9. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
+8. "Don't bring this up.": it names who or what it was asking about, and asks about something else. A later interview
+   never asks about it.
+9. "That's enough." "OK.", and the icon goes back to idle.
+10. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
    what you say next is handled as usual.
 
 Before the spoken run, `uv run mymind bench-questions -n 10` prints the questions the model would open with for the

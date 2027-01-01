@@ -7,6 +7,7 @@
 # It installs uv (https://docs.astral.sh/uv/) if need be, which brings its own Python; then MyMind from this folder
 # (or from MYMIND_FROM: another folder, or a git URL), with the speech package that suits this computer; then runs
 # `mymind setup`. Run it again at any time: it installs this copy over the last one and keeps your settings.
+# MYMIND_EXTRAS adds packages it wouldn't choose: MYMIND_EXTRAS=stt-parakeet sh setup.sh
 set -eu
 
 case "${1:-}" in
@@ -36,6 +37,10 @@ elif [ "$(uname -s)" = Darwin ]; then
   fi
 else
   extras=server,client,stt-faster,tts-piper
+fi
+
+if [ -n "${MYMIND_EXTRAS:-}" ]; then
+  extras=$extras,$MYMIND_EXTRAS
 fi
 
 from=${MYMIND_FROM:-$(cd "$(dirname "$0")" && pwd)}

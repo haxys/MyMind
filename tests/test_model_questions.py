@@ -36,14 +36,17 @@ class Clock:
 class Writer:
     """A model that writes interview questions: the ones given, in turn, or else one about the note's title.
     Records what it was shown and how freely it was asked to write. Asked whether a question is about its subject, it
-    says no to those in `strays`, which may give what it says each is about instead (Bob, otherwise)."""
+    says no to those in `strays`, which may give what it says each is about instead (Bob, otherwise). `details`: what it
+    says each question suggests; `closed`: the questions it says yes or no would answer."""
 
     name = "fake-writer"
 
-    def __init__(self, *questions, error=False, strays=()):
+    def __init__(self, *questions, error=False, strays=(), details=None, closed=()):
         self.questions = list(questions)
         self.error = error
         self.strays = strays
+        self.details = details or {}
+        self.closed = closed
         self.shown: list[str] = []
         self.temperatures: list[float] = []
 
@@ -52,7 +55,12 @@ class Writer:
             question = user.rpartition("question: ")[2]
             about = self.strays.get(question, "Bob") if isinstance(self.strays, dict) else "Bob"
             stray = question in self.strays
-            return {"mainly_about": about if stray else "the subject", "about_subject": not stray}
+            return {
+                "mainly_about": about if stray else "the subject",
+                "about_subject": not stray,
+                "details": self.details.get(question, []),
+                "yes_or_no": question in self.closed,
+            }
         self.shown.append(f"{system}\n{user}")
         self.temperatures.append(temperature)
         if self.error:
@@ -335,6 +343,55 @@ def test_a_model_that_cant_stay_on_the_subject_asks_plainly(memory, tmp_path):
     ask = source(acquaintances(memory), tmp_path, model).new_subject()
     assert ask is not None
     assert ask.text == TEMPLATE.format("Alice")
+
+
+# ---------------------------------------------------------------- nothing planted (a question can change a memory)
+OPEN = "What do you remember about the lake?"
+
+
+def lake(memory):
+    page(memory, EntityKind.PLACE, "The lake", "We went hiking there with Bob.")
+
+
+@pytest.mark.parametrize(
+    ("question", "detail"),
+    [("How was the snorkeling at the lake?", "snorkeling"), ("What did Zanele do at the lake?", "Zanele")],
+)
+def test_a_question_that_suggests_what_you_never_said_is_sent_back(memory, tmp_path, question, detail):
+    lake(memory)
+    writer = Writer(question, OPEN, details={question: [detail]})
+    assert source(memory, tmp_path, writer).new_subject().text == OPEN
+    assert f"never mentioned {detail}" in writer.shown[-1]
+
+
+@pytest.mark.parametrize(
+    ("question", "detail"),
+    [("How was the hike at the lake?", "hike"), ("What did Bob do at the lake?", "Bob"), (OPEN, "swimming")],
+)
+def test_a_detail_from_your_notes_or_that_isnt_in_the_question_is_no_reason_to(memory, tmp_path, question, detail):
+    lake(memory)
+    writer = Writer(question, details={question: [detail]})
+    assert source(memory, tmp_path, writer).new_subject().text == question
+
+
+def test_what_you_just_answered_can_be_asked_about(memory, tmp_path):
+    lake(memory)
+    follow_up = "How was the snorkeling?"
+    questions = source(memory, tmp_path, Writer(OPEN, follow_up, details={follow_up: ["snorkeling"]}))
+    assert questions.follow_up(questions.new_subject(), "We tried snorkeling.").text == follow_up
+
+
+def test_a_question_yes_or_no_would_answer_is_sent_back(memory, tmp_path):
+    lake(memory)
+    closed = "Did you like the lake?"
+    assert source(memory, tmp_path, Writer(closed, OPEN, closed=[closed])).new_subject().text == OPEN
+
+
+def test_a_model_that_keeps_suggesting_things_asks_plainly(memory, tmp_path):
+    lake(memory)
+    planted = {q: ["snorkeling"] for q in ("How was the snorkeling?", "Who went snorkeling?")}
+    ask = source(memory, tmp_path, Writer(*planted, details=planted)).new_subject()
+    assert ask.text == "Tell me something about The lake."
 
 
 def test_of_another_page_the_model_reads_only_what_concerns_the_subject(memory, tmp_path):

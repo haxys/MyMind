@@ -147,7 +147,7 @@ def test_each_subject_has_two_follow_ups(memory, tmp_path, clock):
     interview = Interview.start(questions(memory, tmp_path, clock))
     assert interview is not None
     assert interview.question.text == "How did you meet Bob?"
-    assert interview.answered("At the gym.").text == "What do you and Bob like doing together?"
+    assert interview.answered("At the gym.").text == "What have you and Bob done together?"
     assert interview.answered("Climbing.").text == "What's a moment with Bob you'd like to keep?"
     assert interview.answered("Topping out on the arete.") is None
 
@@ -160,7 +160,7 @@ def test_an_answered_question_is_never_asked_again(memory, tmp_path, clock):
     interview.answered("At the gym.")
     again = Interview.start(questions(memory, tmp_path, clock))  # later: a new interview, a restarted server
     assert again is not None
-    assert again.question.text == "What do you and Bob like doing together?"  # the first not yet answered
+    assert again.question.text == "What have you and Bob done together?"  # the first not yet answered
 
 
 def test_a_question_left_unanswered_can_come_back(memory, tmp_path, clock):

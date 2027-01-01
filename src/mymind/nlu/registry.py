@@ -15,8 +15,10 @@ from .intents import (
     Confirm,
     Delete,
     Intent,
+    KeepQuiet,
     Recall,
     Remember,
+    Replay,
     Skip,
     StartInterview,
     StopInterview,
@@ -32,6 +34,7 @@ class Situation:
 
     confirming: bool = False  # a yes-or-no question
     interviewing: bool = False  # an interview question
+    replaying: bool = False  # the next note of a replay
 
 
 NOTHING_WAITING = Situation()
@@ -66,7 +69,7 @@ class IntentSpec:
         return (*(s.name for s in self.slots), *self.phrase_slots)
 
 
-TARGET = Slot("target", "the note or page to delete, as named")
+TARGET = Slot("target", "the note or page meant, as named")
 
 
 def _const(intent: Intent) -> Callable[[str, Slots], Intent]:
@@ -91,8 +94,27 @@ def _delete(_text: str, slots: Slots) -> Intent:
     return Delete(None if not target or _THIS.fullmatch(target) else target)
 
 
-def _in_interview(s: Situation) -> bool:
-    return s.interviewing
+def _keep_quiet(_text: str, slots: Slots) -> Intent:
+    target = slots.get("target")
+    return KeepQuiet(None if not target or _THIS.fullmatch(target) else target)
+
+
+_BEFORE = re.compile(r"this|that|it|there|then|him|her|them", re.IGNORECASE)
+
+
+def _replay(_text: str, slots: Slots) -> Intent:
+    """ "What did I think of it at the time?": no subject (it's what was asked about just before)."""
+    subject = slots.get("subject")
+    return Replay(None if not subject or _BEFORE.fullmatch(subject) else subject, slots.get("thought"))
+
+
+def _goes_on(s: Situation) -> bool:
+    """Something with a next one: an interview or a replay."""
+    return s.interviewing or s.replaying
+
+
+def _yes_or_no(s: Situation) -> bool:
+    return s.confirming or s.replaying
 
 
 def _nothing_asked(s: Situation) -> bool:
@@ -108,19 +130,25 @@ REGISTRY: tuple[IntentSpec, ...] = (
                lambda text, _s: Recall(question=text), phrase_slots=("asks",)),
     IntentSpec("delete", "they ask to delete a note or page and say which (\"delete the note about the boiler\")",
                _delete, (TARGET,), applies=_nothing_asked),  # always asked about first, like a link
+    IntentSpec("replay", "they ask to hear old memories again as they told them, to relive a time, a place or someone "
+               "(\"take me back to the summer we met\")", _replay,
+               (Slot("subject", "who, where, when or what the memories to hear again are about, as said"),),
+               applies=_nothing_asked, phrase_slots=("thought",)),
+    IntentSpec("keep_quiet", "they don't want to be reminded of something again (\"don't bring that up\")",
+               _keep_quiet, (TARGET,), changes=True, applies=_nothing_asked),
     IntentSpec("undo", "they plainly ask to undo or take back what they just did (\"undo that\", \"scrap that\")",
                _const(Undo()), changes=True, applies=_nothing_asked),
     IntentSpec("wrong", "they say that what MyMind just said or did is wrong (\"that's not right\")",
                _const(Wrong()), changes=True, applies=_nothing_asked),
     IntentSpec("start_interview", "they ask MyMind to ask them questions (\"ask me something\", \"interview me\")",
                _const(StartInterview()), applies=lambda s: not (s.interviewing or s.confirming)),
-    IntentSpec("skip", "they want to skip this question (\"next\", \"a different one\")", _const(Skip()),
-               applies=_in_interview),
-    IntentSpec("stop_interview", "they want the questions to stop", _const(StopInterview()), applies=_in_interview),
+    IntentSpec("skip", "they want to skip this one (\"next\", \"a different one\")", _const(Skip()),
+               applies=_goes_on),
+    IntentSpec("stop_interview", "they want this to stop", _const(StopInterview()), applies=_goes_on),
     IntentSpec("agree", "they say yes to the question just asked, in any words (\"sure\", \"sounds good\")",
-               _const(Confirm(yes=True)), applies=lambda s: s.confirming),
+               _const(Confirm(yes=True)), applies=_yes_or_no),
     IntentSpec("decline", "they say no to the question just asked, or would rather not (\"better not\", \"leave it\")",
-               _const(Confirm(yes=False)), applies=lambda s: s.confirming),
+               _const(Confirm(yes=False)), applies=_yes_or_no),
     IntentSpec("other", "anything else, such as filler or hesitation (\"um, wait\")", lambda text, _s: Unknown(text)),
 )  # fmt: skip
 

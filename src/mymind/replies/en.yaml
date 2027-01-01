@@ -44,6 +44,8 @@ change_answer: your answer about {of}
 change_correct: correcting {of} to {to}
 change_link: linking {of} to {to}
 change_me: making {of} your own page
+change_quiet: not bringing up {of}
+change_bring_up: bringing up {of} again
 change_merge: moving your interview answers onto their cards
 change_other: your last change
 fixed_name: "Fixed: {name}."
@@ -57,6 +59,22 @@ cards_mention:
   other: "{n} cards mention {title}; they'll keep the name."
 deleted: Deleted {title}. Say "undo" to bring it back.
 kept_it: OK, I kept it.
+
+# --- "don't bring this up"
+ask_quiet: Stop bringing up {title}?
+quieted: OK, I won't bring up {title}. You can still ask about it.
+quieted_page: OK, I won't bring up {title}, or notes about {title}. You can still ask.
+quiet_which: Say which note, by what it's about.
+
+# --- taking you back
+# said before the first note of a replay; each note is then read as `dated`, below
+replay_notes:
+  one: "{n} note."
+  other: "{n} notes, oldest first."
+replay_more: "{said} There's more in the note."
+replay_next: Next?
+replay_nothing: I don't have anything to read out about that.
+replay_which: Say who, where or when to take you back to.
 
 # --- pages and you
 page_created: Created a page for {name}.
@@ -116,7 +134,7 @@ vague_question: What does {name} mean to you?
 saved_answer: Saved as your answer about {topic}.
 person_meet: How did you meet {name}?
 person_meet_topic: meeting {name}
-person_together: What do you and {name} like doing together?
+person_together: What have you and {name} done together?
 person_together_topic: what you and {name} do together
 person_moment: What's a moment with {name} you'd like to keep?
 person_moment_topic: a moment with {name}
@@ -130,13 +148,13 @@ place_story: What's the story behind {name}?
 place_story_topic: "{name}"
 place_last: When were you last there?
 place_last_topic: when you were last at {name}
-place_with: Who were you there with?
+place_with: Who, if anyone, were you there with?
 place_with_topic: who you were at {name} with
 card_when: "When did this happen: {name}?"
 card_when_topic: when {name} happened
 card_who: Who was there?
 card_who_topic: who was there for {name}
-card_memorable: What made it memorable?
+card_memorable: What else do you remember about it?
 card_memorable_topic: "{name}"
 
 # --- answers

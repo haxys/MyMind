@@ -115,6 +115,12 @@ def test_an_english_only_whisper_model_cant_listen_for_another_language(cfg, cli
     assert "small.en" in r.json()["detail"]
 
 
+def test_a_whisper_models_name_doesnt_limit_parakeet(cfg, client):
+    cfg.stt.backend, cfg.stt.model = "parakeet", "small.en"
+    h = _pair(cfg, client, "kitchen")
+    assert _language(client, h, "kitchen", "de").status_code == 200
+
+
 def test_an_unknown_device_has_no_language_to_set(cfg, client):
     cfg.stt.model = "small"
     h = _pair(cfg, client, "kitchen")

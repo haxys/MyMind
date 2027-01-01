@@ -26,7 +26,7 @@ from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS notes(
     created TEXT, occurred TEXT, summary TEXT, raw TEXT, sections TEXT, mtime REAL, hash TEXT,
     dated INTEGER NOT NULL,  -- the note says when it happened (else `occurred` is when it was written)
     task TEXT, due TEXT, done TEXT,  -- a task's state (TaskState), the day it's due and the day it was done
-    me INTEGER NOT NULL DEFAULT 0  -- a person page marked `me: true`: the person using MyMind
+    me INTEGER NOT NULL DEFAULT 0,  -- a person page marked `me: true`: the person using MyMind
+    quiet INTEGER NOT NULL DEFAULT 0  -- marked `bring_up: false`: replays and interviews leave it alone
 );
 CREATE INDEX IF NOT EXISTS notes_occurred ON notes(occurred);
 CREATE TABLE IF NOT EXISTS note_keys(note_id TEXT NOT NULL, key TEXT NOT NULL);
@@ -88,6 +89,7 @@ _VECTOR_SQL = (
 _UNEMBEDDED_SQL = (
     "SELECT id, title, summary, raw, sections FROM notes WHERE id NOT IN (SELECT note_id FROM note_vec) LIMIT ?"
 )
+RECENT_DAYS = 30  # a mention this old counts half as much as one from today
 EMBED_CHARS = 2000  # of a card's text in one vector: enough for a passage's gist
 _FILTER_ONLY_SQL = "SELECT n.* FROM notes n WHERE" + _FILTERS + " ORDER BY n.occurred DESC LIMIT ?"  # noqa: S608
 _RECENT_SQL = (
@@ -313,7 +315,7 @@ class Index:
             occurred = said or due or _iso_date(created)
             self.db.execute(
                 "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, sections,"
-                " mtime, hash, dated, task, due, done, me) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " mtime, hash, dated, task, due, done, me, quiet) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     note_id,
                     relpath,
@@ -331,6 +333,7 @@ class Index:
                     due,
                     _iso_date(card.meta.get(DONE)),
                     card.meta.get("me") is True and note_type == EntityKind.PERSON.value,
+                    card.quiet,
                 ),
             )
             keys = _Keys()
@@ -432,6 +435,20 @@ class Index:
             rows = self.db.execute("SELECT * FROM notes WHERE me ORDER BY mtime DESC").fetchall()
         return [self._row(r) for r in rows]
 
+    def kept_quiet(self) -> set[str]:
+        """Ids of the notes not to bring up unasked: those marked so, and every note that lists or links to a page
+        marked so. Your own page speaks for itself only, or nearly everything would go quiet with it."""
+        with self._lock:
+            marked = self.db.execute("SELECT id FROM notes WHERE quiet").fetchall()
+            about = self.db.execute(
+                "WITH named AS (SELECT k.key FROM note_keys k JOIN notes n ON n.id = k.note_id"
+                "               WHERE n.quiet AND NOT n.me AND n.type IN (SELECT value FROM json_each(?)))"
+                " SELECT note_id FROM note_entities WHERE key IN named"
+                " UNION SELECT src_id FROM links WHERE target_key IN named",
+                (json.dumps(ENTITY_TYPES),),
+            ).fetchall()
+        return {r[0] for r in (*marked, *about)}
+
     def resolve(self, name: str) -> list[NoteRow]:
         """Notes whose title, filename, alias or id matches `name` (case-insensitive)."""
         with self._lock:
@@ -446,17 +463,21 @@ class Index:
             rows = self.db.execute("SELECT type, COUNT(*) AS c FROM notes GROUP BY type").fetchall()
         return {r["type"]: r["c"] for r in rows}
 
-    def entity_names(self) -> list[str]:
-        """Names of people, places and projects (pages and names used on cards): speech-recognition hints."""
+    def names_by_use(self, today: date) -> list[str]:
+        """People, places and projects (pages, and names used on cards), the likeliest to come up first: each note
+        mentioning one counts, a recent note for more than an old one. A page nothing mentions comes last."""
+        uses = {name: notes for kind in ENTITY_TYPES for name, notes in self.mentions(kind).items()}
         with self._lock:
-            pages = self.db.execute(
-                "SELECT title FROM notes WHERE type IN (SELECT value FROM json_each(?))", (json.dumps(ENTITY_TYPES),)
-            ).fetchall()
-            used = self.db.execute("SELECT DISTINCT name FROM note_entities").fetchall()
-        seen: dict[str, str] = {}
-        for (name,) in [*pages, *used]:
-            seen.setdefault(name.lower(), name)
-        return list(seen.values())
+            written = dict(self.db.execute("SELECT id, substr(created, 1, 10) FROM notes").fetchall())
+
+        def weight(note_id: str) -> float:
+            try:
+                age = max((today - date.fromisoformat(written.get(note_id) or "")).days, 0)
+            except ValueError:  # undated: as good as never
+                return 0.0
+            return 1 / (1 + age / RECENT_DAYS)
+
+        return sorted(uses, key=lambda name: -sum(map(weight, uses[name])))
 
     def entities(self) -> list[KnownEntity]:
         with self._lock:

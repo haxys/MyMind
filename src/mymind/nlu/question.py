@@ -26,6 +26,7 @@ RELATED = 10  # linked notes shown with it
 RELATED_CHARS = 300  # of each
 SAME_QUESTION = 85  # out of 100: questions this alike, naming the same people and places, ask the same thing
 
+STEM = 5  # words that start with the same letters, this many, are taken for forms of one word
 SAME_REST = 80  # out of 100: how alike, word for word, once the subject's name is left out
 
 ENTITY_KINDS = frozenset(k.value for k in EntityKind)
@@ -48,8 +49,11 @@ You get the note to ask about, some background from notes linked to it, and what
   spoken to them ("you", "your").
 - Build on their last answer when there is one, without asking what they already said.
 - Questions written in the notes have been answered: never ask one again, even in other words.
-- Use only names and details that appear in the note, the background or their answers. Never assume a detail
-  they haven't given (don't ask "how was the snorkeling?" if no one mentioned snorkeling).
+- Use only names and details that appear in the note, the background or their answers. Never assume or suggest a
+  detail they haven't given, not even as a guess: a question can plant a memory of something that never happened. Don't
+  ask "how was the snorkeling?" or "did you go snorkeling?" if no one mentioned snorkeling, nor "why did you
+  love it?" if they didn't say they did.
+- Ask openly (what, who, how, where), never something that yes or no would answer.
 - One question only, no preamble, no note numbers, no brackets.
 {ending}- Write the question in {language}.
 Reply with JSON only."""
@@ -64,8 +68,10 @@ ABOUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "mainly_about": {"type": "string", "maxLength": ABOUT_CHARS},  # said first, so the verdict follows from it
         "about_subject": {"type": "boolean"},
+        "details": {"type": "array", "items": {"type": "string", "maxLength": ABOUT_CHARS}, "maxItems": 3},
+        "yes_or_no": {"type": "boolean"},
     },
-    "required": ["mainly_about", "about_subject"],
+    "required": ["mainly_about", "about_subject", "details", "yes_or_no"],
 }
 
 ABOUT_PROMPT = """You check a question that someone is about to be asked. Is this question about the subject?
@@ -74,12 +80,15 @@ ABOUT_PROMPT = """You check a question that someone is about to be asked. Is thi
 - Every question is put to the person being asked, so "What was it like for you?" isn't about them: name them only
   if the subject is the person being asked.
 - "She", "it" or "there" is the subject, unless what was just said makes it someone or something else.
+- details: the names, things, activities and feelings the question takes as given or suggests, each in the question's
+  own words, leaving out the subject itself. Most questions have none.
+- yes_or_no: true only if "yes" or "no" alone would answer it.
 Examples:
-subject: Alice (person). "How did meeting Bob through Alice change you?" -> Bob, false
-subject: Alice (person). "What do you admire most about Alice?" -> Alice, true
-subject: The lake house (place). "What does Bob do for a living?" -> Bob, false
-subject: The lake house (place). "What did you and Bob do at the lake house?" -> time at the lake house, true
-subject: Dinner with Bob (event). "What did you talk about?" -> the dinner, true
+subject: Alice (person). "How did meeting Bob through Alice change you?" -> Bob, false, ["Bob"], false
+subject: Alice (person). "What do you remember most about Alice?" -> Alice, true, [], false
+subject: The lake house (place). "What does Bob do for a living?" -> Bob, false, ["Bob"], false
+subject: The lake house (place). "Did you go sailing at the lake house?" -> the lake house, true, ["sailing"], true
+subject: Dinner with Bob (event). "What did you talk about?" -> the dinner, true, [], false
 Reply with JSON only."""
 
 
@@ -128,8 +137,8 @@ class QuestionWriter:
         return None
 
     def _wrong_with(self, question: str, topic: Topic, said: Sequence[tuple[str, str]]) -> str | None:
-        """Why `question` won't do, as told to the model: it was answered before, or isn't about `topic`. None if it
-        will, or if the model didn't say."""
+        """Why `question` won't do, as told to the model: it was answered before, isn't about `topic`, suggests
+        something you never said, or can be answered with a yes. None if it will do, or if the model didn't say."""
         if any(_same_question(question, q) for q in (*topic.asked, *(q for q, _ in said))):
             return "They have already answered that. Ask something else."
         lines = [f"subject: {_subject(topic)} ({topic.kind})"]
@@ -141,9 +150,13 @@ class QuestionWriter:
             return None
         about = str(data.get("mainly_about") or "")
         # A small model often names the subject itself, then says the question isn't about it: the name is right
-        if data.get("about_subject") is not False or _is_subject(about, question, topic):
-            return None
-        return f"That is about {about or 'something else'}. Ask about {topic.title}."
+        if data.get("about_subject") is False and not _is_subject(about, question, topic):
+            return f"That is about {about or 'something else'}. Ask about {topic.title}."
+        if planted := _planted(data.get("details"), question, topic, said):
+            return f"They never mentioned {planted}: leave it out."
+        if data.get("yes_or_no") is True:
+            return "Yes or no would answer that. Ask an open question."
+        return None
 
     def _written(self, prompt: str, language: str, *, opening: bool) -> str | None:
         """What the model asks, if it can be asked aloud."""
@@ -166,6 +179,26 @@ class QuestionWriter:
             log.warning("the model's interview question can't be asked: %r", question)
             return None
         return question
+
+
+def _planted(details: Any, question: str, topic: Topic, said: Sequence[tuple[str, str]]) -> str | None:
+    """The first of the details the model found in `question` that no note or answer has a word of: asking about it
+    could plant it. The model only points them out; whether they were ever said is looked up, as small models misjudge
+    that."""
+    linked = [f"{r.title}\n{r.text}" for r in topic.related]
+    known = terms("\n".join([topic.title, topic.text, *linked, *(a for _, a in said)]))
+    for detail in details if isinstance(details, list) else []:
+        words = terms(detail) & terms(question) if isinstance(detail, str) else set()
+        if words and not any(_same_word(w, k) for w in words for k in known):
+            return str(detail)
+    return None
+
+
+def _same_word(a: str, b: str) -> bool:
+    """Alike but for an ending ("hike", "hiking"), in any language."""
+    short, long = sorted((a, b), key=len)
+    stem = short.removesuffix("e")
+    return a == b or (len(stem) >= 3 and long.startswith(stem)) or (len(short) >= STEM and a[:STEM] == b[:STEM])
 
 
 def _askable(question: str) -> bool:

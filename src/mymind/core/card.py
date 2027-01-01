@@ -75,6 +75,8 @@ def answered_section(question: str, answer: str, day: str) -> str:
     return f"### {' '.join(question.split())}\n\n*{day}*\n\n{words}"  # (a "#" of yours isn't a heading)
 
 
+BRING_UP = "bring_up"  # frontmatter: false on a note replays and interviews leave alone (a question still finds it)
+
 GENERATED = "generated"  # frontmatter: fingerprints of the transcript and the summary made from it
 SummaryState = Literal["untracked", "current", "rewrite", "stale"]
 
@@ -142,6 +144,15 @@ class Card:
     @property
     def tags(self) -> list[str]:
         return _as_list(self.meta.get("tags"))
+
+    @property
+    def quiet(self) -> bool:
+        """Marked "don't bring this up": only a question may find it."""
+        return self.meta.get(BRING_UP) is False
+
+    def kept_quiet(self, quiet: bool = True) -> Card:
+        meta = {k: v for k, v in self.meta.items() if k != BRING_UP}
+        return replace(self, meta={**meta, BRING_UP: False} if quiet else meta)
 
     def stamped(self) -> Card:
         """This card, noting that its summary was made from its transcript as they are now."""

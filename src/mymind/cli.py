@@ -535,6 +535,54 @@ def cmd_bench_questions(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench_hearing(args: argparse.Namespace) -> int:
+    from .speech.hearing import HEADER, SENTENCES, recordings, score, write_sentences
+    from .speech.stt import make_stt
+
+    cfg = _cfg(args)
+    folder = Path(args.folder).expanduser()
+    with closing(_mymind(cfg, history=False)) as m:
+        m.scan()
+        names = m.index.names_by_use(datetime.now().date())
+        kinds = {e.name: e.kind for e in m.index.entities()}
+        you = {page.title for page in m.index.me()}
+    if not (folder / SENTENCES).exists():
+        by_kind: dict[str, list[str]] = {}
+        for name in [n for n in names if n not in you]:  # "I had coffee with" yourself
+            by_kind.setdefault(kinds.get(name, ""), []).append(name)
+        made = write_sentences(folder, by_kind)
+        if not made:
+            (folder / SENTENCES).unlink()
+            print("your notes have no people, places or projects to make sentences with yet", file=sys.stderr)
+            return 1
+        print(
+            f"{len(made)} sentences to read aloud are in {folder / SENTENCES}. Record them on each microphone with:\n"
+            f"  mymind-client record-sentences {folder / SENTENCES} --microphone desk"
+        )
+        return 0
+    clips = recordings(folder)
+    if not clips:
+        print(f"no recordings in {folder} yet: make them with mymind-client record-sentences", file=sys.stderr)
+        return 1
+    print(f"{len(clips)} recordings\n{HEADER}")
+    ok = True
+    for engine in args.engine or [cfg.stt.backend]:
+        backend, _, model = engine.partition(":")
+        try:
+            stt = make_stt(replace(cfg.stt, backend=backend, model=model or cfg.stt.model))
+            stt.load()
+        except Exception as e:  # noqa: BLE001 - whatever a speech package raises, the others are still compared
+            print(f"{engine}: {e}")
+            ok = False
+            continue
+        for hints in (True, False):
+            for microphone, result in score(stt, clips, names, hints=hints).items():
+                print(result.row(f"{engine}, {microphone}, {'told your names' if hints else 'not told them'}"))
+                if args.verbose:
+                    print("\n".join(f"  - {line}" for line in result.mistakes))
+    return 0 if ok else 1
+
+
 def cmd_bench_parser(args: argparse.Namespace) -> int:
     from .nlu.bench import HEADER, load_cases, run_bench
     from .nlu.llm import LlmError, OpenAICompatClient
@@ -715,6 +763,17 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--rules-only", "--phrases-only", action="store_true", help="only the no-model baseline")
     p.add_argument("-v", "--verbose", action="store_true", help="list each mistake")
     p.set_defaults(fn=cmd_bench_parser)
+
+    p = sub.add_parser("bench-hearing", help="compare speech engines on sentences you've read aloud")
+    p.add_argument("folder", help="where the sentences and recordings are; the sentences are written there first")
+    p.add_argument(
+        "--engine",
+        action="append",
+        help="mlx, parakeet…, or with a model, mlx:medium.en; repeatable (default: the configured one)",
+    )
+    p.add_argument("--vault", help="the notes to take names from (default: from config)")
+    p.add_argument("-v", "--verbose", action="store_true", help="list each mistake")
+    p.set_defaults(fn=cmd_bench_hearing)
 
     p = sub.add_parser("bench-questions", help="show the interview questions the model would ask first, and how fast")
     p.add_argument("--model", help="model name (default: the configured model)")

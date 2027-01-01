@@ -7,6 +7,7 @@ import pytest
 from conftest import FakeLlm
 from mymind.assistant import Assistant
 from mymind.core.card import CardDraft
+from mymind.core.index import SearchFilters
 from mymind.core.markdown import parse_card
 from mymind.core.service import MemoryService
 from mymind.nlu.parser import Parser
@@ -350,3 +351,10 @@ def test_nothing_is_added_when_there_was_no_answer(theo):
 
 def test_a_question_from_a_terminal_gets_only_its_answer(theo):
     assert "still have" not in climbed(theo).answer("Where did I climb with Theo?", NOW).text
+
+
+def test_a_task_not_to_be_brought_up_is_only_read_when_you_ask_for_the_open_ones(theo, asked):
+    for task in theo.index.find("", SearchFilters(type="task"), -1):
+        theo.bring_up(task.note.path, wanted=False)
+    assert "tent" not in say(climbed(theo), "When did I climb with Theo?").text
+    assert "tent" in say(asked, ASK).text

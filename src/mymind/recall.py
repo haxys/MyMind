@@ -31,7 +31,7 @@ from .core.index import Index, KnownEntity, NoteRow, SearchFilters
 from .core.naming import norm_key
 from .core.service import MemoryService
 from .nlu.names import names_in
-from .nlu.when import Window, when_window
+from .nlu.when import Window, find_when, when_window
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +92,8 @@ _ASKING = re.compile(
     r"(?:\s+me\b)?|\b(?:all|every|everything)\b",
     re.IGNORECASE,
 )
+# "Our trip to Lisbon", "the time in Kyoto": how a stay is named, not what its notes say
+_STAY = re.compile(r"\b(?:trips?|holidays?|vacations?|visits?|times?|days?|weekends?)\b", re.IGNORECASE)
 NEARLY = 0.05  # how far under `min_similarity` a card may be, beside one that is over it
 MARGIN = 0.1  # how far behind the closest card another may be: `mymind eval --sweep` shows what each margin finds
 LOOSER = 0.15  # how far under `min_similarity` a card may be when each is checked by itself, to be counted
@@ -145,6 +147,28 @@ class Searcher:
             if hits:
                 return hits[:limit]
         return []
+
+    def about(self, subject: str, spoken_at: datetime, language: str = "en") -> list[NoteRow]:
+        """Every note about `subject`, best first, to hear again rather than to answer from: whoever, wherever and
+        whenever it names, and among those the ones that fit the rest of it, if any do. Unlike `ask`, what it names is
+        never dropped: another place's notes would take you somewhere else."""
+        entities = self.memory.index.entities()
+        people, places = names_in(subject, entities)
+        when = said = find_when(subject, language)
+        if not (when or people or places) and (month := find_when(f"in {subject}", language)):
+            when, said = month, month.removeprefix("in ")  # "March 2024"
+        window = when_window(when, spoken_at, language)
+        filters = _narrowest_first(people, places, window)[0]
+        keys = (k for e in entities if e.name in {*people, *places} for k in e.keys)
+        words = _ASKING.sub(" ", _without(subject, said, *keys))
+        if not filters.empty:
+            words = _STAY.sub(" ", words)
+        hits = self._search(words, self._embed(words), filters) if self.memory.index.terms(words) else []
+        notes = [h.note for h in hits] or [r.note for r in self.memory.index.find("", filters, ALL)]
+        if not window:
+            return notes
+        # (the filters also let through what was only written down then)
+        return [n for n in notes if n.day and window[0].isoformat() <= n.day <= window[1].isoformat()]
 
     def gather(self, question: str, event: str, window: Window | None) -> list[Hit]:
         """Every card that may tell of `event` (what `question` counts) having happened within `window`, likeliest
