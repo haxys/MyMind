@@ -26,7 +26,16 @@ from .local import (
     server_log,
 )
 from .net import ALL_INTERFACES, LOOPBACK, WILDCARDS, network_name
-from .ollama import OLLAMA_PORT, BootStart, ModelServer, OllamaStart, OpenAICompatModels, ollama_here
+from .ollama import (
+    OLLAMA_PORT,
+    BootStart,
+    ModelServer,
+    OllamaStart,
+    OpenAICompatModels,
+    has_model,
+    name_to_use,
+    ollama_here,
+)
 from .speech.extras import STT_PACKAGES, install_command, suggested_stt
 
 if TYPE_CHECKING:
@@ -118,10 +127,6 @@ class Parts:
 def yes(answer: str) -> bool:
     """An answer to a yes/no question that means yes."""
     return answer.strip().lower() in ("y", "yes")
-
-
-def _has(models: set[str], name: str) -> bool:
-    return name in models or (":" not in name and f"{name}:latest" in models)
 
 
 class Setup:
@@ -313,17 +318,18 @@ class Setup:
             self.reconfigured = True
 
     def _models(self, cfg: Config) -> None:
-        wanted: dict[str, list[str]] = {}  # by server
-        for section in (cfg.llm, cfg.embedding):
+        wanted: dict[str, dict[str, str]] = {}  # by server, then by section of the config
+        for key, section in (("llm", cfg.llm), ("embedding", cfg.embedding)):
             if section.backend == "openai":
-                wanted.setdefault(section.base_url, []).append(section.model)
-        for url, names in wanted.items():
+                wanted.setdefault(section.base_url, {})[key] = section.model
+        for url, models in wanted.items():
             server = self.parts.models(url)
             have = server.models()
             if have is None:
                 self._no_model_server(url, server.can_pull())
                 continue
-            missing = [n for n in names if not _has(have, n)]
+            names = list((self._names_ollama_knows(cfg, models, have) if server.can_pull() else models).values())
+            missing = [n for n in names if not has_model(have, n)]
             if not missing:
                 self.say(f"\nModels ready: {', '.join(names)}")
             elif not server.can_pull():
@@ -336,6 +342,15 @@ class Setup:
             else:
                 self.say("Skipped. Until they're there, MyMind understands you by rules and searches by keywords.")
                 self.say("Download them later with: " + "; ".join(f"ollama pull {n}" for n in missing))
+
+    def _names_ollama_knows(self, cfg: Config, by_section: dict[str, str], have: set[str]) -> dict[str, str]:
+        """A Hugging Face model can be in the config by its path alone; Ollama needs its whole name."""
+        names = {key: name_to_use(typed, have) for key, typed in by_section.items()}
+        changes = {key: {"model": name} for key, name in names.items() if name != by_section[key]}
+        if changes:
+            cfg.save(changes)
+            self.reconfigured = True
+        return names
 
     def _no_model_server(self, url: str, ollama_here: bool) -> None:
         if self.ollama_explained:

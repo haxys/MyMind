@@ -24,6 +24,15 @@ MAX_TOKENS = 400  # of a reply
 BLANK_LINES = "\n\n\n\n"
 
 
+def server_said(r: httpx.Response) -> str:
+    """Why a model server refused a request: its own words, if it gave any."""
+    try:
+        error = r.json()["error"]
+        return str(error["message"] if isinstance(error, dict) else error)
+    except (KeyError, TypeError, ValueError):
+        return f"{r.status_code} {r.reason_phrase}"
+
+
 class LlmClient(Protocol):
     name: str
     context_tokens: int  # how much it can read and write at once
@@ -71,6 +80,8 @@ class OpenAICompatClient:
             raise LlmError(f"{self.model}: no answer within {self.timeout_s:g} s") from e
         except httpx.TransportError as e:
             raise LlmError(f"{self.model}: not reachable at {self.url} ({e})") from e
+        except httpx.HTTPStatusError as e:
+            raise LlmError(f"{self.model}: {server_said(e.response)}") from e
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:
             raise LlmError(f"{self.model}: {e}") from e
         if not isinstance(data, dict):
@@ -107,9 +118,15 @@ class KnowsYou:
         return self.llm.complete_json(f"{WHO.format(you=you) if you else ''}{system}", user, schema, temperature)
 
 
+READY = {"type": "object", "properties": {"ready": {"type": "boolean"}}, "required": ["ready"]}
+
+
 def check(llm: LlmClient) -> None:
-    """Ask the model for something trivial, so it's loaded and known to answer. Raises LlmError if it doesn't."""
-    llm.complete_json("Reply with an empty JSON object.", "ready?", {"type": "object"})
+    """Ask the model for something trivial, so it's loaded and known to answer in the form asked for. Raises LlmError
+    if it doesn't."""
+    reply = llm.complete_json('Reply with the JSON object {"ready": true}.', "ready?", READY)
+    if not isinstance(reply.get("ready"), bool):
+        raise LlmError(f"{llm.name}: it doesn't reply in the form MyMind asks for")
 
 
 def make_llm(cfg: LlmConfig) -> LlmClient | None:

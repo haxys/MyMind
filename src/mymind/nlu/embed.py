@@ -10,6 +10,7 @@ import httpx
 
 from ..config import EmbedConfig
 from ..core.embedding import Embedder, EmbedError
+from .llm import server_said
 
 BATCH = 32  # texts per request
 
@@ -38,6 +39,8 @@ class OpenAICompatEmbedder:
             r.raise_for_status()
             data = sorted(r.json()["data"], key=lambda d: d["index"])
             vectors = [[float(x) for x in d["embedding"]] for d in data]
+        except httpx.HTTPStatusError as e:
+            raise EmbedError(f"{self.name}: {server_said(e.response)}") from e
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
             raise EmbedError(f"{self.name}: {e}") from e
         if len(vectors) != len(batch):

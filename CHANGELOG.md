@@ -10,7 +10,14 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
 
+- **Use a model from Hugging Face** by typing its path, such as `unsloth/gemma-4-E4B-it-GGUF`, as the model in the web
+  page's settings. Any model Ollama doesn't have yet, from there or its own library, is now downloaded when you save,
+  with progress and a Cancel button. MyMind switches once it has answered a test, and says how much memory it takes.
+  `mymind setup` takes the same paths from the config.
+
 ### Changed
+- A new language model must answer in the form MyMind asks for, not just answer, before it's used. If a model can't be
+  used, the model server's own reason is shown.
 - **New default models:** a new install uses `gemma4:e4b` on a computer with 16 GB of memory or more, and `bonsai-2:9b`
   with less, instead of `llama3.2:3b`. The default `[embedding] min_similarity` is 0.55, not 0.6. An install you already
   have keeps what its config says.
