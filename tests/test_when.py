@@ -32,6 +32,8 @@ SPOKEN = datetime(2026, 12, 19, 10, 0, tzinfo=timezone(timedelta(hours=-5)))  # 
         ("a couple of days ago", date(2026, 12, 17)),
         ("two months ago", date(2026, 10, 19)),
         ("a year ago", date(2025, 12, 19)),
+        ("the 4th", date(2026, 12, 4)),
+        ("on the 27th", date(2026, 11, 27)),
     ],
 )
 def test_phrases_resolve_from_when_you_spoke(phrase, expected):

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from .answering import Earlier, Reply
+from .answering import Earlier, Meanwhile, Reply, quietly
 from .core.card import EntityKind
 from .interview import Ask, Interview
 from .saying import ENGLISH, Replies, replies_for
@@ -88,7 +88,53 @@ class KeepNoteQuiet:
         return say("ask_quiet", title=self.title)
 
 
-Question = NewName | GuessName | AddLink | DoChange | DeleteNote | KeepNoteQuiet
+@dataclass(frozen=True)
+class FinishTask:
+    """Mark a thing to do as done, going by what was just saved."""
+
+    card: str
+    title: str
+    day: str  # when it was done
+
+    def ask(self, say: Replies) -> str:
+        return say("ask_task_done", task=self.title)
+
+
+@dataclass(frozen=True)
+class MoreTasks:
+    """Read out more of what is still to do."""
+
+    cards: tuple[str, ...]
+
+    def ask(self, say: Replies) -> str:
+        return say.count("ask_more_tasks", len(self.cards))
+
+
+@dataclass(frozen=True)
+class SortTasks:
+    """Offer to go through the things to do that don't say whether they were done."""
+
+    how_many: int
+
+    def ask(self, say: Replies) -> str:
+        return say.count("offer_sorting", self.how_many)
+
+
+@dataclass(frozen=True)
+class OldTask:
+    """Whether one of those was done. "Skip" leaves it as it is, as does stopping."""
+
+    card: str
+    title: str
+    question: str
+
+    def ask(self, _say: Replies) -> str:
+        return self.question
+
+
+Question = (
+    NewName | GuessName | AddLink | DoChange | DeleteNote | KeepNoteQuiet | FinishTask | MoreTasks | SortTasks | OldTask
+)
 
 
 @dataclass(frozen=True)
@@ -121,6 +167,7 @@ class Session:
     asked: Earlier | None = None  # the last question, if nothing else was said since; kept here only, never saved
     asked_at: datetime | None = None
     heard_at: datetime | None = None  # when anything was last said
+    reminded: dict[str, date] = field(default_factory=dict)  # the things to do mentioned unasked, and the day
     language: str = ENGLISH  # the device's
     say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
     # reply file for it)
@@ -161,6 +208,7 @@ class Turn:
     before: datetime | None = None  # when something was last said on this device, before this
 
     earlier: Earlier | None = None  # the question asked just before, while this may still lean on it
+    meanwhile: Meanwhile = quietly
 
     @property
     def say(self) -> Replies:

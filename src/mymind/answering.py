@@ -2,29 +2,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 
-from rapidfuzz import fuzz
-
 from .core.index import Index, NoteRow, SearchFilters
-from .core.naming import norm_key
+from .counting import Counter, Tally
 from .nlu.answer import Answer, Answerer, Silent, Unusable
+from .nlu.asked import Asked, Asks, asked_for
 from .nlu.followup import in_full
-from .nlu.llm import LlmClient
+from .nlu.llm import LlmClient, LlmError
+from .nlu.names import names_in
 from .nlu.when import find_when
 from .phrasing import as_note, mid_sentence, sentence_end, spoken_answer
-from .recall import Hit, Searcher, asks_opinion
+from .recall import Hit, Searcher, asks_opinion, is_copy
 from .saying import ENGLISH, Replies, replies_for
+from .tasks import Tasks, tasks_said
 
 LATEST = 5  # cards about you that are read when the search finds nothing
-COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are the same thing written down again
 # how an answer was made
 HOW_NOTHING = "no card matched"
 HOW_MODEL = "the model, from the cards found"
+HOW_COUNTED = "counted: the notes that the model, asked about one at a time, said yes to"
+HOW_UNCOUNTED = "not counted: the model stopped answering"
 HOW_REFUSED = "the model: the cards found don't answer it"
 HOW_UNSURE = "the closest card, flagged as unsure (the model found no answer)"
+HOW_TASKS = "what your notes say is still to do"
 HOW_NO_MODEL = "your own words: no model"
 HOW_SILENT = "your own words: the model didn't reply"
 HOW_UNUSABLE = "your own words: the model's answer wasn't an answer"
@@ -56,6 +59,8 @@ class Reply:
     asks: bool = False  # it ends with a question (yes-or-no, or an interview's): the next thing said answers it
     waits_s: float | None = None  # how long the question stays open (an interview's); None: until you next speak
     asked: str = ""  # for a question: what it was taken to ask, written out in full if it followed on from another
+    more: tuple[str, ...] = ()  # the vault paths of things still to do that weren't read out yet
+    unknown: int = 0  # how many things to do don't say whether they were done
     used: tuple[str, ...] = ()  # and the vault paths of the cards its answer comes from
 
 
@@ -66,6 +71,13 @@ class Earlier:
     question: str  # in full
     answer: str
     cards: tuple[str, ...]  # the vault paths of those it came from
+
+
+Meanwhile = Callable[[str], None]
+
+
+def quietly(_said: str) -> None:
+    """For when nobody is listening: says nothing before the answer."""
 
 
 def your_name(index: Index) -> str | None:
@@ -80,7 +92,9 @@ class Answers:
     def __init__(self, searcher: Searcher, llm: LlmClient | None, temperature: float = 0.0):
         """`temperature`: how freely the model words an answer."""
         self.searcher = searcher
+        self.tasks = Tasks(searcher.memory.index)
         self.temperature = temperature
+        self.counter = Counter(searcher)
         self.use_llm(llm)
 
     def use_llm(self, llm: LlmClient | None) -> None:
@@ -95,14 +109,70 @@ class Answers:
         say: Replies | None = None,
         language: str = ENGLISH,
         earlier: Earlier | None = None,
+        meanwhile: Meanwhile = quietly,
+        tasks_at_once: int | None = None,
     ) -> Reply:
         """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise).
-        `say`: the replies to answer with; `language`: the question's. `earlier`: the one it may follow on from."""
+        `say`: the replies to answer with; `language`: the question's. `earlier`: the one it may follow on from.
+        `meanwhile`: says something at once, when the answer will take a while. `tasks_at_once`: how many things to
+        do are read out, if that's what it asks for (None: all)."""
         before: tuple[str, ...] = ()
         if earlier and self.llm and (full := in_full(self.llm, question, earlier.question, earlier.answer)):
             question, when, before = full, None, earlier.cards
-        reply = self._answer(question, spoken_at, when, say or replies_for(ENGLISH), language, before)
+        say = say or replies_for(ENGLISH)
+        reply = None
+        if self.llm and (asked := asked_for(self.llm, question, language)):  # each kind has its own way of answering
+            if asked.asks is Asks.OPEN_TASKS:
+                reply = self._still_to_do(question, spoken_at.date(), say, tasks_at_once)
+            else:
+                reply = self._counted(self.llm, question, asked, spoken_at, say, language, meanwhile)
+        reply = reply or self._answer(question, spoken_at, when, say, language, before)
         return replace(reply, asked=question)
+
+    def _still_to_do(self, question: str, today: date, say: Replies, at_once: int | None) -> Reply | None:
+        """What is still to do, the soonest due first. None if nothing is for someone the question names: a note may
+        still say what became of it."""
+        people, _ = names_in(question, self.searcher.memory.index.entities())
+        found = self.tasks.still_open(people)
+        if not found and people:
+            return None
+        if not found:
+            said, read = say("no_open_tasks"), found
+        else:
+            read = found[:at_once]
+            said = f"{say.count('open_tasks', len(found))} {tasks_said(read, today, say)}"
+        unknown = 0 if people else len(self.tasks.unknown())
+        if unknown and at_once is None:  # nobody to offer to go through them with
+            said = f"{said} {say.count('tasks_unknown', unknown)}"
+        return Reply(
+            said,
+            read[0].path if read else None,
+            tuple(Found(n.title, n.path, n.day, None, ()) for n in found),
+            HOW_TASKS,
+            more=tuple(n.path for n in found[len(read) :]),
+            unknown=unknown,
+            used=tuple(n.path for n in read),
+        )
+
+    def _counted(  # noqa: PLR0913, PLR0917 - what is asked, and how to say the answer
+        self,
+        llm: LlmClient,
+        question: str,
+        asked: Asked,
+        spoken_at: datetime,
+        say: Replies,
+        language: str,
+        meanwhile: Meanwhile,
+    ) -> Reply | None:
+        """How many times, or when last, going through the notes one by one; None if no note tells of it."""
+        name = your_name(self.searcher.memory.index)
+        try:
+            tally = self.counter.count(
+                llm, question, asked, spoken_at, language, name, lambda: meanwhile(say("let_me_count"))
+            )
+        except LlmError as e:
+            return Reply(say("couldnt_count"), how=f"{HOW_UNCOUNTED} ({e})")
+        return _total(tally, spoken_at.date(), say) if tally else None
 
     def _answer(  # noqa: PLR0913, PLR0917 - what is asked, and how to say the answer
         self,
@@ -196,6 +266,18 @@ class Answers:
         return [n for n in notes if n.id not in have]
 
 
+def _total(tally: Tally, today: date, say: Replies) -> Reply:
+    notes = [h.note for h in tally.hits]
+    last = date.fromisoformat(notes[0].day or "")
+    spoken = mid_sentence(say.date(last, today), last, today)
+    if tally.asks == Asks.WHEN_LAST:
+        said, notes = say("last_time", date=spoken), notes[:1]
+    else:
+        said = say.count("counted_at_least" if tally.more else "counted", len(notes), date=spoken)
+    found = tuple(Found.of(h) for h in tally.hits)
+    return Reply(said, notes[0].path, found, HOW_COUNTED, used=tuple(n.path for n in notes))
+
+
 def _in_your_words(
     answer: Unusable | Silent | None, path: str, own_words: str, say: Replies, found: tuple[Found, ...]
 ) -> Reply:
@@ -225,13 +307,9 @@ def _different(notes: Iterable[NoteRow]) -> list[tuple[NoteRow, list[NoteRow]]]:
     days), so a small model isn't given the same note five times, and every time still counts."""
     chosen: list[tuple[NoteRow, list[NoteRow]]] = []
     for note in notes:
-        copied = next((again for first, again in chosen if _is_copy(first, note)), None)
+        copied = next((again for first, again in chosen if is_copy(first, note)), None)
         if copied is not None:
             copied.append(note)
         else:
             chosen.append((note, []))
     return chosen
-
-
-def _is_copy(a: NoteRow, b: NoteRow) -> bool:
-    return norm_key(a.title) == norm_key(b.title) and fuzz.ratio(norm_key(a.summary), norm_key(b.summary)) >= COPY_SCORE

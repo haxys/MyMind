@@ -176,9 +176,10 @@ function render(body, links) {
 
 function showMeta(n) {
   const m = n.meta || {};
-  const date = m.occurred || m.created || "";
+  const date = m.occurred || m.due || m.created || "";
+  const state = m.type === "task" && "done" in m ? (m.done ? "done" : "to do") : "";
   const tags = Array.isArray(m.tags) ? m.tags.map((t) => `#${t}`).join(" ") : "";
-  $("note-meta").textContent = [m.type, String(date).slice(0, 10), tags].filter(Boolean).join(" · ");
+  $("note-meta").textContent = [m.type, state, String(date).slice(0, 10), tags].filter(Boolean).join(" · ");
   const linkMap = Object.fromEntries(n.links.filter((l) => l.path).map((l) => [l.target.toLowerCase(), l.path]));
   const entities = $("note-entities");
   entities.replaceChildren();

@@ -26,6 +26,8 @@
 - {said: "Two days ago Mia told me she's allergic to cashews.", intent: remember, type: fact, when: two days ago, people: [Mia], places: []}
 - {said: "We got lost in Alfama on the first night in Lisbon.", intent: remember, type: event, when: null, people: [], places: [Alfama, Lisbon]}
 - {said: "Uncle John caught a huge trout at Lake Tahoe.", intent: remember, type: event, when: null, people: [Uncle John], places: [Lake Tahoe]}
+- {said: "I told Theo I'd lend him the tent on Friday.", intent: remember, type: task, when: on Friday, people: [Theo], places: []}
+- {said: "I finally fixed Mom's porch light yesterday.", intent: remember, type: event, when: yesterday, people: [Mom], places: []}
 - {said: "I need to renew my passport before the Kyoto trip.", intent: remember, type: task, when: null, people: [], places: [Kyoto]}
 - {said: "Idea: a voice note app that links memories together.", intent: remember, type: idea, when: null, people: [], places: []}
 - {said: "Dad finally fixed the leaky faucet this morning.", intent: remember, type: event, when: this morning, people: [Dad], places: []}

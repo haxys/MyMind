@@ -17,12 +17,26 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from .answering import Answers, Earlier, Reply, your_name
+from .answering import HOW_MODEL, Answers, Earlier, Meanwhile, Reply, quietly, your_name
 from .config import EmbedConfig
+from .core.card import TASK, TaskState
 from .core.card import Link as CardLink
 from .core.service import MemoryService
 from .core.undo import UndoError, signed
-from .dialogue import AddLink, DeleteNote, DoChange, GuessName, KeepNoteQuiet, NewName, Session, Turn
+from .dialogue import (
+    AddLink,
+    DeleteNote,
+    DoChange,
+    FinishTask,
+    GuessName,
+    KeepNoteQuiet,
+    MoreTasks,
+    NewName,
+    OldTask,
+    Session,
+    SortTasks,
+    Turn,
+)
 from .interview import QuestionSource
 from .interviewing import INTERVIEW_WAIT, Interviewer
 from .navigate import Navigator
@@ -44,6 +58,7 @@ from .nlu.intents import (
     Wrong,
 )
 from .nlu.llm import KnowsYou, LlmClient
+from .nlu.names import names_in
 from .nlu.parser import Parser
 from .noting import NoteTaker
 from .phrasing import change_said, sentence_end
@@ -51,6 +66,7 @@ from .quieting import Quieter
 from .recall import Searcher
 from .replaying import Replayer
 from .saying import Replies, replies_for
+from .tasks import AT_ONCE, Tasks, old_task_asked, task_said, tasks_said
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +93,7 @@ class Assistant:
         self.searcher = Searcher(memory, min_similarity)
         self.answers = Answers(self.searcher, parser.llm, answer_temperature)
         self.parser.llm = self._knowing_you(parser.llm)
+        self.tasks = Tasks(memory.index)
         self.navigator = Navigator(memory, self.searcher)
         self.notes = NoteTaker(memory, has_model=lambda: self.parser.llm is not None)
         self.interviewer = Interviewer(memory, self.notes, questions, interview_wait)
@@ -111,8 +128,17 @@ class Assistant:
         changed. `when`: its time phrase, if known (found in the question otherwise)."""
         return self.answers.answer(question, spoken_at, when, self.replies(language), language)
 
-    def handle(self, text: str, device: str, spoken_at: datetime | None = None, *, language: str = "en") -> Reply:
-        """What `device` said, in `language`, and the reply."""
+    def handle(
+        self,
+        text: str,
+        device: str,
+        spoken_at: datetime | None = None,
+        *,
+        language: str = "en",
+        meanwhile: Meanwhile = quietly,
+    ) -> Reply:
+        """What `device` said, in `language`, and the reply. `meanwhile`: says something at once, when the reply will
+        take a while."""
         when = spoken_at or datetime.now().astimezone()
         answering, confirming, replaying = self._waiting_for_answer(device, when)
         intent = self.parser.parse(
@@ -121,13 +147,16 @@ class Assistant:
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             session.language, session.say = language, self.replies(language)
+            turn = Turn(text, device, when, session, session.heard_at, session.lately(when), meanwhile)
+            session.heard_at = when
             if isinstance(intent, Skip) and session.questions:
+                if isinstance(session.questions[0], OldTask):
+                    session.questions.popleft()
+                    return self.interviewer.keep_open(self._next_old_task(session, session.say("skipped")), turn)
                 intent = Confirm(yes=False)  # "skip" a name or link: no
             if not isinstance(intent, Confirm | Unknown) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
-            turn = Turn(text, device, when, session, session.heard_at, session.lately(when))
-            session.heard_at = when
             if not isinstance(intent, Recall | Unknown):  # something misheard doesn't end the follow-ups
                 session.asked = None
             return self._keep_open(self._act(intent, turn), turn)
@@ -217,16 +246,52 @@ class Assistant:
             reason = intent.link_reason or session.say("reminded_me")
             session.questions.append(AddLink(rel, draft.title, other.title, reason))
         session.questions.extend(self.notes.questions(rel, matches))
+        if self.llm and draft.type != TASK and (task := self.tasks.done_by(intent.text, self.llm)):
+            today = turn.when.date().isoformat()
+            session.questions.append(FinishTask(task.path, task.title, min(draft.occurred or today, today)))
         return session.reply(session.say("saved", title=sentence_end(draft.title)), rel)
 
     # ------------------------------------------------------------ recall
     def _recall(self, intent: Recall, turn: Turn) -> Reply:
-        session, earlier = turn.session, turn.earlier
-        reply = self.answers.answer(intent.question, turn.when, intent.when, turn.say, turn.language, earlier)
+        session = turn.session
+        reply = self.answers.answer(
+            intent.question,
+            turn.when,
+            intent.when,
+            turn.say,
+            turn.language,
+            turn.earlier,
+            turn.meanwhile,
+            tasks_at_once=AT_ONCE,
+        )
+        reply = self._reminding(reply, turn)
         session.asked, session.asked_at = Earlier(reply.asked, reply.text, reply.used), turn.when
         if reply.card:
             session.go(reply.card)
+        if reply.more:
+            session.questions.append(MoreTasks(reply.more))
+        if reply.unknown:
+            session.questions.append(SortTasks(reply.unknown))
+        if session.questions:
+            return replace(session.reply(reply.text, reply.card), matches=reply.matches, how=reply.how)
         return reply
+
+    def _reminding(self, reply: Reply, turn: Turn) -> Reply:
+        """An answer about someone, ending with the first thing still to do for them: one at most, and none that was
+        already mentioned today, that the answer comes from or that's not to be brought up."""
+        if reply.how != HOW_MODEL:
+            return reply
+        people, _ = names_in(reply.asked, self.memory.index.entities())
+        if not people:
+            return reply
+        today, reminded = turn.when.date(), turn.session.reminded
+        quiet = self.memory.index.kept_quiet()
+        task = next((t for t in self.tasks.still_open(people) if t.id not in quiet), None)
+        if task is None or task.path in reply.used or reminded.get(task.path) == today:
+            return reply
+        reminded[task.path] = today
+        said = turn.say("also_to_do", said=reply.text, task=task_said(task, today, turn.say))
+        return replace(reply, text=said, used=(*reply.used, task.path))
 
     # ------------------------------------------------------------ hearing notes again, or not
     def _steer_replay(self, intent: Confirm | Skip | StopInterview, turn: Turn) -> Reply:
@@ -283,13 +348,15 @@ class Assistant:
         return Reply(question, note.path, asks=True)
 
     # ------------------------------------------------------------ answers
-    def _answer(self, yes: bool, turn: Turn) -> Reply:  # noqa: PLR0912 - one branch per question
+    def _answer(self, yes: bool, turn: Turn) -> Reply:  # noqa: PLR0911, PLR0912 - a yes and a no for each question
         session, device = turn.session, turn.device
         if not session.questions:
             return Reply(session.say("nothing_to_confirm"))
         q = session.questions.popleft()
-        if yes or not isinstance(q, GuessName | NewName | AddLink):  # a no to these leaves the card just added
-            session.added = yes and not isinstance(q, DoChange)
+        if yes or isinstance(
+            q, DoChange | DeleteNote | KeepNoteQuiet | OldTask
+        ):  # a no to a name or link leaves the card just added
+            session.added = isinstance(q, OldTask) or (yes and not isinstance(q, DoChange | MoreTasks | SortTasks))
         match q:
             case GuessName() if yes:
                 self.memory.edit_card(
@@ -327,4 +394,47 @@ class Assistant:
                 return session.reply(session.say("deleted", title=q.title), session.focus)
             case DeleteNote():
                 said = session.say("kept_it")
+            case FinishTask() if yes:
+                self.memory.edit_card(q.card, lambda card: card.finished(q.day), signed(f"done: {q.title}", device))
+                said = session.say("task_done", task=q.title)
+            case FinishTask():
+                said = session.say("task_not_done")
+            case MoreTasks() if yes:
+                return self._more_tasks(q.cards, turn)
+            case OldTask():
+                return self._sort(q, yes, turn)
+            case SortTasks() if yes:
+                today = turn.when.date()
+                old = self.tasks.unknown()
+                session.questions.extend(OldTask(n.path, n.title, old_task_asked(n, today, turn.say)) for n in old)
+                return session.reply(session.say("sorting"), session.focus)
+            case MoreTasks() | SortTasks():
+                session.questions.clear()
+                return session.reply(session.say("skipped"), session.focus)
         return session.reply(said, q.card)
+
+    def _more_tasks(self, cards: tuple[str, ...], turn: Turn) -> Reply:
+        """The next few things to do, and whether to go on if there are more."""
+        session = turn.session
+        read = [note for path in cards[:AT_ONCE] if (note := self.memory.index.at(path))]
+        if rest := cards[AT_ONCE:]:
+            session.questions.appendleft(MoreTasks(rest))
+        return session.reply(tasks_said(read, turn.when.date(), turn.say), session.focus)
+
+    def _sort(self, old: OldTask, done: bool, turn: Turn) -> Reply:
+        """Mark an old thing to do as done or not, unless its note was marked meanwhile, and ask about the next."""
+        note = self.memory.index.at(old.card)
+        if note and note.task is TaskState.UNKNOWN:
+            self.memory.edit_card(
+                old.card,
+                lambda card: card.finished(None) if done else card.still_to_do(),
+                signed(f"{'done' if done else 'to do'}: {old.title}", turn.device),
+            )
+        return self._next_old_task(turn.session, turn.say("sorted_done" if done else "sorted_to_do"))
+
+    @staticmethod
+    def _next_old_task(session: Session, said: str) -> Reply:
+        """What came of the last old thing to do, then the next one."""
+        if not session.questions:
+            said = f"{said} {session.say('all_sorted')}"
+        return session.reply(said, session.focus)

@@ -202,7 +202,7 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 97 realistic utterances through the same parser the server uses, and scores intent,
+`mymind bench-parser` runs 99 realistic utterances through the same parser the server uses, and scores intent,
 card type, date and names, plus time per utterance (median and 95th percentile). Intent includes yes or no for the
 11 said while a question waits ("fo sho", "I'd rather not"), and whether a memory is about you. 18 are said right
 after an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual
@@ -383,7 +383,15 @@ With a client paired, say each and check the spoken reply and the note in the we
     "Don't bring this up.": it names that note and offers the next; "stop" ends it. "Take me back to Lisbon." again: that
     note is skipped. Ask about it: it's still found. Its page in the web UI has **Bring up again**.
 12. "When did I go to Lisbon?", then "What did I think of it at the time?": notes from then, oldest first, in your words.
-13. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+13. With the simulated year as the vault (see "Search evaluation"), "How many times have I been climbing in 2026?": "Let
+    me count." is heard soon, the icon goes on thinking, and then the number, with the day of the latest.
+14. "I told Theo I'd lend him the tent on Friday.": the note has `type: task`, a `due` date and an empty `done:`. Then
+    "What have I said I'd do?": it's read out with its date. "I lent Theo the tent.": it asks whether that's done; "yes",
+    and the question no longer lists it. "Undo": it's listed again. Then ask something about Theo that your notes
+    answer: the answer ends with the tent, and the same question again doesn't.
+15. With a few tasks whose notes have no `done:` line, "What have I said I'd do?" ends by offering to go through them.
+    "Yes", then answer yes, no, "skip" and "stop": only those answered yes or no changed, and "undo" takes back the last.
+16. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 
@@ -408,8 +416,8 @@ vault works), say each and check the spoken reply and the notes in the web UI:
    know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
 2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. Theo's
    page now has an `## Interview` section with the question, the date and your words, and no new card was made.
-   Check that no question assumes or suggests a detail your notes don't have, that yes or no answers none, and that each is about its own subject rather than
-   someone or something linked to it (the server log says "sent back" for each one that was written again).
+   Check that no question assumes or suggests a detail your notes don't have, that yes or no answers none, and that
+   each is about its own subject rather than someone or something linked to it (the server log says "sent back" for each one that was written again).
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
    blue, and the next answer is still taken as the answer to the open question.

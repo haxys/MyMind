@@ -238,10 +238,20 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   your notes say so. If nothing fits, or the notes found don't hold the answer, it says so rather than guess or make
   up an opinion. If a note comes close, it reads you that one and says it isn't sure. An answer from one day's notes
   says which day ("That's from March 3rd."). For a minute after a question you can follow it up ("And who was with
-  me?"), on the same device; what you asked is kept in memory only, never saved. Without the model, it
+  me?"), on the same device; what you asked is kept in memory only, never saved. Ask how many
+  times or when last, and it goes through the likely notes one by one and adds them up ("I count 14, the latest from
+  December 14th."); what has to be counted takes longer, so it says "Let me count." first. Without the model, it
   reads you the best note in your own words, and doesn't understand follow-ups. `mymind ask "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.
+- **Keep promises:** "I told Theo I'd lend him the tent on Friday" is saved as something to do, with who it's for and
+  when it's due. "What have I said I'd do?" reads out what is still open, soonest first, three at a time. When you say
+  you did one ("I lent Theo the tent"), it asks whether to mark it done; "undo" opens it again. An answer about Theo
+  may end with the first thing you still have to do for them, once a day. In the note's header, `done:` is empty until
+  it's done and then holds the day, so you can also fill it in by hand. A task without a `done:` line, such as one saved
+  before tasks were tracked, is never read out as still to do: after the open ones, it offers to go through these one
+  by one, and marks each as you answer yes or no ("skip" leaves one, "stop" ends it). Without the model, only "Remember to…" makes a task, and tasks
+  can't be listed or closed by voice.
 - **Link:** "That reminds me of…" saves a new card and offers to link it to the one you just heard about ("Link it to
   Rafael's paella as 'reminded me'?").
 - **Delete:** "Delete Rafael's paella" or "delete the page for Annabel" finds it by name. It always asks first, and

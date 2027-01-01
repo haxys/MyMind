@@ -11,18 +11,28 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from then instead of giving an answer.
 - **"Don't bring this up":** replays and interviews leave a note alone, and a question still finds it. For a person or a
   place, the notes about them are left alone too. The web page has a button for it on every note.
+- **Promises and things to do:** "I told Theo I'd lend him the tent on Friday" is saved as a task, open until it's done.
+  "What have I said I'd do?" reads out the open ones, soonest first. Saying you did one offers to mark it done, and an
+  answer about someone may end with the first thing you still have to do for them (never one you don't want brought
+  up). A task's note has two new fields,
+  `due` and `done`; an empty `done:` means it's still to do. Tasks you already have don't say whether they were done, so
+  they're never read out as open; after your open ones, MyMind offers to go through them with you, and marks each only
+  as you answer.
 - A harder test of answers: a simulated year of 455 notes and 91 questions about it, on how many times, when last, what
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
 - **Follow-up questions:** for a minute after a question, the next one can lean on it: "When did I climb at the quarry?",
   then "And who was with me?". What you asked is kept in memory only, never saved. A question asked within that minute
   takes a little longer.
+- **Counting:** "How many times did I go climbing with Theo this year?" and "When did I last see Priya?" are answered by
+  asking the language model about each likely note by itself, then adding up: "I count 14, the latest from
+  December 14th." That can take a while, so by voice you hear "Let me count." first. If the model stops answering, it
+  says it couldn't count rather than give a number that may be short, and if time runs out, it says "at least".
 - An answer from one day's notes says which day: "That's from March 3rd."
 - **Use a model from Hugging Face** by typing its path, such as `unsloth/gemma-4-E4B-it-GGUF`, as the model in the web
   page's settings. Any model Ollama doesn't have yet, from there or its own library, is now downloaded when you save,
   with progress and a Cancel button. MyMind switches once it has answered a test, and says how much memory it takes.
   `mymind setup` takes the same paths from the config.
-
 - **Compare speech engines on your own voice:** `mymind bench-hearing` makes sentences from the names in your notes,
   `mymind-client record-sentences` records you reading them, and the first then shows how many words and names each
   engine got right. The recordings are yours to keep or delete; nothing you say to MyMind is saved this way.
@@ -42,12 +52,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
 - **Interview questions don't suggest things:** one that mentions something you never said, or that yes or no would
   answer, is written again.
-- A reply file for another language also needs the new entries under "don't bring this up" and "taking you back" in
-  `replies/en.yaml`, and `change_quiet` and `change_bring_up`, or replies are in English.
 - After updating, every note is indexed again once, which can take a few minutes.
-- A reply file for another language needs three new entries, `not_all_read`, `from_day` and `nothing_removed`, or
-  replies are in English; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
-  edit `not_in_notes`. Its `second_person` list is no longer used.
+- A reply file for another language needs new entries, or replies are in English: `not_all_read`, `from_day`,
+  `nothing_removed`, `counted`, `counted_at_least`, `last_time`, `let_me_count`, `couldnt_count`, `change_done`,
+  `change_to_do`, `change_quiet`, `change_bring_up` and those under "things to do", "don't bring this up" and "taking
+  you back"; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you edit
+  `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.
 - `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up

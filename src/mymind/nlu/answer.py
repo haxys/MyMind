@@ -55,6 +55,7 @@ own words is the one that matters: a note written down on Monday may be about a 
   them gives, not only the first: asked what you have made, with two notes that each name one thing, name both. If
   the question fits only one thing, answer with that one.
 - The notes are in order, oldest first. If two disagree, something changed since: the later one is how it is now.
+- A note of something to do says whether it has been done. If that isn't known, never say it is still to do.
 - If you're asked for all of something, name every one your notes give. They needn't be complete: some is an answer,
   so found is true.
 - Never say "you" for yourself, or speak as an assistant: "I went…", "I bought…", never "You went…" or "You

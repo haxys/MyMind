@@ -38,6 +38,8 @@ change_edit: the edit to {of}
 change_rename: renaming {of} to {to}
 change_restore: going back to an earlier {of}
 change_delete: deleting {of}
+change_done: marking {of} as done
+change_to_do: marking {of} as still to do
 change_answer: your answer about {of}
 change_correct: correcting {of} to {to}
 change_link: linking {of} to {to}
@@ -89,6 +91,37 @@ ask_link_why: Link it to {target} as '{reason}'?
 linked: Linked to {target}.
 not_linked: OK, not linked.
 
+# --- things to do
+open_tasks:
+  one: "I have {n} thing still to do:"
+  other: "I have {n} things still to do:"
+# {date} is one of the dates below, and today, yesterday and tomorrow are in lower case
+task_due: "{task}, due {date}."
+task_overdue: "{task}, which was due {date}."
+task_undated: "{task}."
+ask_more_tasks:
+  one: There is {n} more. Shall I go on?
+  other: There are {n} more. Shall I go on?
+no_open_tasks: I know of nothing that is still to do.
+# notes of things to do that don't say whether they were done, so they aren't read out
+tasks_unknown:
+  one: "{n} older note doesn't say whether it was done."
+  other: "{n} older notes don't say whether they were done."
+offer_sorting:
+  one: "{n} older note doesn't say whether it was done. Shall I ask you about it?"
+  other: "{n} older notes don't say whether they were done. Shall I ask you about them?"
+sorting: Say yes, no, "skip" if you don't know, or "stop".
+ask_old_task: "From {date}: {task}. Is that done?"
+sorted_done: Done.
+sorted_to_do: Still to do.
+all_sorted: That's all of them.
+ask_task_done: "Is this done now: {task}?"
+task_done: "Marked as done: {task}."
+task_not_done: OK, it's still to do.
+# after an answer about someone; {task} is a sentence, such as `task_due`
+also_to_do: "{said} I still have this to do: {task}"
+done_on: "{said} Done {date}."
+
 # --- the interview
 nothing_to_ask: I don't have anything to ask right now.
 nothing_to_skip: There's no question to skip.
@@ -129,6 +162,16 @@ nothing_found: I couldn't find anything about that.
 not_in_notes: My notes don't say.
 # after an answer from a note; {date} is one of the dates below, and today, yesterday and tomorrow are in lower case
 from_day: "{said} That's from {date}."
+# how many notes tell of it, and the day of the latest (said like {date} in from_day)
+counted:
+  one: I count one, from {date}.
+  other: I count {n}, the latest from {date}.
+counted_at_least:
+  one: I count at least one, from {date}. There may be more.
+  other: I count at least {n}, the latest from {date}. There may be more.
+last_time: The last time was {date}.
+let_me_count: Let me count.
+couldnt_count: My language model stopped answering, so I couldn't count.
 not_all_read: "{said} I could only read {read} of the {found} notes that match."
 unsure: "I'm not sure that answers it, but the closest note says: {said}"
 model_silent: "My language model didn't answer. The closest note says: {said}"

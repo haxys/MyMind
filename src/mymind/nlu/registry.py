@@ -127,7 +127,7 @@ REGISTRY: tuple[IntentSpec, ...] = (
                "about themselves (their name, work, likes)",
                _remember, phrase_slots=("text", "type", "link_to_focus", "link_reason")),
     IntentSpec("recall", "they ask a question, or ask to be told about someone or something (\"tell me about...\")",
-               lambda text, _s: Recall(question=text)),
+               lambda text, _s: Recall(question=text), phrase_slots=("asks",)),
     IntentSpec("delete", "they ask to delete a note or page and say which (\"delete the note about the boiler\")",
                _delete, (TARGET,), applies=_nothing_asked),  # always asked about first, like a link
     IntentSpec("replay", "they ask to hear old memories again as they told them, to relive a time, a place or someone "
