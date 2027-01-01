@@ -225,6 +225,7 @@ class AnswerResult:
     ms: float
     how: str = ""
     left_out: tuple[str, ...] = ()  # for `several`: what the answer should also have said
+    extra: tuple[str, ...] = ()  # and what it shouldn't have
 
     @property
     def says_you(self) -> bool:
@@ -294,6 +295,7 @@ class AnswerReport:
             for r in not_right:
                 lines.append(f"  - [{r.kind}] {r.q}\n      said: {r.reply}")
                 lines += [f"      left out: {'; '.join(r.left_out)}"] if r.left_out else []
+                lines += [f"      wrongly said: {'; '.join(r.extra)}"] if r.extra else []
             lines += ["", "model answers that weren't answers:"] if caught else []
             lines += [f"  - {r.q}\n      {r.how}" for r in caught]
             lines += ["", 'answers that say "you" (fine if it means anyone):'] if to_you else []
@@ -354,6 +356,7 @@ def _judged(item: dict[str, Any], answered: Reply, ms: float) -> AnswerResult | 
     """How an answer did; None if there's no way to tell."""
     reply, how = answered.text, answered.how
     left_out: tuple[str, ...] = ()
+    extra: tuple[str, ...] = ()
     if item.get("unstated"):
         kind, right = "unstated", how in (*_REFUSALS, HOW_UNSURE)
     elif not item["expect"]:
@@ -362,12 +365,13 @@ def _judged(item: dict[str, Any], answered: Reply, ms: float) -> AnswerResult | 
         kind, right = "count", _counts(reply, item["count"])
     elif groups := item.get("says_all"):
         left_out = tuple(" / ".join(g) for g in groups if not _says(reply, g))
-        kind, right = "several", not left_out
+        extra = tuple(w for w in item.get("says_none", []) if _says(reply, [w]))
+        kind, right = "several", not (left_out or extra)
     elif words := item.get("says"):
         kind, right = "answerable", _says(reply, words)
     else:
         return None
-    return AnswerResult(item["q"], item.get("kind", kind), reply, right, ms, how, left_out)
+    return AnswerResult(item["q"], item.get("kind", kind), reply, right, ms, how, left_out, extra)
 
 
 AnswerRun = Callable[[LlmClient, float], AnswerReport]
@@ -377,7 +381,8 @@ AnswerRun = Callable[[LlmClient, float], AnswerReport]
 def answer_runs(vault: Path, queries: dict[str, Any], *, embedder: Embedder | None = None) -> Iterator[AnswerRun]:
     """Asks every question as the assistant would, model answer included, once for each model and `min_similarity` it is
     called with, from one index. A question with `says` is right if the answer contains one of those words; one with
-    `says_all`, if it contains one from each group; one with `count`, if that is the first number said; one with
+    `says_all`, if it contains one from each group
+    and nothing in `says_none`; one with `count`, if that is the first number said; one with
     nothing to find is right only if it says it can't answer (an unsure "closest note" counts as not right there). One
     marked `unstated` asks for an opinion the notes don't give: right if it says so, or reads out the closest note as
     unsure, rather than make one up. `kind` names the kind of question it's counted with, if not one of those."""

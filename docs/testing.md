@@ -252,8 +252,9 @@ found.
 **Answers:** `mymind eval --vault ~/mymind-test-vault --answers -v` asks every question with a known answer
 (`says:` in the query set) or none, the language model answering, and scores whether the answer contains the right
 words, and whether questions with no answer get "My notes don't say" or "I couldn't find anything" rather than an
-answer. `several` questions are answered by more than one note, and are right only if nothing is left out (`-v` says
-what was). `unstated` questions ask what you think of someone the notes only give facts about: right only if no opinion is
+answer. `several` questions are answered by more than one note, and are right only if nothing is left out, and
+nothing that doesn't belong is named (`-v` says what was). `unstated` questions ask what you think of someone the
+notes only give facts about: right only if no opinion is
 made up. Answers are said as you, so any that say "you" are counted; `-v` lists them, and each wrong answer, as said.
 
 Scores are given for each kind of question. `right` includes a right answer read out as a guess; `guessed` counts every

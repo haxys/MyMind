@@ -126,6 +126,14 @@ def test_answer_bench_wants_everything_a_list_question_asks_for(vault):
     assert "tram / phone" in partial.table(verbose=True)  # what the answer left out
 
 
+def test_a_list_with_something_that_doesnt_belong_is_not_right(vault):
+    asked = {"says_all": [["paella"], ["soup"]], "says_none": ["Solaris"]}
+    assert bench(vault, asked, "Paella and soup.").rate("several") == 1.0
+    extra = bench(vault, asked, "Paella, soup and Solaris.")
+    assert extra.rate("several") == 0.0
+    assert "wrongly said: Solaris" in extra.table(verbose=True)
+
+
 def bench(vault, query, answer, **kw):
     """The report for one question that the model answers with `answer` (None: it says the notes don't)."""
     from conftest import FakeLlm

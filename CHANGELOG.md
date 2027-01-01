@@ -17,7 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A reply file for another language keeps working, but its answers are in the old voice ("Your notes don't say.")
   until you edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
-  that several notes answer are scored too, as `several`: right only if nothing is left out.
+  that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.
 - `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up
   answers apart. Repeat `--model` and `--min-similarity` to compare them in one run. It now uses the `--min-similarity`
   you give, which it ignored.

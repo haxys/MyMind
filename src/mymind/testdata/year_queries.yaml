@@ -1,6 +1,6 @@
 # 91 questions about the simulated year (year.yaml). "Today" is 2026-12-19.
 #
-# expect, says, says_all, unstated, kind: as in queries.yaml; expect uses the notes' keys.
+# expect, says, says_all, says_none, unstated, kind: as in queries.yaml; expect uses the notes' keys.
 # count_of: the groups whose notes are the things counted (since: only from that day); year.py counts them
 # latest_of: the groups whose last note gives the day
 # list_of: the groups that hold the answer's parts, for says_all
@@ -31,9 +31,9 @@ queries:
   - {q: "When did I last see Priya?", latest_of: [priya]}
   - {q: "When did the plumber last come?", latest_of: [boiler-visit]}
   # --- lists
-  - {q: "Which books did I finish this year?", list_of: [book-finished], says_all: [[Dispossessed], [Circe], [Stoner], [Kindred], [Middlemarch], [Klara], [Gilead]]}
-  - {q: "What films have I watched with Annabel this year?", list_of: [film-annabel], says_all: [[Contact], [Paprika], [Moon], [Solaris], [Primer]]}
-  - {q: "What have I baked this year?", list_of: [bread], says_all: [[rye], [rhubarb, pie], [focaccia], [gingerbread]]}
+  - {q: "Which books did I finish this year?", list_of: [book-finished], says_all: [[Dispossessed], [Circe], [Stoner], [Kindred], [Middlemarch], [Klara], [Gilead]], says_none: [Ulysses, "Wolf Hall", Solaris]}
+  - {q: "What films have I watched with Annabel this year?", list_of: [film-annabel], says_all: [[Contact], [Paprika], [Moon], [Solaris], [Primer]], says_none: [Alien, "Red Shoes"]}
+  - {q: "What have I baked this year?", list_of: [bread], says_all: [[rye], [rhubarb, pie], [focaccia], [gingerbread]], says_none: [sourdough]}
   - {q: "What has gone wrong with the car this year?", list_of: [car], says_all: [[brake], [battery, start], [windshield, windscreen]]}
   - {q: "Who came to my birthday dinner?", expect: [birthday], says_all: [[Theo], [Priya], [Sam], [Annabel]]}
   - {q: "What did I get for my birthday?", expect: [pen, quilt], says_all: [[" pen"], [quilt]]}
@@ -50,11 +50,11 @@ queries:
   - {q: "What's the code for the garage behind the office?", kind: changed, expect: [code], says: ["9025"]}
   - {q: "Where is the spare key?", kind: changed, expect: [key], says: [Rafael]}
   - {q: "What time does book club start?", kind: changed, expect: [club], says: ["half past seven", "7:30", "seven thirty"]}
-  - {q: "How many vitamin D tablets should I take?", kind: changed, expect: [dose], count: 2}
+  - {q: "How many vitamin D tablets should I take?", kind: changed, expect: [dose], says: ["two"]}
   - {q: "Where does Mia work?", kind: changed, expect: [job], says: [aquarium]}
   - {q: "Who is my car insurance with?", kind: changed, expect: [insurer], says: [Pinecrest]}
   - {q: "When are Elena and Ravi getting married?", kind: changed, expect: [wedding], says: ["September 11", "11th of September"]}
-  - {q: "Do I like olives?", kind: changed, expect: [olives], says: ["yes", "I like olives", "do like olives", "now like"]}
+  - {q: "Do I like olives?", kind: changed, expect: [olives], says: ["yes", "I like olives", "do like olives", "now like", "started to like"]}
   - {q: "What does Dad's phone number end in?", kind: changed, expect: [number], says: ["0177"]}
   # --- one note answers
   - {q: "What's the name of Sam's friend with the beehives?", expect: [ines], says: [Ines]}

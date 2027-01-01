@@ -4,8 +4,9 @@ from datetime import date
 
 import pytest
 
+from conftest import FakeLlm
 from mymind.core.markdown import parse_card
-from mymind.eval import run_eval
+from mymind.eval import run_answers, run_eval
 from mymind.testdata.year import generate_year, load_year_queries
 
 QUERIES = load_year_queries()["queries"]
@@ -102,3 +103,18 @@ def test_the_year_can_be_searched_with_its_questions(year):
 def test_an_existing_folder_is_left_alone(year):
     with pytest.raises(FileExistsError):
         generate_year(year)
+
+
+@pytest.mark.parametrize(
+    ("q", "answer", "right"),
+    [
+        ("How many vitamin D tablets should I take?", "One a day, but it was low, so I now take two.", True),
+        ("How many vitamin D tablets should I take?", "I take one vitamin D tablet a day.", False),
+        ("Do I like olives?", "I didn't on February 27th, but I started to like them on June 19th.", True),
+        ("Do I like olives?", "I don't like olives.", False),
+    ],
+)
+def test_an_answer_that_says_how_it_changed_is_right(year, q, answer, right):
+    llm = FakeLlm(reply={"found": True, "answer": answer, "sources": [1]})
+    (result,) = run_answers(year, {"now": "2026-12-19", "queries": [asked(q)]}, llm).results
+    assert result.right is right
