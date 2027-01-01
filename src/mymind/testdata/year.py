@@ -33,6 +33,7 @@ class YearNote:
     people: list[str] = field(default_factory=list)
     places: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    done: date | None = None  # for a task: the day it was done; None: still to do
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -58,6 +59,7 @@ def _told(groups: dict[str, Any]) -> list[YearNote]:
                     people=about.get("who", []),
                     places=about.get("at", []),
                     tags=about.get("tags", []),
+                    done=about.get("done"),
                 )
             )
     return notes
@@ -119,6 +121,7 @@ def generate_year(dest: Path, *, overwrite: bool = False) -> dict[str, int]:
             people=note.people,
             places=note.places,
             tags=[] if i in untagged else note.tags,
+            done=note.done,
         )
     return {"people": len(PEOPLE), "places": len(PLACES), "projects": len(PROJECTS), "notes": len(notes)}
 

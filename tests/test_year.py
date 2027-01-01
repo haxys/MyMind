@@ -118,3 +118,11 @@ def test_an_answer_that_says_how_it_changed_is_right(year, q, answer, right):
     llm = FakeLlm(reply={"found": True, "answer": answer, "sources": [1]})
     (result,) = run_answers(year, {"now": "2026-12-19", "queries": [asked(q)]}, llm).results
     assert result.right is right
+
+
+def test_every_promise_says_whether_it_was_done_and_the_open_ones_are_all_read_out(year):
+    queries = {"now": load_year_queries()["now"], "queries": [asked("What have I said I'd do and not done yet?")]}
+    (result,) = run_answers(year, queries, FakeLlm(asked={"asks": "open_tasks", "event": "", "when": None})).results
+    assert result.right, result.reply
+    assert not result.extra
+    assert "5 things" in result.reply

@@ -19,14 +19,14 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .card import ENTITY_FOLDERS, Card, EntityKind
+from .card import DONE, DUE, ENTITY_FOLDERS, Card, EntityKind, TaskState
 from .naming import norm_key
 from .passages import passages
 from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS notes(
     id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
     created TEXT, occurred TEXT, summary TEXT, raw TEXT, sections TEXT, mtime REAL, hash TEXT,
     dated INTEGER NOT NULL,  -- the note says when it happened (else `occurred` is when it was written)
+    task TEXT, due TEXT, done TEXT,  -- a task's state (TaskState), the day it's due and the day it was done
     me INTEGER NOT NULL DEFAULT 0  -- a person page marked `me: true`: the person using MyMind
 );
 CREATE INDEX IF NOT EXISTS notes_occurred ON notes(occurred);
@@ -145,6 +146,9 @@ class NoteRow:
     summary: str
     raw: str
     sections: str = ""  # its other "## " sections, as written
+    task: TaskState | None = None  # None: not a task
+    due: str | None = None  # YYYY-MM-DD, like `done`: the day it was done, if its note gives one
+    done: str | None = None
 
     @property
     def text(self) -> str:
@@ -305,10 +309,11 @@ class Index:
 
             created = _iso_datetime(card.meta.get("created"))
             said = _iso_date(card.meta.get("occurred")) or _iso_date(card.meta.get("date"))
-            occurred = said or _iso_date(created)
+            due = _iso_date(card.meta.get(DUE))
+            occurred = said or due or _iso_date(created)
             self.db.execute(
                 "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, sections,"
-                " mtime, hash, dated, me) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " mtime, hash, dated, task, due, done, me) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     note_id,
                     relpath,
@@ -322,6 +327,9 @@ class Index:
                     mtime,
                     hash_,
                     bool(said),
+                    card.task,
+                    due,
+                    _iso_date(card.meta.get(DONE)),
                     card.meta.get("me") is True and note_type == EntityKind.PERSON.value,
                 ),
             )
@@ -399,7 +407,7 @@ class Index:
     def _row(r: sqlite3.Row) -> NoteRow:
         return NoteRow(
             r["id"], r["path"], r["title"], r["type"], r["created"], r["occurred"], r["summary"] or "", r["raw"] or "",
-            r["sections"] or "",
+            r["sections"] or "", TaskState(r["task"]) if r["task"] else None, r["due"], r["done"],
         )  # fmt: skip
 
     def recent(self, limit: int = 50, type: str | None = None) -> list[NoteRow]:

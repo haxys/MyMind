@@ -220,6 +220,10 @@ Atomic summary, in my own words: one idea per card.
 Rules:
 - **`## Raw capture` is the transcript, and you can edit it** to fix mishearings ("Andy," not "Annabel"). The system never changes it on its own. A correction then flows through to the summary, entities, links and vectors (§7.1).
 - **Links store a reason** as `- [[Target]]: why`. A bare link is allowed but discouraged.
+- **A task says whether it's done.** A card of type `task` has `due` (the day, if it has one) instead of `occurred`, and
+  `done`: empty while it's still to do, then the day it was done. An empty field rather than a status word, because
+  Obsidian shows it as a date to fill in. A task with no `done` at all (made before the field was, or by hand) is
+  *unknown*, never open: reading out something long finished as a promise is worse than leaving it out.
 - **`occurred` and `created` are separate fields.** "The other day" questions search `occurred`. For queued captures, `created` is when you spoke, not when the server received it.
 - Filenames are `date-time-slug.md`, using only characters every OS allows (so the vault stays portable). Links resolve by title, then aliases, then `id`.
 - Line endings are always LF, written via `pathlib`.
@@ -567,6 +571,17 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
 - **Which day:** when the cards an answer cites are all from one day, code (not the model) adds it: "That's from March
   3rd." For a task, or anything still to come, it's the day it was written down. Left out if the answer already says
   when, or comes from a page, which is written over time.
+- **What is still to do** is read from the `done` field by code, not answered by the model, so nothing open is missed and
+  nothing finished is listed. The model only says that this is what was asked (`nlu/asked.py`). The soonest due comes
+  first, those with no date last, three at a time, and only those about anyone the question names. If none is, the
+  question is answered from the notes as usual, which may say what became of it.
+- **Tasks that don't say whether they were done** are offered after the open ones, to go through one by one. Each is
+  marked only on a yes or no, as a change of its own that undo takes back. A yes writes `done: true`, since nobody said
+  which day.
+- **Closing a task:** when a saved note shares a word with an open task, one short model call asks whether the note says
+  it was done; if so, you're asked before it's marked. Notes that share no word with one cost nothing.
+- **A reminder in passing:** an answer about someone may end with the first open task that lists them: one at most, once
+  a day on each device, and not in `mymind ask`. This is the only time a task is brought up unasked.
 - **Follow-ups:** for one minute after a question, the next one on that device may lean on it ("And who was with me?").
   The model is given both questions and the answer, says whether the new one needs the one before, and if so writes it
   out in full; that is then searched and answered like any other, with the earlier answer's cards read too. It costs

@@ -205,15 +205,15 @@ notes:
   promise-done:
     tags: [promise]
     all:
-      - [2026-07-30, "Owe Sam for the concert tickets", "I owe Sam forty dollars for the concert tickets.", {who: [Sam], type: task, key: owe-sam}]
+      - [2026-07-30, "Owe Sam for the concert tickets", "I owe Sam forty dollars for the concert tickets.", {who: [Sam], type: task, key: owe-sam, done: 2026-08-22}]
       - [2026-08-22, "Paid Sam back", "Paid Sam back the forty dollars for the tickets.", {who: [Sam], key: paid-sam}]
-      - [2026-05-10, "Mom's gutter", "I told Mom I'd clear her gutter before the storms.", {who: [Mom], type: task, key: gutter}]
+      - [2026-05-10, "Mom's gutter", "I told Mom I'd clear her gutter before the storms.", {who: [Mom], type: task, key: gutter, done: 2026-05-24}]
       - [2026-05-24, "Cleared Mom's gutter", "Cleared the gutter at Mom's. There was a tennis ball in it and most of a bird's nest.", {who: [Mom], key: gutter-done}]
-      - [2026-09-08, "Need to take Mia's ladder back", "Have to take Mia's ladder back, she has asked twice.", {who: [Mia], type: task, key: ladder}]
+      - [2026-09-08, "Need to take Mia's ladder back", "Have to take Mia's ladder back, she has asked twice.", {who: [Mia], type: task, key: ladder, done: 2026-09-20}]
       - [2026-09-20, "Took the ladder back", "Took the ladder back to Mia and stayed for tea.", {who: [Mia], key: ladder-done}]
-      - [2026-10-05, "Promised to book the cabin", "I said I'd book the Tahoe cabin for everyone.", {at: [Lake Tahoe], type: task, key: cabin}]
+      - [2026-10-05, "Promised to book the cabin", "I said I'd book the Tahoe cabin for everyone.", {at: [Lake Tahoe], type: task, key: cabin, done: 2026-10-09}]
       - [2026-10-09, "Booked the cabin", "Booked the cabin at Tahoe, February 12th to the 15th, it sleeps eight.", {at: [Lake Tahoe], key: cabin-booked}]
-      - [2026-11-10, "Renew the passport", "I must renew my passport before it runs out in March.", {type: task, key: passport}]
+      - [2026-11-10, "Renew the passport", "I must renew my passport before it runs out in March.", {type: task, key: passport, done: 2026-11-24}]
       - [2026-11-24, "Passport renewed", "Sent off the passport forms last week and the new one came today. The photo is criminal.", {key: passport-done}]
 
   changed:
