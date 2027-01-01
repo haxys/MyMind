@@ -1,6 +1,7 @@
 """`mymind update` and `mymind restart`: what uv is asked to install, and what runs afterwards."""
 
 import argparse
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from conftest import Remembers, Tray, push_to_talk
 from mymind.cli import cmd_update
 from mymind.client.here import tray_job
 from mymind.local import server_job
-from mymind.update import Installed, Update, installed_by_uv, restart_here, source_url
+from mymind.update import Installed, Update, installed_by_uv, restart_here, source_url, stream
 
 RECEIPT = """\
 [tool]
@@ -81,9 +82,16 @@ def test_a_copy_run_from_its_source_folder_says_how_to_update_it(capsys):
 def test_an_update_installs_again_from_where_it_came_from_then_restarts(installed):
     uv, restarts, said = Uv(installed), Restarts(), []
     assert Update("uv", installed, uv, restarts, say=said.append)() == 0
-    assert "reinstalled" in said[-1]  # (uv ends with "Nothing to upgrade", meaning the packages MyMind uses)
+    assert "reinstalled" in said[-1]
     assert uv.commands == [["uv", "tool", "upgrade", "mymind", "--reinstall-package", "mymind"]]
     assert restarts.count == 1
+
+
+def test_what_uv_says_is_shown_except_that_there_was_nothing_to_upgrade(capfd):
+    """uv says that of the packages MyMind uses, right after reinstalling MyMind."""
+    uv = "import sys; sys.stderr.write('Built mymind\\nNothing to upgrade\\nerror: no network\\n'); sys.exit(2)"
+    assert stream([sys.executable, "-c", uv]) == 2
+    assert capfd.readouterr().err.splitlines() == ["Built mymind", "error: no network"]
 
 
 @pytest.mark.parametrize(

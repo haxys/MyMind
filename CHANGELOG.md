@@ -45,6 +45,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When two notes disagree because something changed, the answer comes from the later one.
 - The language model gets 30 seconds to answer instead of 10, unless you set `timeout_s` under `[llm]`: one that has to
   load first was given up on.
+- `mymind update` no longer shows uv's "Nothing to upgrade", which came right after MyMind was reinstalled.
 
 ### Fixed
 - **"That's not right" after an answer removed the last note you had saved**, though it had nothing to do with the answer.

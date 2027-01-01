@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 RECEIPT = "uv-receipt.toml"  # what uv writes in each tool it installs: how it was installed
 PYTHON = "3.13"
+NOTHING_NEW = "Nothing to upgrade"  # uv, of the packages MyMind uses, even when it has just reinstalled MyMind
 FROM_SOURCE = (
     "This copy of MyMind runs from its source folder, so it updates with the folder: `git pull` there, then "
     "`uv sync` with your extras."
@@ -108,8 +109,7 @@ class Update:
             if self.windows:
                 self.restart()  # what was stopped runs again
             return code
-        about = ' (uv\'s "Nothing to upgrade" is about the packages it uses)' if source is None else ""
-        self.say(f"MyMind is reinstalled{about}. Restarting what runs here…")
+        self.say("MyMind is reinstalled. Restarting what runs here…")
         return self.restart()
 
     def _set_aside(self) -> list[Path]:
@@ -179,8 +179,16 @@ def find_uv() -> str | None:  # pragma: no cover - this computer
     return None
 
 
-def stream(argv: Sequence[str]) -> int:  # pragma: no cover - runs uv, which shows its progress
-    return subprocess.run(list(argv), check=False).returncode  # noqa: S603 - our own command
+def stream(argv: Sequence[str]) -> int:
+    """Run uv, showing what it says as it says it, but for `NOTHING_NEW`. (Its `--quiet` would hide errors too.)"""
+    with subprocess.Popen(  # noqa: S603 - our own command
+        list(argv), stderr=subprocess.PIPE, encoding="utf-8", errors="replace"
+    ) as uv:
+        assert uv.stderr is not None  # noqa: S101 - it's a pipe: for mypy
+        for line in uv.stderr:
+            if line.strip() != NOTHING_NEW:
+                print(line, end="", file=sys.stderr, flush=True)
+    return uv.returncode
 
 
 def restart_with_new_copy(state: Path) -> int:  # pragma: no cover - runs the newly installed MyMind
