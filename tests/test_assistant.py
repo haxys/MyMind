@@ -265,12 +265,31 @@ def test_the_model_answers_the_question_from_the_notes_found(memory):
 
 
 def test_the_card_behind_the_answer_is_the_one_the_model_used(memory):
-    reply, _ = ask_with(
+    reply, llm = ask_with(
         memory,
         "What happened in Lisbon?",
         {"found": True, "answer": f"{FRIEND} nearly lost her phone.", "sources": [2]},
     )
-    assert reply.card == reply.matches[1].path
+    second = llm.asked[-1].split("[2] ")[1].split("title: ")[1].split("\n")[0]
+    assert reply.card == next(m.path for m in reply.matches if m.title == second)
+
+
+def test_the_model_reads_its_notes_oldest_first(memory):
+    for day, code in (("2026-08-24", "9025"), ("2026-02-12", "4471"), ("2026-10-02", "3310")):
+        text = f"The garage code is {code}."
+        memory.remember(CardDraft(title=f"Garage code {code}", summary=text, raw=text, type="fact", occurred=day))
+    reply, llm = ask_with(memory, "What's the garage code?", {"found": True, "answer": "3310.", "sources": [3]})
+    sent = llm.asked[-1]
+    assert sent.index("4471") < sent.index("9025") < sent.index("3310")
+    assert reply.card == next(m.path for m in reply.matches if m.title == "Garage code 3310")
+
+
+def test_an_answer_that_names_no_note_is_put_down_to_the_best_one(memory):
+    memory.remember(CardDraft(title="Garage", summary="Swept the garage.", raw="", type="event", occurred="2026-01-02"))
+    text = "The garage code is 9025."
+    memory.remember(CardDraft(title="Garage code", summary=text, raw=text, type="fact", occurred="2026-08-24"))
+    reply, _ = ask_with(memory, "What's the garage code?", {"found": True, "answer": "9025.", "sources": []})
+    assert reply.card == reply.matches[0].path
 
 
 def test_when_no_note_answers_it_says_so_and_still_lists_what_it_found(memory):

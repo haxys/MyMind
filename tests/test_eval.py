@@ -14,6 +14,18 @@ def test_eval_runs_and_keyword_questions_stay_solid(vault):
     assert report.search == "keywords only"
 
 
+def test_a_sweep_shows_how_much_of_what_is_wanted_each_margin_finds(vault):
+    from mymind.eval import run_sweep, sweep_table
+
+    narrow, wide = run_sweep(vault, load_queries(), [0.3], margins=[0.0, 1.0], embedder=FakeEmbedder())
+    assert narrow.found_of_wanted() <= wide.found_of_wanted() <= 1.0
+    assert narrow.notes_found()[1] < wide.notes_found()[1]
+    assert [line.split()[:2] for line in sweep_table([narrow, wide]).splitlines()[1:]] == [
+        ["0.30", "0.00"],
+        ["0.30", "1.00"],
+    ]
+
+
 def test_eval_says_how_it_searched(vault):
     assert run_eval(vault, load_queries(), embedder=FakeEmbedder()).search == "keywords + meaning (fake-embed)"
     unreachable = run_eval(vault, load_queries(), embedder=FakeEmbedder(error=True))

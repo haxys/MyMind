@@ -423,13 +423,14 @@ def cmd_seed(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    from .eval import SWEEP, load_queries, run_eval, run_sweep, sweep_table
+    from .eval import MARGINS, SWEEP, load_queries, run_eval, run_sweep, sweep_table
 
     vault = Path(args.vault).expanduser() if args.vault else None
     if vault is None:
         print("give --vault (e.g. the folder from `mymind seed-test-vault`)", file=sys.stderr)
         return 2
     from .nlu.embed import make_embedder
+    from .recall import MARGIN
     from .testdata.year import load_year_queries
 
     cfg = _cfg(args)
@@ -438,7 +439,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
     if args.answers:
         return _eval_answers(cfg, args, vault, queries, embedder)
     if args.sweep or len(args.min_similarity or []) > 1:
-        reports = run_sweep(vault, queries, args.min_similarity or SWEEP, embedder=embedder)
+        margins = MARGINS if args.sweep else (MARGIN,)
+        reports = run_sweep(vault, queries, args.min_similarity or SWEEP, margins=margins, embedder=embedder)
         print(f"search: {reports[0].search}\n{sweep_table(reports)}")
         return 0
     threshold = args.min_similarity[0] if args.min_similarity else cfg.embedding.min_similarity
@@ -691,7 +693,9 @@ def _evaluation_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument(
         "--min-similarity", type=float, action="append", help="override [embedding] min_similarity; repeatable"
     )
-    p.add_argument("--sweep", action="store_true", help="compare a range of min_similarity values")
+    p.add_argument(
+        "--sweep", action="store_true", help="compare ranges of min_similarity and of the margin behind the best"
+    )
     p.add_argument("--answers", action="store_true", help="also have the language model answer, and score that")
     p.add_argument("--model", action="append", help="with --answers: model name, repeatable (default: the configured)")
     p.add_argument("-v", "--verbose", action="store_true")

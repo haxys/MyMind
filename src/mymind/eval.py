@@ -27,11 +27,13 @@ from .core.service import MemoryService
 from .nlu.llm import LlmClient
 from .nlu.parser import Parser
 from .nlu.when import MONTHS, find_when
-from .recall import Searcher
+from .recall import MARGIN, Searcher
 
 _REFUSALS = (HOW_NOTHING, HOW_REFUSED)  # how an answer that says the notes don't say came about
 _YOU = re.compile(r"\byou(?:r|rs|rself)?\b", re.IGNORECASE)  # "you're" too
-SWEEP = (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)  # `mymind eval --sweep`
+# `mymind eval --sweep`
+SWEEP = (0.5, 0.55, 0.6, 0.65, 0.7)
+MARGINS = (0.05, 0.1, 0.15, 0.2)
 
 
 @dataclass
@@ -62,6 +64,17 @@ class EvalReport:
     results: list[QueryResult] = field(default_factory=list)
     search: str = "keywords only"
     min_similarity: float = 0.6
+    margin: float = MARGIN
+
+    def found_of_wanted(self) -> float:
+        """The share of the notes that hold a question's answer that were found, averaged over the questions."""
+        shares = [len({*r.expect} & {*r.got}) / len(r.expect) for r in self.results if r.expect]
+        return sum(shares) / len(shares) if shares else 0.0
+
+    def notes_found(self) -> tuple[int, int]:
+        """How many notes a question finds: the median, and the most."""
+        counts = sorted(len(r.got) for r in self.results) or [0]
+        return counts[len(counts) // 2], counts[-1]
 
     def rate(self, rs: list[QueryResult], attr: str) -> float:
         return sum(getattr(r, attr) for r in rs) / len(rs) if rs else 0.0
@@ -114,15 +127,17 @@ def run_eval(
     return run_sweep(vault, queries, [min_similarity], state_dir, embedder=embedder)[0]
 
 
-def run_sweep(
+def run_sweep(  # noqa: PLR0913 - what to ask, and the settings to compare
     vault: Path,
     queries: dict[str, Any],
     thresholds: Sequence[float],
     state_dir: Path | None = None,
     *,
+    margins: Sequence[float] = (MARGIN,),
     embedder: Embedder | None = None,
 ) -> list[EvalReport]:
-    """One report per `min_similarity`, from one index: shows what each threshold finds and what it lets through."""
+    """One report for each `min_similarity` with each margin, from one index: shows what each finds and what it lets
+    through."""
     tmp = None
     if state_dir is None:
         tmp = tempfile.TemporaryDirectory(prefix="mymind-eval-")
@@ -140,19 +155,18 @@ def run_sweep(
                 if not eng.index.unembedded_count()
                 else f"keywords only: {embedder.name} not reachable (is it pulled?)"
             )
-        return [_run(eng, queries, now, t, search) for t in thresholds]
+        return [_run(eng, queries, now, Searcher(eng, t, m), search) for t in thresholds for m in margins]
     finally:
         eng.close()
         if tmp:
             tmp.cleanup()
 
 
-def _run(eng: MemoryService, queries: dict[str, Any], now: datetime, threshold: float, search: str) -> EvalReport:
-    report = EvalReport(search=search, min_similarity=threshold)
-    searcher = Searcher(eng, threshold)
+def _run(eng: MemoryService, queries: dict[str, Any], now: datetime, searcher: Searcher, search: str) -> EvalReport:
+    report = EvalReport(search=search, min_similarity=searcher.min_similarity, margin=searcher.margin)
     for item in queries["queries"]:
         t0 = time.perf_counter()
-        hits = searcher.ask(item["q"], find_when(item["q"]), now, limit=3)
+        hits = searcher.ask(item["q"], find_when(item["q"]), now)
         ms = (time.perf_counter() - t0) * 1000
         got = [h.note.id.removeprefix("test-") for h in hits]
         report.results.append(
@@ -170,14 +184,17 @@ def _run(eng: MemoryService, queries: dict[str, Any], now: datetime, threshold: 
 
 
 def sweep_table(reports: list[EvalReport]) -> str:
-    """Top-1 overall, for questions that need meaning, and for questions with no answer, per threshold."""
-    lines = [f"{'min_similarity':>14}  {'all':>5}  {'semantic':>8}  {'nothing':>7}"]
+    """For each threshold and margin: how often the best note is a right one, how many of the notes wanted are found,
+    how often a question with no answer finds nothing, and how many notes a question finds."""
+    lines = [
+        f"{'min_similarity':>14}  {'margin':>6}  {'top-1':>5}  {'wanted':>6}  {'nothing':>7}  {'notes':>5}  {'most':>4}"
+    ]
     for r in reports:
-        tags = r.by_tag()
-        semantic, nothing = tags.get("semantic", []), tags.get("nothing", [])
+        nothing = [q for q in r.results if not q.expect]
+        usual, most = r.notes_found()
         lines.append(
-            f"{r.min_similarity:>14.2f}  {r.rate(r.results, 'top1'):>5.0%}"
-            f"  {r.rate(semantic, 'top1'):>8.0%}  {r.rate(nothing, 'top1'):>7.0%}"
+            f"{r.min_similarity:>14.2f}  {r.margin:>6.2f}  {r.rate(r.results, 'top1'):>5.0%}"
+            f"  {r.found_of_wanted():>6.0%}  {r.rate(nothing, 'top1'):>7.0%}  {usual:>5}  {most:>4}"
         )
     return "\n".join(lines)
 

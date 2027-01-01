@@ -326,3 +326,18 @@ def test_every_card_close_enough_in_meaning_is_found_however_many(placed):
     for title in (*swims, "Gate"):
         card(memory, title, "Noted.", "2026-12-16")
     assert set(titles(ask(memory, "Which film have I watched?", min_similarity=0.6))) == set(swims)
+
+
+def test_a_card_over_the_cutoff_is_not_found_beside_a_far_better_one(placed):
+    memory = placed(Arrival=0.75, Contact=0.7, Gate=0.55)
+    for title in ("Arrival", "Contact", "Gate"):
+        card(memory, title, "Noted.", "2026-12-16")
+    assert titles(ask(memory, "Which film have I watched?", min_similarity=0.5)) == ["Arrival", "Contact"]
+
+
+def test_a_far_card_with_the_questions_words_is_still_found(placed):
+    memory = placed(Arrival=0.75, Gate=0.55)
+    card(memory, "Arrival", "Noted.", "2026-12-16")
+    card(memory, "Gate", "Watched a film about a gate.", "2026-12-16")
+    found = titles(ask(memory, "Which film have I watched?", min_similarity=0.5))
+    assert set(found) == {"Arrival", "Gate"}

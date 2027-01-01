@@ -94,13 +94,15 @@ class Answers:
         if not (chosen or yours):
             return Reply(say("nothing_found"), how=HOW_NOTHING)
         today, name = spoken_at.date(), your_name(self.searcher.memory.index)
-        notes = [as_note(note, today, again, question) for note, again in chosen]
+        notes = [as_note(note, today, again, question) for note, again in chosen]  # best first, to see which fit
         about_you = [as_note(note, today, question=question) for note in yours]
         fit = self.answerer.fitting(question, notes, about_you, name) if notes else 0
         ids = {n.id for note, again in chosen[:fit] for n in (note, *again)}
         total, hits = len(hits), [h for h in hits if h.note.id in ids]
-        read = [*(note for note, _ in chosen[:fit]), *yours]
-        answer = self.answerer.answer(question, notes[:fit] + about_you, me.title if me else None, name)
+        # read oldest first, so that the newest of two that disagree can be told from the other
+        order = sorted(range(fit), key=lambda i: max(n.day or "" for n in (chosen[i][0], *chosen[i][1])))
+        read = [*(chosen[i][0] for i in order), *yours]
+        answer = self.answerer.answer(question, [notes[i] for i in order] + about_you, me.title if me else None, name)
         reply = self._reply(answer, hits, read, today, say, question)
         if len(hits) < total and reply.how in (HOW_MODEL, HOW_REFUSED):  # it answers for the notes it read, not all
             return replace(reply, text=say("not_all_read", said=reply.text, read=len(hits), found=total))
@@ -117,7 +119,8 @@ class Answers:
     ) -> Reply:
         found = tuple(Found.of(h) for h in hits)
         if isinstance(answer, Answer) and answer.found:
-            note = read[answer.sources[0]] if answer.sources else read[0]
+            best = hits[0].note if hits else read[0]
+            note = read[answer.sources[0]] if answer.sources else best
             if not hits:
                 found = (Found(note.title, note.path, note.day, None, ()),)
             return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)

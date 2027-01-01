@@ -287,8 +287,11 @@ are worked out from the notes (`testdata/year.py`), so a new note in `year.yaml`
 goes in the group it belongs to.
 
 **Calibrating `[embedding] min_similarity`:** if `nothing` questions find cards, raise it; if `semantic` questions
-find nothing, lower it. `mymind eval --sweep` shows both rates for a range of values in one run; `mymind ask "…"`
-shows each card's similarity.
+find nothing, lower it. `mymind ask "…"` shows each card's similarity. `mymind eval --sweep` compares a range of values in
+one run, without the language model, each with several margins (how far behind the best match another may be; `MARGIN` in
+`recall.py`). `wanted` is the share of the notes holding an answer that were found, `nothing` how often a question with no
+answer found nothing, and `notes` and `most` how many notes a question usually finds, and at most. Look for a high `wanted`
+with few `notes`: the rest is noise for the model to read.
 
 ## Web UI smoke test
 

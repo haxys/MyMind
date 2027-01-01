@@ -89,8 +89,8 @@ _ASKING = re.compile(
     r"(?:\s+me\b)?|\b(?:all|every|everything)\b",
     re.IGNORECASE,
 )
-NEARLY = 0.05  # how far under `min_similarity` a card may be, beside one that is over it…
-ALIKE = 0.1  # …if it's within this of the closest card: far behind a clear match, it's only noise
+NEARLY = 0.05  # how far under `min_similarity` a card may be, beside one that is over it
+MARGIN = 0.1  # how far behind the closest card another may be: `mymind eval --sweep` shows what each margin finds
 # With only these left beside a name, the question is what you think of them
 OPINION_WORDS = frozenset(
     ["think", "thought", "thoughts", "feel", "felt", "feelings", "opinion", "like", "love", "hate"]
@@ -107,9 +107,11 @@ class Hit:
 
 
 class Searcher:
-    def __init__(self, memory: MemoryService, min_similarity: float = 0.6):
+    def __init__(self, memory: MemoryService, min_similarity: float = 0.6, margin: float = MARGIN):
+        """`min_similarity`: how close in meaning the closest card must be; `margin`: how far behind others may be."""
         self.memory = memory
         self.min_similarity = min_similarity
+        self.margin = margin
 
     def ask(
         self, question: str, when: str | None, spoken_at: datetime, limit: int | None = None, language: str = "en"
@@ -220,16 +222,16 @@ class Searcher:
         return closest
 
     def _closest(self, similarity: dict[str, float]) -> list[NoteRow]:
-        """The cards close enough to the question by meaning alone, closest first. Once one is, so are those just under
-        the cutoff that are nearly as close as it is."""
+        """The cards close enough to the question by meaning alone, closest first: the closest, if it's over the
+        cutoff, and those nearly as close as it is. Every card in a vault is a little like any question, so what is far
+        behind a clear match is only noise."""
         near = sorted(
             (i for i, sim in similarity.items() if sim >= self.min_similarity - NEARLY), key=lambda i: -similarity[i]
         )
         notes = [n for n in map(self.memory.index.get, near) if n is not None and can_answer(n)]
-        best = similarity[notes[0].id] if notes else 0.0
-        cutoff = self.min_similarity if best < self.min_similarity else min(self.min_similarity, best - ALIKE)
-        cutoff = max(cutoff, self.min_similarity - NEARLY)
-        return [n for n in notes if similarity[n.id] >= cutoff]
+        if not notes or (best := similarity[notes[0].id]) < self.min_similarity:
+            return []
+        return [n for n in notes if similarity[n.id] >= best - self.margin]
 
 
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:

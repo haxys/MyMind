@@ -545,10 +545,10 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
 - **Don't guess:** a card found only by meaning needs `min_similarity`; one found by keywords must contain more than
   half of the question's words (everyday verbs count a quarter), or just one, not an everyday verb, if a name already
   narrows the search.
-  Words that only ask for a list ("list every", "show me all") don't count. Once one card clears `min_similarity`,
-  so do those up to 0.05 under it that are within 0.1 of the closest: a question can have several answers.
+  Words that only ask for a list ("list every", "show me all") don't count. The closest card must clear
+  `min_similarity`; the others found by meaning must be within 0.1 of it, and at most 0.05 under `min_similarity`.
   A question that is only a name or a date ("what did I do yesterday?") lists the cards that fit.
-- **Spoken answer (revised after trying it):** the model reads every card found, best first, as far as they fit its context, and those are listed (each with its date already in
+- **Spoken answer (revised after trying it):** the model reads every card found, best first, as far as they fit its context, in date order (if two disagree, the later one holds), and those are listed (each with its date already in
   words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
