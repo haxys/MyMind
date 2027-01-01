@@ -233,7 +233,7 @@ uv run mymind bench-parser --model qwen2.5:7b-instruct --model llama3.1:8b --mod
 
 Target: about 1 s per utterance (the design's budget for parsing).
 
-**The defaults:** `gemma4:e4b` with 24 GB of memory or more, `bonsai-2:9b` with less (`suggested_llm` in `config.py`).
+**The defaults:** `gemma4:e4b` with 16 GB of memory or more, `bonsai-2:9b` with less (`suggested_llm` in `config.py`).
 Measured on an Apple Silicon server in January 2027; answers are on the simulated year below:
 
 | Model | Intent | Time per utterance | Answers right | Download |
@@ -241,7 +241,7 @@ Measured on an Apple Silicon server in January 2027; answers are on the simulate
 | `gemma4:e4b`, similarity 0.55 | 100% | 1.3 s | 74 of 91 | 6.6 to 9.5 GB |
 | `bonsai-2:9b`, similarity 0.5 | 96% | 4.8 s | 65 of 91 | about 3 GB |
 
-Loaded, Gemma took 12 GB there (`ollama ps`), so a 16 GB computer can run it only if it does little else.
+Loaded, Gemma took 12 GB there (`ollama ps`), so on a 16 GB computer it leaves little room for other programs.
 
 The Bonsai answers were measured before the last changes to search, so the two aren't strictly comparable.
 

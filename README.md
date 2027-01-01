@@ -20,8 +20,9 @@ See the [changelog](CHANGELOG.md) and the [design](docs/MVP-DESIGN.md).
 
 - [uv](https://docs.astral.sh/uv/) on every machine, which brings its own Python (the install script below installs
   it if need be).
-- **Server:** a computer that stays on, with 16 GB of memory. With 24 GB or more, MyMind suggests a larger
-  language model (`gemma4:e4b`), which answers better and faster; otherwise a small one (`bonsai-2:9b`).
+- **Server:** a computer that stays on, ideally with 16 GB of memory or more. MyMind then uses the
+  language model `gemma4:e4b`, which takes about 12 GB. With less memory it uses a smaller one, `bonsai-2:9b`, which is
+  slower and answers less well. If the computer also runs other big programs, choose the smaller one in **Settings**.
   - [Ollama](https://ollama.com) (or any OpenAI-compatible model server), installed separately. Without it, MyMind
     still runs, but only understands set phrases such as "remember…" and searches by keyword only.
   - Speech output is made on the server, so it depends on the server's system, not the clients': on a macOS

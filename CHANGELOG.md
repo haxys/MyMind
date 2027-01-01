@@ -11,7 +11,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `mymind eval --vault <folder> --year --answers` asks it.
 
 ### Changed
-- **New default models:** a new install uses `gemma4:e4b` on a computer with 24 GB of memory or more, and `bonsai-2:9b`
+- **New default models:** a new install uses `gemma4:e4b` on a computer with 16 GB of memory or more, and `bonsai-2:9b`
   with less, instead of `llama3.2:3b`. The default `[embedding] min_similarity` is 0.55, not 0.6. An install you already
   have keeps what its config says.
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is

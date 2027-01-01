@@ -356,7 +356,7 @@ you meant. Which intents exist, and how the model chooses between them, is set o
   ("the other day" for a timeless fact). A plan's bare weekday ("call the dentist on Monday") means the coming one.
 - **Undo is never triggered by the model alone**, only by a rule or a confirmation: in the benchmark a 7B model read
   "Hmm, hang on a second" as undo.
-- Default model: `gemma4:e4b` on a computer with 24 GB of memory or more, else `bonsai-2:9b`, chosen when the config is
+- Default model: `gemma4:e4b` on a computer with 16 GB of memory or more, else `bonsai-2:9b`, chosen when the config is
   first written (measured in `docs/testing.md`). Before that, `llama3.2:3b` (since milestone 9).
   The 7–8B candidates then parsed as accurately but took 2–3 s instead of ~1.3 s. Milestone 6 chose `llama3.1:8b` because the 3B model answered questions by
   repeating the note; in daily use the 8B model's delay mattered more, so 3B came back.
@@ -603,12 +603,12 @@ All models run on the **server** in the MVP. LLM calls go through an **OpenAI-co
 
 | Component | Reference server (16 GB) | Approx. memory |
 |---|---|---|
-| Parser LLM | 7–8B, Q4 | ~5 GB |
+| Language model | `gemma4:e4b` (`bonsai-2:9b` below 16 GB) | ~12 GB as Ollama reports it |
 | Speech-to-text | whisper `small` (`medium` if accuracy needs it) | ~0.5–1.5 GB |
 | Embeddings (pinned) | `nomic-embed-text` via Ollama | ~0.3 GB |
 | Text-to-speech | macOS `say` (or a Piper voice) | ~0.1 GB |
 | Server process | Python, SQLite, web | ~0.5 GB |
-| **Total** | | **~6.5–7.5 GB**, leaving room for the OS and normal use of the server |
+| **Total** | | **~13–14 GB**: fits a server that does little else; otherwise choose `bonsai-2:9b` |
 
 Candidate parser models (to benchmark in milestone 3, not decided): Qwen 2.5/3 7B Instruct, Llama 3.1 8B Instruct.
 
@@ -619,7 +619,7 @@ listen = "0.0.0.0:8443"        # or a specific LAN interface
 
 [llm]
 base_url = "http://localhost:11434/v1"
-model    = "gemma4:e4b"           # with 24 GB of memory; bonsai-2:9b with less
+model    = "gemma4:e4b"           # with 16 GB of memory; bonsai-2:9b with less
 context_tokens = 4096             # what the model server lets it read and write at once; more reads more notes
 answer_temperature = 0.5          # how freely answers are worded; understanding speech is always at 0
 

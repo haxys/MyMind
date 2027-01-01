@@ -74,10 +74,10 @@ class TtsConfig(_Section):
 
 
 GEMMA, BONSAI = "gemma4:e4b", "bonsai-2:9b"
-# Loaded, Gemma takes about 12 GB on Apple Silicon. A 16 GB computer that does little else can run it, but speech,
-# search and other programs need room too. Bonsai's download is about 3 GB. See docs/testing.md, "Choosing a language
+# Loaded, Gemma takes about 12 GB on Apple Silicon. That fits a 16 GB computer, but leaves little room for
+# other programs. Bonsai's download is about 3 GB. See docs/testing.md, "Choosing a language
 # model".
-GEMMA_NEEDS_GB = 24
+GEMMA_NEEDS_GB = 16
 
 
 def memory_gb() -> float | None:

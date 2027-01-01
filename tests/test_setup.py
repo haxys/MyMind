@@ -386,10 +386,10 @@ def test_running_it_again_keeps_the_model_and_cutoff_an_older_version_set(state,
 
 @pytest.mark.parametrize(
     ("memory_gb", "model"),
-    [(8, "bonsai-2:9b"), (16, "bonsai-2:9b"), (23.4, "gemma4:e4b"), (64, "gemma4:e4b"), (None, "bonsai-2:9b")],
+    [(8, "bonsai-2:9b"), (15.5, "gemma4:e4b"), (16, "gemma4:e4b"), (64, "gemma4:e4b"), (None, "bonsai-2:9b")],
 )
 def test_the_model_suggested_suits_the_computers_memory(memory_gb, model):
-    assert suggested_llm(memory_gb) == model  # a 24 GB computer may report a little less; None: it doesn't say
+    assert suggested_llm(memory_gb) == model  # a 16 GB computer may report a little less; None: it doesn't say
 
 
 def test_a_new_install_gets_the_model_suggested_for_this_computer(state, vault):
