@@ -567,9 +567,9 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
-  doesn't hold the answer is refused. The best card that clears `min_similarity` is then read out, flagged as unsure
-  ("I'm not sure that answers it, but the closest note says: …"); sharing words isn't enough for that, and it's never
-  done for a question about what you think or feel. Costs one model call (~1.3 s with `llama3.2:3b`). If the model doesn't
+  doesn't hold the answer is refused. A card that clears `min_similarity` and that both searches put first is then read out,
+  flagged as unsure ("I'm not sure that answers it, but the closest note says: …"). Sharing words isn't enough for that,
+  nor is being close in meaning, which some card is to any question. It's never done for a question about what you think or feel. Costs one model call (~1.3 s with `llama3.2:3b`). If the model doesn't
   reply in time, the answer says so and reads the closest note. Without a model, the top
   card's summary is read back as you said it ("My wife is Ana."), never its title, which names the topic
   and may carry the model's additions; the date leads for events and tasks or a "when" question.
@@ -604,8 +604,9 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
      are. A number that a note states ("how many tablets…") is no count, and is answered as usual.
   2. The search gathers every card that may tell of it, with a looser similarity cutoff. Whom the question names and its
      time are strict, by the day it happened; a place is only a word to find, since not every card says where.
-  3. The model is asked about each card by itself, likeliest first, with its people, places and tags: did it happen?
-     Twelve noes in a row end it, and so do 40 seconds, and then the answer says "at least".
+  3. The model is asked about each card by itself, likeliest first, with its people, places and tags: what does it
+     tell, and is that one of the things counted? Asked only for a yes or no, a small model says yes to notes about
+     something else. Eight noes in a row end it, and so do 40 seconds, and then the answer says "at least".
   4. Code adds up the yeses, taking copies of one memory as one, and says the latest day. If the model stops answering,
      it says so and gives no number: one that may be short would sound just as sure. If no card counts, the question is
      answered as usual.

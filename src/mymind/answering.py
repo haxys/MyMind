@@ -250,12 +250,14 @@ class Answers:
         return _in_your_words(answer, hits[0].note.path, own_words, say, found)
 
     def _closest(self, hits: list[Hit], question: str) -> NoteRow | None:
-        """The card to offer, flagged as unsure, when the model found no answer: the best that is close in meaning.
-        Sharing words isn't enough. None for what you think or feel: a card that doesn't say must not seem to."""
+        """The card to offer, flagged as unsure, when the model found no answer: one that both searches put first and
+        that is close in meaning. Either by itself finds something for any question. None for
+        what you think or feel: a card that doesn't say must not seem to."""
         if asks_opinion(self.searcher.memory.index, question):
             return None
         enough = self.searcher.min_similarity
-        return next((h.note for h in hits if h.similarity is not None and h.similarity >= enough), None)
+        both = (h for h in hits if h.keyword_rank == 1 and h.meaning_rank == 1)
+        return next((h.note for h in both if h.similarity is not None and h.similarity >= enough), None)
 
     def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
         """Your own page; when the search found nothing, the latest cards about you too, up to LATEST in all."""
@@ -275,7 +277,7 @@ def _total(tally: Tally, today: date, say: Replies) -> Reply:
     else:
         said = say.count("counted_at_least" if tally.more else "counted", len(notes), date=spoken)
     found = tuple(Found.of(h) for h in tally.hits)
-    return Reply(said, notes[0].path, found, HOW_COUNTED, used=tuple(n.path for n in notes))
+    return Reply(said, notes[0].path, found, f"{HOW_COUNTED} ({tally.event})", used=tuple(n.path for n in notes))
 
 
 def _in_your_words(

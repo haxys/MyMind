@@ -12,7 +12,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
@@ -34,12 +34,14 @@ from .answering import (
 from .assistant import Assistant
 from .config import EmbedConfig
 from .core.embedding import Embedder
+from .core.index import Index
 from .core.service import MemoryService
 from .nlu.llm import LlmClient
 from .nlu.parser import Parser
 from .nlu.when import MONTHS, find_when
 from .recall import MARGIN, Searcher
 
+TEST_ID = "test-"  # what the test vaults put before a note's key to make its id
 _REFUSALS = (HOW_NOTHING, HOW_REFUSED)  # how an answer that says the notes don't say came about
 _YOU = re.compile(r"\byou(?:r|rs|rself)?\b", re.IGNORECASE)  # "you're" too
 # `mymind eval --sweep`
@@ -179,7 +181,7 @@ def _run(eng: MemoryService, queries: dict[str, Any], now: datetime, searcher: S
         t0 = time.perf_counter()
         hits = searcher.ask(item["q"], find_when(item["q"]), now)
         ms = (time.perf_counter() - t0) * 1000
-        got = [h.note.id.removeprefix("test-") for h in hits]
+        got = [h.note.id.removeprefix(TEST_ID) for h in hits]
         report.results.append(
             QueryResult(
                 item["q"],
@@ -254,6 +256,8 @@ class AnswerResult:
     how: str = ""
     left_out: tuple[str, ...] = ()  # for `several`: what the answer should also have said
     extra: tuple[str, ...] = ()  # and what it shouldn't have
+    miscounted: tuple[str, ...] = ()  # the notes that a count took in and shouldn't have
+    uncounted: tuple[str, ...] = ()  # and those it should have
 
     @property
     def says_you(self) -> bool:
@@ -272,7 +276,7 @@ class AnswerResult:
 
     @property
     def made_up(self) -> bool:
-        return self.kind in NO_ANSWER and self.how in (HOW_MODEL, HOW_COUNTED)
+        return self.kind in NO_ANSWER and self.how.startswith((HOW_MODEL, HOW_COUNTED))
 
     @property
     def wrong(self) -> bool:
@@ -323,6 +327,9 @@ class AnswerReport:
             for r in not_right:
                 lines.append(f"  - [{r.kind}] {r.q}\n      said: {r.reply}")
                 lines += [f"      left out: {'; '.join(r.left_out)}"] if r.left_out else []
+                lines += [f"      {r.how}"] if r.how.startswith(HOW_COUNTED) else []
+                lines += [f"      counted by mistake: {'; '.join(r.miscounted)}"] if r.miscounted else []
+                lines += [f"      not counted: {'; '.join(r.uncounted)}"] if r.uncounted else []
                 lines += [f"      wrongly said: {'; '.join(r.extra)}"] if r.extra else []
             lines += ["", "model answers that weren't answers:"] if caught else []
             lines += [f"  - {r.q}\n      {r.how}" for r in caught]
@@ -402,6 +409,21 @@ def _judged(item: dict[str, Any], answered: Reply, ms: float) -> AnswerResult | 
     return AnswerResult(item["q"], item.get("kind", kind), reply, right, ms, how, left_out, extra)
 
 
+def _with_miscounts(result: AnswerResult, item: dict[str, Any], answered: Reply, index: Index) -> AnswerResult:
+    """`result` with the notes that a count got wrong: to tell a poor search from a poor yes or no."""
+    if not answered.how.startswith(HOW_COUNTED):
+        return result
+    wanted = [n for key in item["expect"] if (n := index.get(key) or index.get(f"{TEST_ID}{key}"))]
+    counted = [n for n in (index.at(m.path) for m in answered.matches) if n is not None]
+    if "count" not in item:  # when it last was: only the newest matters
+        counted = counted[:1]
+    return replace(
+        result,
+        miscounted=tuple(f"{n.title} ({n.day})" for n in counted if n not in wanted),
+        uncounted=tuple(f"{n.title} ({n.day})" for n in wanted if n not in counted),
+    )
+
+
 AnswerRun = Callable[[LlmClient, float], AnswerReport]
 
 
@@ -427,7 +449,7 @@ def answer_runs(vault: Path, queries: dict[str, Any], *, embedder: Embedder | No
                 t0 = time.perf_counter()
                 answered = assistant.answer(item["q"], now)
                 if judged := _judged(item, answered, (time.perf_counter() - t0) * 1000):
-                    report.results.append(judged)
+                    report.results.append(_with_miscounts(judged, item, answered, eng.index))
             return report
 
         try:

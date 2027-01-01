@@ -207,3 +207,20 @@ def test_comparing_puts_each_run_on_a_line_with_its_scores(vault):
     assert header.split()[:4] == ["model", "similarity", "right", "made"]
     assert first.split()[:4] == ["fake", "0.50", "1/1", "0"]
     assert second.split()[:4] == ["fake", "0.60", "0/1", "1"]
+
+
+def test_a_wrong_count_shows_which_notes_were_counted_by_mistake_and_which_were_not_counted(tmp_path):
+    from conftest import FakeLlm
+    from mymind.eval import run_answers
+
+    for name, day in (("Swim one", "05-01"), ("Swim two", "05-09"), ("Pool closed", "06-01")):
+        text = f"---\nid: {name[-3:]}\ntitle: {name}\ntype: event\noccurred: 2026-{day}\n---\nSwimming: {name}.\n"
+        (tmp_path / f"{name}.md").write_text(text, encoding="utf-8")
+    llm = FakeLlm(
+        asked={"asks": "how_many", "event": "I went swimming", "when": None}, tells=lambda note: "Swim one" not in note
+    )
+    item = {"q": "How many times did I go swimming?", "expect": ["one", "two"], "count": 3}
+    shown = run_answers(tmp_path, {"now": "2026-12-19", "queries": [item]}, llm).table(verbose=True)
+    assert "counted by mistake: Pool closed (2026-06-01)" in shown
+    assert "not counted: Swim one (2026-05-01)" in shown
+    assert "I went swimming" in shown

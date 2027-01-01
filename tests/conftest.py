@@ -182,8 +182,8 @@ class FakeLlm:
             return self.follow or {"follows": False, "question": ""}
         if "asks" in schema.get("properties", {}):
             return self.kind or {"asks": "other", "event": "", "when": None}
-        if "happened" in schema.get("properties", {}):
-            return {"happened": self.tells(user)}
+        if "counts" in schema.get("properties", {}):
+            return {"about": "what it tells", "counts": self.tells(user)}
         if "done" in schema.get("properties", {}):
             return {"done": self.done}
         if "answers" in schema.get("properties", {}):

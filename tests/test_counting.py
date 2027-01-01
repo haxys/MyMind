@@ -94,6 +94,12 @@ def test_someone_elses_notes_dont_count(climbs):
     assert reply.text == "I count 2, the latest from November 8th."
 
 
+def test_what_is_written_as_one_word_is_found_when_it_is_asked_as_two(empty_memory):
+    note(empty_memory, "2026-07-11", "Haircut on Mill Street.", "Summer")
+    asked = model(event="I had my hair cut")
+    assert ask(empty_memory, "How many times did I have my hair cut?", asked).text.startswith("I count one,")
+
+
 def test_the_same_thing_noted_twice_counts_once_but_on_another_day_again(climbs):
     note(climbs, CLIMBS[0])
     note(climbs, "2026-10-09", title=f"Climb {CLIMBS[0]}")
@@ -185,3 +191,21 @@ def test_a_follow_up_can_be_counted(climbs):
     llm = model(follow={"follows": True, "question": HOW_MANY})
     earlier = Earlier("Where did I go climbing?", "At the quarry.", ())
     assert ask(climbs, "And how many times?", llm, earlier=earlier).text.startswith("I count 3,")
+
+
+@pytest.mark.parametrize(
+    "question", ["What was Theo doing when I last climbed with him?", "What did we eat last time?"]
+)
+def test_a_question_that_only_mentions_the_last_time_is_answered_from_the_notes(climbs, question):
+    assert not ask(climbs, question, model("when_last")).text.startswith("The last time was")
+
+
+@pytest.mark.parametrize("question", ["When was the last time I climbed?", "How long is it since I last climbed?"])
+def test_the_last_time_can_be_asked_for_in_other_words(climbs, question):
+    assert ask(climbs, question, model("when_last")).text == "The last time was September 30th."
+
+
+def test_if_the_model_leaves_out_what_is_counted_the_question_itself_is_checked_against(climbs):
+    llm = model(event="I ... with ...")
+    ask(climbs, HOW_MANY, llm)
+    assert any("Went climbing." in asked and HOW_MANY in asked for asked in llm.asked)

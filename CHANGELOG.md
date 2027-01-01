@@ -40,8 +40,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - Speech recognition is told the names you use most and most recently, not the first 60 it finds in your notes.
-- When the language model finds no answer, the closest note is read out, flagged as unsure, whenever it's close enough in
-  meaning. Before, that took both searches ranking the same note first. It's never done for what you think or feel.
+- When the language model finds no answer, the closest note is read out, flagged as unsure, only if it's also close
+  enough in meaning, and never for what you think or feel.
 - A new language model must answer in the form MyMind asks for, not just answer, before it's used. If a model can't be
   used, the model server's own reason is shown.
 - **New default models:** a new install uses `gemma4:e4b` on a computer with 16 GB of memory or more, and `bonsai-2:9b`

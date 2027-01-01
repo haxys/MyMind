@@ -21,7 +21,7 @@ from .nlu.when import ENGLISH, find_when, when_window
 from .phrasing import as_note
 from .recall import Hit, Searcher, is_copy
 
-NOES = 12  # as many in a row, and the rest are taken to be noes too
+NOES = 8  # as many in a row, and the rest are taken to be noes too
 SECONDS = 40  # of asking: clients wait 90 for a reply
 SOON = 5  # with no more notes than this to ask about, the answer comes soon enough without "Let me count"
 
@@ -30,6 +30,7 @@ SOON = 5  # with no more notes than this to ask about, the answer comes soon eno
 class Tally:
     asks: Asks
     hits: list[Hit]  # those that count, newest first
+    event: str  # what was counted
     more: bool  # time ran out: there may be more
 
 
@@ -63,9 +64,9 @@ class Counter:
         def counts(note: NoteRow) -> bool:
             return happened(llm, event, as_note(note, today, question=event), self._details(note), name, only_when)
 
-        return self._add_up(asked.asks, likely, counts)
+        return self._add_up(asked.asks, event, likely, counts)
 
-    def _add_up(self, asks: Asks, likely: list[Hit], counts: Callable[[NoteRow], bool]) -> Tally | None:
+    def _add_up(self, asks: Asks, event: str, likely: list[Hit], counts: Callable[[NoteRow], bool]) -> Tally | None:
         yes: list[Hit] = []
         noes, more, until = 0, False, self.clock() + SECONDS
         for hit in likely:
@@ -85,7 +86,7 @@ class Counter:
             else:
                 noes += 1
         yes.sort(key=lambda h: h.note.day or "", reverse=True)
-        return Tally(asks, yes, more) if yes else None
+        return Tally(asks, yes, event, more) if yes else None
 
     def _details(self, note: NoteRow) -> str:
         """Who and where a card is about, and its tags: its words alone may say only "Evening at Summit"."""

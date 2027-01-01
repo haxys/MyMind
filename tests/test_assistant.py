@@ -369,9 +369,15 @@ def placed(tmp_path):
 
 
 def test_when_the_model_finds_no_answer_the_closest_note_is_read_flagged_as_unsure(placed):
-    reply = placed(Ladder=0.75, Lamp=0.7).answer("Where could the lamp be?", SPOKEN)  # the searches disagree
+    reply = placed(Ladder=0.7, Lamp=0.75).answer("Where could the lamp be?", SPOKEN)  # both searches put it first
     assert reply.text.startswith("I'm not sure that answers it, but the closest note says: ")
     assert reply.card in {m.path for m in reply.matches}
+
+
+def test_a_note_that_is_only_close_in_meaning_is_not_offered_as_the_closest(placed):
+    reply = placed(Ladder=0.75, Lamp=0.7).answer("Where could the lamp be?", SPOKEN)
+    assert reply.matches
+    assert reply.text == "My notes don't say."
 
 
 def test_a_note_that_only_shares_words_is_not_offered_as_the_closest(placed):
