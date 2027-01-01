@@ -26,6 +26,8 @@ cards:
 undone: "Undone: {what}."
 ask_undo: Undo {what}?
 undo_off: Version history is off, so I can't undo.
+# to "that's not right", when nothing was added just before (after an answer, say)
+nothing_removed: I haven't removed anything. To take back the last thing you added, say "undo".
 undo_nothing: There's nothing of yours to undo.
 undo_changed_since: That note was changed since, so I left it. Its history is in the web UI.
 # what was changed, as {what} above

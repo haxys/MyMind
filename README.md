@@ -245,7 +245,8 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
 - **When the server is away** (asleep, off, or you're out with a laptop): push-to-talk still records. A chirp and a
   grey icon say the capture was saved; it's sent when the server is back, with the time you spoke it, and the clip
   is then deleted. Questions can't be answered until then.
-- **Undo:** "Undo" (or "that's wrong") takes back your device's latest change (a card, a link, a name fix, a new
+- **Undo:** "That's wrong" takes back what was just added, and removes nothing if you last asked a question, so a wrong
+  answer never costs you a note. "Undo" takes back your device's latest change (a card, a link, a name fix, a new
   page), one step at a time. If that change is more than five minutes old, it first says what it would undo and
   waits for a yes. It won't overwrite an edit made since; the web UI's history can still restore any version.
 - **Be interviewed:** "Ask me something" (or "interview me") starts questions about the sparse parts of your notes:

@@ -26,6 +26,7 @@ from .intents import (
     StopInterview,
     Undo,
     Unknown,
+    Wrong,
 )
 from .parser import Parser
 from .registry import Situation
@@ -52,6 +53,8 @@ def label(intent: Intent) -> str:  # noqa: PLR0911 - one branch per intent
             return "delete"
         case Undo():
             return "undo"
+        case Wrong():
+            return "wrong"
         case InterviewAnswer():
             return "answer"
         case StartInterview() | Skip() | StopInterview():

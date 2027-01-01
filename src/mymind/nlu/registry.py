@@ -22,6 +22,7 @@ from .intents import (
     StopInterview,
     Undo,
     Unknown,
+    Wrong,
 )
 
 
@@ -109,6 +110,8 @@ REGISTRY: tuple[IntentSpec, ...] = (
                _delete, (TARGET,), applies=_nothing_asked),  # always asked about first, like a link
     IntentSpec("undo", "they plainly ask to undo or take back what they just did (\"undo that\", \"scrap that\")",
                _const(Undo()), changes=True, applies=_nothing_asked),
+    IntentSpec("wrong", "they say that what MyMind just said or did is wrong (\"that's not right\")",
+               _const(Wrong()), changes=True, applies=_nothing_asked),
     IntentSpec("start_interview", "they ask MyMind to ask them questions (\"ask me something\", \"interview me\")",
                _const(StartInterview()), applies=lambda s: not (s.interviewing or s.confirming)),
     IntentSpec("skip", "they want to skip this question (\"next\", \"a different one\")", _const(Skip()),

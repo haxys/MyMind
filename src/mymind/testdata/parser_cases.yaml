@@ -1,7 +1,7 @@
 # Utterances for `mymind bench-parser`. Each has the intent a person would mean, and for memories the card type,
 # the time phrase as said (null if none), and the people and places mentioned. Where two answers are both fair
 # readings, a list accepts either.
-# intents: remember | recall | open | link | delete | undo | correct | page | interview | confirm | other | answer
+# intents: remember | recall | open | link | delete | undo | wrong | correct | page | interview | confirm | other | answer
 # `language` (default en): what it's said in; `confirming: true`: a yes-or-no question is waiting.
 
 # --- remember, said with a trigger word (rules catch these; the model fills in the details)
@@ -43,7 +43,7 @@
 - {said: "Tell me about Annabel.", intent: recall}
 - {said: "I'd like to hear about the kitchen remodel.", intent: recall}
 - {said: "Undo that.", intent: undo}
-- {said: "That's wrong.", intent: undo}
+- {said: "That's wrong.", intent: wrong}
 
 # --- delete (always asked about before anything is deleted)
 - {said: "Delete this.", intent: delete}
@@ -100,6 +100,7 @@
 - {language: de, said: "Wer hat mir Piranesi empfohlen?", intent: recall}
 - {language: de, said: "Erzähl mir von Annabel.", intent: recall}
 - {language: de, said: "Mach das rückgängig.", intent: undo}
+- {language: de, said: "Das stimmt nicht.", intent: wrong}
 - {language: de, said: "Lösch diese Notiz.", intent: delete}
 - {language: de, said: "Stell mir ein paar Fragen.", intent: interview}
 - {language: de, said: "Ähm, warte kurz.", intent: other}
@@ -116,6 +117,7 @@
 - {language: es, said: "¿Quién me recomendó Piranesi?", intent: recall}
 - {language: es, said: "Háblame de Annabel.", intent: recall}
 - {language: es, said: "Deshaz eso.", intent: undo}
+- {language: es, said: "Eso no es correcto.", intent: wrong}
 - {language: es, said: "Borra esta nota.", intent: delete}
 - {language: es, said: "Hazme algunas preguntas.", intent: interview}
 - {language: es, said: "Eh, espera un segundo.", intent: other}

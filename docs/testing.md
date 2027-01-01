@@ -319,6 +319,7 @@ the 400 from the refused model.
 With a client paired, say each and check the spoken reply and the note in the web UI:
 
 1. "Remember that Annabel lent me her ladder." Then "That's wrong.": "Undone: …", and the card is gone.
+   Save it again, ask "Who made paella?", then "That's wrong.": nothing is removed. "Undo." then removes the card.
 2. In the web UI, edit a card's summary, then its `## Raw capture`: the note shows the stale banner, and "Rewrite
    summary from the transcript" replaces your summary (the history keeps it).
 3. Ask "Who made paella?", then "That reminds me of cooking over a fire at the lake." (answer yes): the new card

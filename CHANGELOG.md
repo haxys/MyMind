@@ -24,7 +24,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
-- A reply file for another language needs two new entries, `not_all_read` and `from_day`, or replies are in English; see
+- A reply file for another language needs three new entries, `not_all_read`, `from_day` and
+  `nothing_removed`, or replies are in English; see
   `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.")
   until you edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
@@ -42,6 +43,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   load first was given up on.
 
 ### Fixed
+- **"That's not right" after an answer removed the last note you had saved**, though it had nothing to do with the answer.
+  It now takes back only what was just added, and otherwise removes nothing and says so. "Undo" still takes back the
+  last thing you added, whatever was said since.
 - When the language model doesn't answer, MyMind says so before reading the closest note, instead of passing it off as
   the answer. The log tells a model that was too slow from one that can't be reached.
 - "What do I think about…?" and "How do I feel about…?" someone or somewhere found nothing unless a note used those

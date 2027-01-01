@@ -28,13 +28,13 @@
   patterns: ['^(?:(?:please|can you|could you|will you|would you)\s+)?(?:ask me (?:something|anything|a question|some questions|questions)|interview me)(?:\s+please)?[.!?]*$']
 - intent: skip
   words: [skip, skip it, skip that, skip this one, next, next question, next one, pass]
-- intent: undo
+- intent: wrong
   patterns: ['^(?:that|it)(?: was|''s| is)(?: not|n''t) an answer[.!?]*$']
 - intent: stop_interview
   words: [stop, stop asking, stop the interview, that's enough, that's enough for now, enough, enough for now, not now,
           not right now]
 
-- intent: undo
+- intent: wrong
   patterns: ['^(?:no,?\s+)?(?:that''s|that is|that was|it''s|it is)\s+(?:wrong|not right|incorrect)\b']
 - intent: remember
   patterns: ['^(?:that|this|it) reminds me\b']

@@ -37,7 +37,12 @@ class Confirm:
 
 @dataclass(frozen=True)
 class Undo:
-    """Take back this device's latest change ("undo", "that's wrong", "that wasn't an answer")."""
+    """Take back this device's latest change ("undo"), however long ago it was."""
+
+
+@dataclass(frozen=True)
+class Wrong:
+    """ "That's not right", "that wasn't an answer": take back what was just added, if anything was."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +78,7 @@ class Delete:
 class Guessed:
     """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    intent: Undo
+    intent: Undo | Wrong
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,7 @@ Intent = (
     | Recall
     | Confirm
     | Undo
+    | Wrong
     | StartInterview
     | Skip
     | StopInterview

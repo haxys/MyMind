@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 from .answering import Earlier, Reply
 from .core.card import EntityKind
 from .interview import Ask, Interview
-from .nlu.intents import Undo
 from .saying import ENGLISH, Replies, replies_for
 
 FOLLOW_UP = timedelta(minutes=1)  # how long after a question the next one may lean on it
@@ -60,7 +59,6 @@ class DoChange:
     """An undo that is asked about first: the model's guess, or a change that isn't fresh (design §8.2)."""
 
     card: str | None
-    change: Undo  # carried out on a yes
     question: str
 
     def ask(self, _say: Replies) -> str:
@@ -98,6 +96,7 @@ class Session:
     interview: Interview | None = None  # "ask me something": the interview going on, if any
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
+    added: bool = False  # the last thing that happened added or changed something: what "that's not right" takes back
     asked: Earlier | None = None  # the last question, if nothing else was said since; kept here only, never saved
     asked_at: datetime | None = None
     language: str = ENGLISH  # the device's

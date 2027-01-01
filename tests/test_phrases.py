@@ -11,6 +11,7 @@ from mymind.nlu.intents import (
     StartInterview,
     StopInterview,
     Undo,
+    Wrong,
 )
 from mymind.nlu.parser import Parser
 from mymind.nlu.phrasebook import PhraseBook, PhraseFileError, phrases_for
@@ -95,9 +96,9 @@ def test_other_uses_of_those_words_are_not_a_delete(said):
         ("That's enough.", StopInterview()),
         ("That\u2019s enough for now", StopInterview()),
         ("Not now.", StopInterview()),
-        ("That wasn't an answer.", Undo()),
-        ("that was not an answer", Undo()),
-        ("That's not an answer!", Undo()),
+        ("That wasn't an answer.", Wrong()),
+        ("that was not an answer", Wrong()),
+        ("That's not an answer!", Wrong()),
     ],
 )
 def test_the_interview_is_started_skipped_and_stopped_by_rules(said, intent):

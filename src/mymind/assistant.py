@@ -39,6 +39,7 @@ from .nlu.intents import (
     StopInterview,
     Undo,
     Unknown,
+    Wrong,
 )
 from .nlu.llm import KnowsYou, LlmClient
 from .nlu.parser import Parser
@@ -130,8 +131,10 @@ class Assistant:
                 return None, True
             return (session.interview.question.said(session.say) if session.interview else None), False
 
-    def _act(self, intent: Intent, turn: Turn) -> Reply:  # noqa: PLR0911 - one branch per intent
-        session = turn.session
+    def _act(self, intent: Intent, turn: Turn) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
+        session, added = turn.session, turn.session.added
+        if not isinstance(intent, Confirm | Skip | StopInterview | Unknown):  # a yes or no says for itself
+            session.added = isinstance(intent, Remember | InterviewAnswer)
         match intent:
             case Remember():
                 return self._remember(intent, turn)
@@ -141,6 +144,10 @@ class Assistant:
                 return self._answer(yes, turn)
             case Undo():
                 return self._undo(turn)
+            case Wrong() | Guessed(intent=Wrong()) if not added:  # never an earlier note, which isn't what was wrong
+                return Reply(session.say("nothing_removed"))
+            case Wrong():
+                return self._undo(turn)
             case StartInterview() | Skip() | StopInterview():
                 return self.interviewer.steer(intent, session)
             case InterviewAnswer(memory=memory):
@@ -149,8 +156,8 @@ class Assistant:
                 return self.interviewer.take_answer(memory, session.interview, turn)
             case Delete(target=target):
                 return self._delete(target, turn)
-            case Guessed(intent=change):
-                return self._guessed(change, turn)
+            case Guessed():
+                return self._guessed(turn)
             case Unknown():
                 return self._not_understood(turn)
 
@@ -191,7 +198,7 @@ class Assistant:
         """Undo this device's latest change; if it isn't fresh, name it and ask first (design §8.2)."""
         session = turn.session
         if not confirmed and (change := self.memory.last_change(turn.device)) and turn.when - change.at > FRESH:
-            return self._guessed(Undo(), turn)
+            return self._guessed(turn)
         try:
             what = self.memory.undo(turn.device)
         except UndoError as e:
@@ -203,13 +210,13 @@ class Assistant:
             said = f"{said} {again.said(session.say)}"
         return Reply(said, session.focus)
 
-    def _guessed(self, change: Undo, turn: Turn) -> Reply:
+    def _guessed(self, turn: Turn) -> Reply:
         """An undo to ask about first, naming what it would take back (design §8.1, §8.2)."""
         session, last = turn.session, self.memory.last_change(turn.device)
         if last is None:
             return self._undo(turn, confirmed=True)  # says why there's nothing to undo
         card, question = session.focus, session.say("ask_undo", what=change_said(last, session.say))
-        session.questions.append(DoChange(card, change, question))
+        session.questions.append(DoChange(card, question))
         return Reply(question, card, asks=True)
 
     # ------------------------------------------------------------ delete
@@ -235,6 +242,8 @@ class Assistant:
         if not session.questions:
             return Reply(session.say("nothing_to_confirm"))
         q = session.questions.popleft()
+        if yes or isinstance(q, DoChange | DeleteNote):  # a no to a name or link leaves the card just added
+            session.added = yes and not isinstance(q, DoChange)
         match q:
             case GuessName() if yes:
                 self.memory.edit_card(

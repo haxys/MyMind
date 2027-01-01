@@ -478,8 +478,8 @@ can't know which card it still has in mind. Most of what's said to MyMind is qui
 editing and linking are easier in the web UI, where you can see what you're changing. So voice keeps what needs no
 hidden context, and the model's menu shrinks to match.
 
-**What the model chooses from:** remember, recall, undo, delete (a note you name), "ask me something" and "other";
-during an interview, also skip and stop. Six choices most of the time, instead of 15. While a yes-or-no question
+**What the model chooses from:** remember, recall, undo, "that's wrong", delete (a note you name), "ask me something" and "other";
+during an interview, also skip and stop. Seven choices most of the time, instead of 15. While a yes-or-no question
 waits, the menu is remember, recall, yes, no and other: in the benchmark the 3B model read "I'd rather not" and
 "better leave it" as delete or undo. Yes and no stay two choices: merged into one with a yes/no field, the 3B model
 answered "no" to plain yeses ("fo sho", "ja, gerne"). In any language, words ending in a question mark are a
@@ -489,7 +489,9 @@ question, with no phrase file or model needed. Each description carries a short 
 - *Open, follow, back, link, rename, fix and "make a page"* leave voice. The web UI does all of them. "Show me X" is
   a question ("what do I know about X?"), answered from the notes like any other.
 - *"That's wrong"* and the interview's *"that wasn't an answer"* become undo: each meant "take back what you just
-  did". Undoing an interview answer asks its question again.
+  did". Undoing an interview answer asks its question again. (Revised: they are an intent of their own, *wrong*, which
+  acts only if the last thing that happened added something. After an answer, "that's not right" is about the answer, and
+  undoing would remove a note that has nothing to do with it. "Undo" goes further back.)
 - *"My name is…", "call me…", "…that's me"*: telling MyMind about yourself is remembering. The model marks a memory
   as being about you (an `about_me` field on remember, not a menu choice), and the card is linked to your About Me
   page: the person page marked `me: true`, made (titled "Me", in your language) the first time it's needed. Your
