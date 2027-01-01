@@ -20,6 +20,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import pairwise
 
 import numpy as np
 from rapidfuzz import fuzz
@@ -179,9 +180,11 @@ class Searcher:
         since, until = (window[0].isoformat(), window[1].isoformat()) if window else (None, None)
         filters = SearchFilters(people=people, since=since, until=until)
         words = _without(event, *(k for e in entities if e.name in people for k in e.keys))
-        telling = [t for t in index.terms(words) if t not in LIGHT_WORDS]
+        terms = index.terms(words)
+        joined = [a + b for a, b in pairwise(terms)]  # "hair cut" is also written "haircut"
+        telling = [t for t in (*terms, *joined) if t not in LIGHT_WORDS]
         contains = {i for t in telling for i in index.notes_with(t)}
-        by_words = [r.note for r in index.find(words, filters, ALL) if r.note.id in contains]
+        by_words = [r.note for r in index.find(" ".join([words, *joined]), filters, ALL) if r.note.id in contains]
         similarity = self._similarities(self._embed(words), filters)
         near = sorted(
             (i for i, sim in similarity.items() if sim >= self.min_similarity - LOOSER), key=lambda i: -similarity[i]

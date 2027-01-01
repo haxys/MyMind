@@ -304,7 +304,8 @@ made up. Answers are said as you, so any that say "you" are counted; `-v` lists 
 
 Scores are given for each kind of question. `right` includes a right answer read out as a guess; `guessed` counts every
 such guess, `missed` the questions it said it couldn't answer though the notes do, and `wrong` what it gave as the
-answer with no warning. An answer to a question the notes don't answer is also counted as made up. A question set of
+answer with no warning. Under a wrong count, `-v` lists the notes counted by mistake and those not counted, which tells
+a poor yes or no from a poor search. An answer to a question the notes don't answer is also counted as made up. A question set of
 your own (`--queries`) can hold counts (`count: 14`) and name its own kinds (`kind: latest`).
 
 **Comparing models and similarity settings:** repeat `--model` and `--min-similarity`. Every combination is run on the

@@ -63,7 +63,7 @@
 
 # Questions that may need more than reading the notes found, such as counting them: the model then says which (asked.py)
 - intent: recall
-  patterns: ['\bhow (?:many|often)\b', '\bnumber of times\b', '\bwhen\b.*\blast\b', '\blast time\b.*\?$']
+  patterns: ['\bhow (?:many|often)\b', '\bnumber of times\b', '\b(?:when(?:''s| is| was| were| did| have| has)|(?:what|which) (?:day|date)|how long (?:ago|since|is it|has it been))\b.*\blast\b']
   set: {asks: "true"}
 - intent: recall
   patterns: ['^(?:what|which|do i|did i|have i|is there|list|tell me|read me)\b.*(?:\bsaid I(?:''d| would)\b|\bpromis|\bowe\b|\bto[ -]do(?:s|ne)?\b|\btasks?\b)']

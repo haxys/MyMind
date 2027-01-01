@@ -26,7 +26,8 @@ class Asks(StrEnum):
 KINDS = {
     Asks.HOW_MANY: "the answer is found by counting the notes about it: how many times or how often something "
     "happened, or how many things they did, read, saw or had",
-    Asks.WHEN_LAST: "it asks when something last happened",
+    Asks.WHEN_LAST: "the answer is the day something last happened. A question about anything else of that last time, "
+    "such as what someone was doing then, is other",
     Asks.OPEN_TASKS: "it asks for the things they still have to do, or said or promised they would do and haven't yet, "
     "in general or for someone. Whether one certain thing was done is other",
 }
@@ -36,7 +37,7 @@ OTHER = "other"
 @dataclass(frozen=True)
 class Asked:
     asks: Asks
-    event: str  # what is counted or looked for, as if it happened once: "I went climbing with Theo"
+    event: str  # what is counted or looked for, as if it happened once: "I went climbing with Theo"; "": not said
     when: str | None  # the question's time phrase, as said
 
 
@@ -54,8 +55,9 @@ PROMPT = f"""You read a question someone asks about their own notes, each writte
 {chr(10).join(f"  - {kind}: {means}." for kind, means in KINDS.items())}
   - {OTHER}: anything else, such as a number that one note would state: a dose, a price, an age, a size, how many people
     came, or when something is due or begins.
-- event: one of the things asked about, as the person would say it happened to them: "How many times did I ... with
-  ...?" becomes "I ... with ...". Keep the names, places and kind of thing, and leave out the time.
+- event: one of the things asked about, as the person would say it happened to them: "How many times did I play
+  tennis with Uma this spring?" becomes "I played tennis with Uma". Keep the names, places and kind of
+  thing, and leave out the time.
   "" for {Asks.OPEN_TASKS} and {OTHER}.
 - when: the time phrase exactly as said ("this year", "since ..."), or null. "Last" on its own isn't one.
 Write event in the language of the question.
@@ -73,5 +75,7 @@ def asked_for(llm: LlmClient, question: str, language: str) -> Asked | None:
     event, when = data.get("event"), data.get("when")
     if data.get("asks") not in [*Asks] or not isinstance(event, str):
         return None
+    if "..." in event or "…" in event:  # left out what it's about: the question says more
+        event = ""
     when = when.strip() if isinstance(when, str) else ""
     return Asked(Asks(data["asks"]), event.strip(), when if when and said(when, question) else None)
