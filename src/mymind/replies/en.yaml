@@ -111,6 +111,16 @@ nothing_found: I couldn't find anything about that.
 not_in_notes: My notes don't say.
 # after an answer from a note; {date} is one of the dates below, and today, yesterday and tomorrow are in lower case
 from_day: "{said} That's from {date}."
+# how many notes tell of it, and the day of the latest (said like {date} in from_day)
+counted:
+  one: I count one, from {date}.
+  other: I count {n}, the latest from {date}.
+counted_at_least:
+  one: I count at least one, from {date}. There may be more.
+  other: I count at least {n}, the latest from {date}. There may be more.
+last_time: The last time was {date}.
+let_me_count: Let me count.
+couldnt_count: My language model stopped answering, so I couldn't count.
 not_all_read: "{said} I could only read {read} of the {found} notes that match."
 unsure: "I'm not sure that answers it, but the closest note says: {said}"
 model_silent: "My language model didn't answer. The closest note says: {said}"

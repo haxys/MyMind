@@ -224,6 +224,8 @@ def _span(p: str, today: date) -> Window | None:
         month = MONTHS.index(m.group(1)) + 1
         year = int(m.group(2) or (today.year if month <= today.month else today.year - 1))
         return _month(date(year, month, 1))
+    if re.fullmatch(rf"in {_YEAR}", p):
+        return date(int(p[-4:]), 1, 1), date(int(p[-4:]), 12, 31)
     if m := re.fullmatch(_SEASON, p):
         return _season(SEASONS[m.group(2)], today, over=m.group(1) == "last")
     return None

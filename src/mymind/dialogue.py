@@ -6,7 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .answering import Earlier, Reply
+from .answering import Earlier, Meanwhile, Reply, quietly
 from .core.card import EntityKind
 from .interview import Ask, Interview
 from .saying import ENGLISH, Replies, replies_for
@@ -136,6 +136,7 @@ class Turn:
     device: str
     when: datetime
     session: Session
+    meanwhile: Meanwhile = quietly
 
     @property
     def say(self) -> Replies:

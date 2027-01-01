@@ -50,5 +50,9 @@
   patterns: ['^(?:no|nope|nah)\b(?!'')']
   when: confirming
 
+# Questions that may need more than reading the notes found, such as counting them: the model then says which (asked.py)
+- intent: recall
+  patterns: ['\bhow (?:many|often)\b', '\bnumber of times\b', '\bwhen\b.*\blast\b', '\blast time\b.*\?$']
+  set: {asks: "true"}
 - intent: recall
   patterns: ['^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b', '\?$']

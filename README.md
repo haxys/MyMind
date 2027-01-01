@@ -233,7 +233,9 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   your notes say so. If nothing fits, or the notes found don't hold the answer, it says so rather than guess or make
   up an opinion. If a note comes close, it reads you that one and says it isn't sure. An answer from one day's notes
   says which day ("That's from March 3rd."). For a minute after a question you can follow it up ("And who was with
-  me?"), on the same device; what you asked is kept in memory only, never saved. Without the model, it
+  me?"), on the same device; what you asked is kept in memory only, never saved. Ask how many
+  times or when last, and it goes through the likely notes one by one and adds them up ("I count 14, the latest from
+  December 14th."); what has to be counted takes longer, so it says "Let me count." first. Without the model, it
   reads you the best note in your own words, and doesn't understand follow-ups. `mymind ask "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.

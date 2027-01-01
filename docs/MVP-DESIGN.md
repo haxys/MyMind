@@ -573,7 +573,22 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   one short model call, only within that minute. The earlier question is held in memory, never written to disk, and is
   dropped as soon as anything but a question is said. This is the one exception to §8.2's "nothing hidden": you
   have only just heard what it leans on, and it can't change a note.
-- **Lists are only as long as the search:** "list every film" names those among the 5 cards found. A complete list from
+- **Counting is done by code.** A small model given many notes miscounts them, but is nearly always right about one. So
+  for "how many" and "when last":
+  1. One short model call says which kind of question it is and what one of the things counted would be ("I went climbing
+     with Theo"). The language's phrase file says which questions are worth that call; in a language without one, all
+     are. A number that a note states ("how many tablets…") is no count, and is answered as usual.
+  2. The search gathers every card that may tell of it, with a looser similarity cutoff. Whom the question names and its
+     time are strict, by the day it happened; a place is only a word to find, since not every card says where.
+  3. The model is asked about each card by itself, likeliest first, with its people, places and tags: did it happen?
+     Twelve noes in a row end it, and so do 40 seconds, and then the answer says "at least".
+  4. Code adds up the yeses, taking copies of one memory as one, and says the latest day. If the model stops answering,
+     it says so and gives no number: one that may be short would sound just as sure. If no card counts, the question is
+     answered as usual.
+
+  By voice, more than five cards to check are announced with "Let me count." It's sent as reply audio like any other,
+  marked `interim`, so an older client simply plays it.
+- **Lists are only as long as the search:** "list every film" names those among the cards found. A complete list from
   a big vault would need its own way of answering, from the structured fields rather than the closest cards.
 - **Asking what you think of someone or somewhere** shares no word with its answer ("she's wonderful"), so it finds
   their page first, then cards using the question's words, then their other cards, closest in meaning first.

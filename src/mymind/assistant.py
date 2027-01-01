@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from .answering import Answers, Earlier, Reply, your_name
+from .answering import Answers, Earlier, Meanwhile, Reply, quietly, your_name
 from .config import EmbedConfig
 from .core.card import Link as CardLink
 from .core.service import MemoryService
@@ -103,8 +103,17 @@ class Assistant:
         changed. `when`: its time phrase, if known (found in the question otherwise)."""
         return self.answers.answer(question, spoken_at, when, self.replies(language), language)
 
-    def handle(self, text: str, device: str, spoken_at: datetime | None = None, *, language: str = "en") -> Reply:
-        """What `device` said, in `language`, and the reply."""
+    def handle(
+        self,
+        text: str,
+        device: str,
+        spoken_at: datetime | None = None,
+        *,
+        language: str = "en",
+        meanwhile: Meanwhile = quietly,
+    ) -> Reply:
+        """What `device` said, in `language`, and the reply. `meanwhile`: says something at once, when the reply will
+        take a while."""
         when = spoken_at or datetime.now().astimezone()
         answering, confirming = self._waiting_for_answer(device, when)
         intent = self.parser.parse(text, answering=answering, confirming=confirming, language=language)
@@ -118,7 +127,7 @@ class Assistant:
                 session.questions.clear()
             if not isinstance(intent, Recall | Unknown):  # something misheard doesn't end the follow-ups
                 session.asked = None
-            turn = Turn(text, device, when, session)
+            turn = Turn(text, device, when, session, meanwhile)
             return self.interviewer.keep_open(self._act(intent, turn), turn)
 
     def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool]:
@@ -187,7 +196,9 @@ class Assistant:
     # ------------------------------------------------------------ recall
     def _recall(self, intent: Recall, turn: Turn) -> Reply:
         session, earlier = turn.session, turn.session.lately(turn.when)
-        reply = self.answers.answer(intent.question, turn.when, intent.when, turn.say, turn.language, earlier)
+        reply = self.answers.answer(
+            intent.question, turn.when, intent.when, turn.say, turn.language, earlier, turn.meanwhile
+        )
         session.asked, session.asked_at = Earlier(reply.asked, reply.text, reply.used), turn.when
         if reply.card:
             session.go(reply.card)

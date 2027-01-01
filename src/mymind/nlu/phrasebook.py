@@ -91,6 +91,12 @@ class PhraseBook:
         text = said.strip().lstrip("-–—… ").replace("\u2019", "'")
         return next((i for p in self._phrases if (i := p.match(text, situation)) is not None), None)
 
+    def may_ask(self, question: str) -> bool | None:
+        """Whether `question` may be of a kind that needs more than reading the notes found (`nlu/asked.py`); None if
+        this language has no phrases for that, so only the model can tell."""
+        phrases = [p for p in self._phrases if "asks" in p.fixed]
+        return any(p.match(question, NOTHING_WAITING) is not None for p in phrases) if phrases else None
+
     def summary_of(self, said: str) -> str:
         """A card's summary from what was said: your own words, without "remember that" or "idea:"."""
         text = said.strip()
