@@ -10,7 +10,7 @@ import pytest
 from conftest import FakeLlm, TlsServer, wait_for
 from mymind.client.app import ClientApp, State
 from mymind.client.config import ClientConfig
-from mymind.client.connection import fetch_server_cert, pair
+from mymind.client.connection import Server, fetch_server_cert, pair
 from mymind.client.control import ControlServer, send_control
 from mymind.client.link import NOT_PAIRED, UNPAIRED
 from mymind.local import pair_on_this_machine
@@ -385,6 +385,42 @@ def test_a_running_tray_can_be_asked_to_quit(make_app):
         ctl.stop()
     assert not RunningTray(a.cfg).running()
     RunningTray(a.cfg).quit()  # nothing to quit: no error
+
+
+@pytest.fixture
+def counting(cfg):
+    """A server asked, out loud, something that needs counting."""
+    for day in range(1, 9):
+        note = f"---\ntitle: Bouldering {day}\ntype: event\noccurred: 2026-04-0{day}\n---\nAn evening of bouldering.\n"
+        (cfg.vault / f"bouldering-{day}.md").write_text(note, encoding="utf-8")
+    llm = FakeLlm(asked={"asks": "how_many", "event": "I went bouldering", "when": None}, tells=lambda _note: True)
+    server = TlsServer(cfg, stt=ScriptedSTT("How many times did I go bouldering?"), parser=Parser(llm)).start()
+    yield server
+    server.stop()
+
+
+def test_while_it_counts_it_says_so_and_goes_on_thinking(counting, make_app):
+    url, pem = counting.url, fetch_server_cert(counting.url)
+    a = make_app(url, pair(url, Devices(counting.cfg.state_dir).new_code(), "laptop", pem), pem)
+    heard = []
+    a.player.play = lambda _audio, _rate: heard.append(a.state)
+    a.shortcut_down()
+    a.recorder.feed(1.0)
+    a.shortcut_down()
+    assert wait_for(lambda: a.state == State.IDLE, 10)
+    assert a.last_reply.startswith("I count 8,")
+    assert heard[-2:] == [State.THINKING, State.SPEAKING]  # "Let me count.", then the count
+
+
+@pytest.mark.parametrize(
+    ("speak", "spoken"), [(True, ["audio", "transcript", "reply", "audio"]), (False, ["transcript", "reply"])]
+)
+def test_what_it_says_meanwhile_is_ordinary_audio_to_an_older_client(counting, speak, spoken):
+    url, pem = counting.url, fetch_server_cert(counting.url)
+    capture = Server(url, pair(url, Devices(counting.cfg.state_dir).new_code(), "laptop", pem), pem).capture()
+    capture.start(speak=speak)
+    capture.send_audio(b"\0\0" * 1600)
+    assert [e.type for e in capture.finish()] == [*spoken, "done"]
 
 
 def test_during_an_interview_the_icon_waits_for_the_answer_then_stops_waiting(cfg, make_app):

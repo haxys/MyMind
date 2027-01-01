@@ -12,6 +12,10 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Follow-up questions:** for a minute after a question, the next one can lean on it: "When did I climb at the quarry?",
   then "And who was with me?". What you asked is kept in memory only, never saved. A question asked within that minute
   takes a little longer.
+- **Counting:** "How many times did I go climbing with Theo this year?" and "When did I last see Priya?" are answered by
+  asking the language model about each likely note by itself, then adding up: "I count 14, the latest from
+  December 14th." That can take a while, so by voice you hear "Let me count." first. If the model stops answering, it
+  says it couldn't count rather than give a number that may be short, and if time runs out, it says "at least".
 - An answer from one day's notes says which day: "That's from March 3rd."
 - **Use a model from Hugging Face** by typing its path, such as `unsloth/gemma-4-E4B-it-GGUF`, as the model in the web
   page's settings. Any model Ollama doesn't have yet, from there or its own library, is now downloaded when you save,
@@ -29,8 +33,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
-- A reply file for another language needs three new entries, `not_all_read`, `from_day` and `nothing_removed`, or
-  replies are in English; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
+- A reply file for another language needs new entries, or replies are in English: `not_all_read`, `from_day`,
+  `nothing_removed`, `counted`, `counted_at_least`, `last_time`, `let_me_count` and `couldnt_count`; see
+  `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
   edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.

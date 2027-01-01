@@ -345,7 +345,9 @@ With a client paired, say each and check the spoken reply and the note in the we
     minute, "And who was with me?": "Zanele", with the day. Then, still within a minute, "Who made paella?": answered
     about the paella, not the climb. Wait more than a minute after a question, then "And who was with me?": it
     doesn't know what you mean.
-11. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+11. With the simulated year as the vault (see "Search evaluation"), "How many times have I been climbing in 2026?": "Let
+    me count." is heard soon, the icon goes on thinking, and then the number, with the day of the latest.
+12. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 

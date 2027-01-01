@@ -264,7 +264,7 @@ class ClientApp:
                     for line in match_lines(ev.data.get("matches") or []):
                         log.info("found %s", line.strip())
                 case "audio":
-                    if first_audio is None:
+                    if first_audio is None and not ev.data.get("interim"):  # "Let me count.": still thinking
                         first_audio = time.perf_counter()
                         self._set(State.SPEAKING)
                     self.player.play(ev.audio, ev.sample_rate)

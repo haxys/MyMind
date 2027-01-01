@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from ..answering import Reply
+from ..answering import Meanwhile, Reply, quietly
 from ..assistant import Assistant
 from ..core.service import MemoryService
 from ..speech.audio import SAMPLE_RATE, encode_opus
@@ -62,7 +62,10 @@ class Pipeline:
             t.join(timeout)
         self.pending_saves = [t for t in self.pending_saves if t.is_alive()]
 
-    def hear(self, audio: np.ndarray, device: str, spoken_at: datetime | None = None) -> Turn:
+    def hear(
+        self, audio: np.ndarray, device: str, spoken_at: datetime | None = None, meanwhile: Meanwhile = quietly
+    ) -> Turn:
+        """`meanwhile`: says something at once, when the reply will take a while."""
         turn = Turn(device=device)
         turn.timings["audio_s"] = round(audio.size / SAMPLE_RATE, 2)
         t0 = time.perf_counter()
@@ -94,16 +97,18 @@ class Pipeline:
             turn.audio_path = rel
 
         t1 = time.perf_counter()
-        reply = self.respond(turn.transcript, device, spoken_at)
+        reply = self.respond(turn.transcript, device, spoken_at, meanwhile)
         turn.reply, turn.asks, turn.waits_s = reply.text, reply.asks, reply.waits_s
         turn.matches = [asdict(m) for m in reply.matches]
         turn.timings["respond_ms"] = round((time.perf_counter() - t1) * 1000, 1)
         return turn
 
-    def respond(self, text: str, device: str, spoken_at: datetime | None = None) -> Reply:
+    def respond(
+        self, text: str, device: str, spoken_at: datetime | None = None, meanwhile: Meanwhile = quietly
+    ) -> Reply:
         if not text:
             return Reply(self.assistant.replies(self.language_of(device))("didnt_catch"))
-        return self.assistant.handle(text, device, spoken_at, language=self.language_of(device))
+        return self.assistant.handle(text, device, spoken_at, language=self.language_of(device), meanwhile=meanwhile)
 
     def ask(self, question: str, device: str) -> Reply:
         """Only answer `question` from the vault: nothing said is saved, and `device`'s conversation is untouched."""

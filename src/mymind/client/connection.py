@@ -158,7 +158,7 @@ class CaptureSession:
                 if isinstance(msg, bytes):
                     sr = (pending_audio or {}).get("sample_rate", 22050)
                     pcm = np.frombuffer(msg, dtype="<i2").astype(np.float32) / 32768.0
-                    yield Event("audio", audio=pcm, sample_rate=sr)
+                    yield Event("audio", audio=pcm, sample_rate=sr, data=pending_audio or {})
                     pending_audio = None
                     continue
                 data = json.loads(msg)

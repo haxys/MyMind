@@ -22,11 +22,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import numpy as np
+from rapidfuzz import fuzz
 
 from .config import EmbedConfig
 from .core.card import EntityKind
 from .core.embedding import EmbedError
 from .core.index import Index, KnownEntity, NoteRow, SearchFilters
+from .core.naming import norm_key
 from .core.service import MemoryService
 from .nlu.names import names_in
 from .nlu.when import Window, when_window
@@ -92,6 +94,8 @@ _ASKING = re.compile(
 )
 NEARLY = 0.05  # how far under `min_similarity` a card may be, beside one that is over it
 MARGIN = 0.1  # how far behind the closest card another may be: `mymind eval --sweep` shows what each margin finds
+LOOSER = 0.15  # how far under `min_similarity` a card may be when each is checked by itself, to be counted
+COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are the same thing written down again
 # With only these left beside a name, the question is what you think of them
 OPINION_WORDS = frozenset(
     ["think", "thought", "thoughts", "feel", "felt", "feelings", "opinion", "like", "love", "hate"]
@@ -142,6 +146,39 @@ class Searcher:
                 return hits[:limit]
         return []
 
+    def gather(self, question: str, event: str, window: Window | None) -> list[Hit]:
+        """Every card that may tell of `event` (what `question` counts) having happened within `window`, likeliest
+        first: for asking about one at a time, so it finds far more than `ask`. Whom the question names and its time
+        are never dropped, and a place is only a word to find: not every card says where it was."""
+        index, entities = self.memory.index, self.memory.index.entities()
+        people, _ = names_in(question, entities)
+        since, until = (window[0].isoformat(), window[1].isoformat()) if window else (None, None)
+        filters = SearchFilters(people=people, since=since, until=until)
+        words = _without(event, *(k for e in entities if e.name in people for k in e.keys))
+        telling = [t for t in index.terms(words) if t not in LIGHT_WORDS]
+        contains = {i for t in telling for i in index.notes_with(t)}
+        by_words = [r.note for r in index.find(words, filters, ALL) if r.note.id in contains]
+        similarity = self._similarities(self._embed(words), filters)
+        near = sorted(
+            (i for i, sim in similarity.items() if sim >= self.min_similarity - LOOSER), key=lambda i: -similarity[i]
+        )
+        by_meaning = [n for n in map(index.get, near) if n is not None]
+        rest = [r.note for r in index.find("", filters, ALL)] if people else []  # "rang her" shares no word with it
+        word_rank = {n.id: i for i, n in enumerate(by_words, 1)}
+        meaning_rank = {n.id: i for i, n in enumerate(by_meaning, 1)}
+        hits = [
+            Hit(
+                note=n,
+                score=_fused(word_rank.get(i), meaning_rank.get(i)),
+                keyword_rank=word_rank.get(i),
+                meaning_rank=meaning_rank.get(i),
+                similarity=similarity.get(i),
+            )
+            for i, n in {n.id: n for n in (*by_words, *by_meaning, *rest)}.items()
+            if window is None or (n.day and str(since) <= n.day <= str(until))  # not just written down then
+        ]
+        return sorted(hits, key=lambda h: -h.score)
+
     def _somewhere(self, entities: list[KnownEntity]) -> set[str]:
         """The cards about a place. When a question's place turns up nothing, these aren't its answer: those about that
         place were just ruled out (its name alone makes them look close), and the rest are about somewhere else."""
@@ -172,7 +209,7 @@ class Searcher:
         hits = [
             Hit(
                 note=rows[i],
-                score=sum(1 / (RRF_K + r) for r in (word_rank.get(i), meaning_rank.get(i)) if r),
+                score=_fused(word_rank.get(i), meaning_rank.get(i)),
                 keyword_rank=word_rank.get(i),
                 meaning_rank=meaning_rank.get(i),
                 similarity=similarity.get(i),
@@ -240,6 +277,15 @@ class Searcher:
 def asks_opinion(index: Index, question: str) -> bool:
     """Whether it may ask what you think or feel, going by its words."""
     return not OPINION_WORDS.isdisjoint(index.terms(question))
+
+
+def is_copy(a: NoteRow, b: NoteRow) -> bool:
+    """Whether two cards say the same thing, give or take a word."""
+    return norm_key(a.title) == norm_key(b.title) and fuzz.ratio(norm_key(a.summary), norm_key(b.summary)) >= COPY_SCORE
+
+
+def _fused(*ranks: int | None) -> float:
+    return sum(1 / (RRF_K + r) for r in ranks if r)
 
 
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:
