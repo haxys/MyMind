@@ -552,7 +552,9 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   words, and what was said) and answers the question in a sentence or two from all that bear on it, using only those cards, or says
   `found: false`, spoken as "My notes don't say." Date and title alone weren't answers: "who is my wife?" got the
   title of the note that held the answer. This is also a second check after `min_similarity`: a related card that
-  doesn't hold the answer is refused. Costs one model call (~1.3 s with `llama3.2:3b`). If the model doesn't
+  doesn't hold the answer is refused. The best card that clears `min_similarity` is then read out, flagged as unsure
+  ("I'm not sure that answers it, but the closest note says: …"); sharing words isn't enough for that, and it's never
+  done for a question about what you think or feel. Costs one model call (~1.3 s with `llama3.2:3b`). If the model doesn't
   reply in time, the answer says so and reads the closest note. Without a model, the top
   card's summary is read back as you said it ("My wife is Ana."), never its title, which names the topic
   and may carry the model's additions; the date leads for events and tasks or a "when" question.
@@ -560,6 +562,15 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
   Me page, and "you" in a question means them too. Speaking for you makes a guess sound like a memory, so an opinion or
   feeling is given only if a note states or plainly shows it. What MyMind needs from you (confirmations, interviews)
   still says "you", so it's clear who is to answer; understanding speech is unchanged.
+- **Which day:** when the cards an answer cites are all from one day, code (not the model) adds it: "That's from March
+  3rd." For a task, or anything still to come, it's the day it was written down. Left out if the answer already says
+  when, or comes from a page, which is written over time.
+- **Follow-ups:** for one minute after a question, the next one on that device may lean on it ("And who was with me?").
+  The model is given both questions and the answer, says whether the new one needs the one before, and if so writes it
+  out in full; that is then searched and answered like any other, with the earlier answer's cards read too. It costs
+  one short model call, only within that minute. The earlier question is held in memory, never written to disk, and is
+  dropped as soon as anything but a question is said. This is the one exception to §8.2's "nothing hidden": you
+  have only just heard what it leans on, and it can't change a note.
 - **Lists are only as long as the search:** "list every film" names those among the 5 cards found. A complete list from
   a big vault would need its own way of answering, from the structured fields rather than the closest cards.
 - **Asking what you think of someone or somewhere** shares no word with its answer ("she's wonderful"), so it finds

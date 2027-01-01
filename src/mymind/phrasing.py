@@ -82,12 +82,12 @@ def _dates_said(  # noqa: PLR0913 - one job, all of it needed
             first = first or written
             return phrase
         day = resolve_when(phrase, then, future=plan)
-        return _mid_sentence(say.date(day, today), day, today) if day else phrase
+        return mid_sentence(say.date(day, today), day, today) if day else phrase
 
     return replace_whens(text, said).lstrip(" ,"), first
 
 
-def _mid_sentence(spoken: str, day: date, today: date) -> str:
+def mid_sentence(spoken: str, day: date, today: date) -> str:
     """ "Yesterday" within a sentence; weekdays and months keep their capital."""
     return spoken[:1].lower() + spoken[1:] if abs((day - today).days) <= 1 else spoken
 

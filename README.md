@@ -226,8 +226,10 @@ closes by itself after 60 seconds. A chirp marks each start and stop, and the re
   question narrow the search), and the language model answers from them alone ("Arrival, on Thursday the 17th.").
   MyMind is your memory, so it answers as you: "What do I think about Annabel?" gets "I think she's wonderful." if
   your notes say so. If nothing fits, or the notes found don't hold the answer, it says so rather than guess or make
-  up an opinion. Without the model, it
-  reads you the best note in your own words. `mymind ask "…"` (and the
+  up an opinion. If a note comes close, it reads you that one and says it isn't sure. An answer from one day's notes
+  says which day ("That's from March 3rd."). For a minute after a question you can follow it up ("And who was with
+  me?"), on the same device; what you asked is kept in memory only, never saved. Without the model, it
+  reads you the best note in your own words, and doesn't understand follow-ups. `mymind ask "…"` (and the
   client's log) also lists the cards it chose from, best first, each with its similarity to the question, so you can
   judge the matches yourself.
 - **Link:** "That reminds me of…" saves a new card and offers to link it to the one you just heard about ("Link it to

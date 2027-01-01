@@ -11,6 +11,7 @@ rather than mid-sentence. A language without a reply file is answered in English
 from __future__ import annotations
 
 import logging
+import re
 import string
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -91,6 +92,12 @@ class Replies:
     def join(self, items: Sequence[str]) -> str:
         """ "Annabel, Theo and Mia", the language's way."""
         return format_list(list(items), locale=self._locale) if items else ""
+
+    def names_day(self, text: str, day: date, today: date) -> bool:
+        """Whether `text` already says when `day` was: its date, its weekday or only its month."""
+        names = "|".join(format_date(day, f, locale=self._locale) for f in ("MMMM", "EEEE"))  # "May", but not "may"
+        said = rf"\b(?:(?i:{re.escape(self.date(day, today))})|{names})\b"
+        return day.isoformat() in text or re.search(said, text) is not None
 
     def date(self, day: date, today: date) -> str:
         """A date the way people say it: "Yesterday", "Thursday the 17th", "October 4th", "May 14th, 2023"."""

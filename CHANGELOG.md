@@ -10,14 +10,22 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
 
+- **Follow-up questions:** for a minute after a question, the next one can lean on it: "When did I climb at the quarry?",
+  then "And who was with me?". What you asked is kept in memory only, never saved. A question asked within that minute
+  takes a little longer.
+- An answer from one day's notes says which day: "That's from March 3rd."
+
 ### Changed
+- When the language model finds no answer, the closest note is read out, flagged as unsure, whenever it's close enough in
+  meaning. Before, that took both searches ranking the same note first. It's never done for what you think or feel.
 - **New default models:** a new install uses `gemma4:e4b` on a computer with 16 GB of memory or more, and `bonsai-2:9b`
   with less, instead of `llama3.2:3b`. The default `[embedding] min_similarity` is 0.55, not 0.6. An install you already
   have keeps what its config says.
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
-- A reply file for another language keeps working, but its answers are in the old voice ("Your notes don't say.")
+- A reply file for another language needs two new entries, `not_all_read` and `from_day`, or replies are in English; see
+  `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.")
   until you edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.

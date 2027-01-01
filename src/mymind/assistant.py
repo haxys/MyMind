@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from .answering import Answers, Reply, your_name
+from .answering import Answers, Earlier, Reply, your_name
 from .config import EmbedConfig
 from .core.card import Link as CardLink
 from .core.service import MemoryService
@@ -115,6 +115,8 @@ class Assistant:
             if not isinstance(intent, Confirm | Unknown) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
+            if not isinstance(intent, Recall | Unknown):  # something misheard doesn't end the follow-ups
+                session.asked = None
             turn = Turn(text, device, when, session)
             return self.interviewer.keep_open(self._act(intent, turn), turn)
 
@@ -177,9 +179,11 @@ class Assistant:
 
     # ------------------------------------------------------------ recall
     def _recall(self, intent: Recall, turn: Turn) -> Reply:
-        reply = self.answers.answer(intent.question, turn.when, intent.when, turn.say, turn.language)
+        session, earlier = turn.session, turn.session.lately(turn.when)
+        reply = self.answers.answer(intent.question, turn.when, intent.when, turn.say, turn.language, earlier)
+        session.asked, session.asked_at = Earlier(reply.asked, reply.text, reply.used), turn.when
         if reply.card:
-            turn.session.go(reply.card)
+            session.go(reply.card)
         return reply
 
     # ------------------------------------------------------------ undo

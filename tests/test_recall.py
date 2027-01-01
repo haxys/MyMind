@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import FakeEmbedder, wait_for
+from conftest import FakeEmbedder, Placed, wait_for
 from mymind.core.card import CardDraft, EntityKind
 from mymind.core.service import MemoryService
 from mymind.recall import Searcher
@@ -253,22 +253,6 @@ def test_everything_about_somewhere_lists_what_happened_there(memory):
     card(memory, "Lost in Alfama", "Got lost in the alleys.", "2023-05-02", places=["Lisbon"])
     card(memory, "Bike ride", "Rode to the coast.", "2026-12-10")
     assert titles(ask(memory, "List everything about Lisbon.")) == ["Lost in Alfama"]
-
-
-class Placed:
-    """An embedding model that puts each card, by its title, at a set similarity to every question."""
-
-    name = "placed"
-
-    def __init__(self, **similarity):
-        self.similarity = similarity
-
-    def embed(self, texts, *, query=False):
-        def vector(text):
-            sim = 1.0 if query else next((s for t, s in self.similarity.items() if text.startswith(t)), 0.0)
-            return [sim, (1 - sim**2) ** 0.5]
-
-        return [vector(t) for t in texts]
 
 
 @pytest.fixture

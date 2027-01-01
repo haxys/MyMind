@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from .answering import Reply
+from .answering import Earlier, Reply
 from .core.card import EntityKind
 from .interview import Ask, Interview
 from .nlu.intents import Undo
 from .saying import ENGLISH, Replies, replies_for
+
+FOLLOW_UP = timedelta(minutes=1)  # how long after a question the next one may lean on it
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ class Session:
     interview: Interview | None = None  # "ask me something": the interview going on, if any
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
+    asked: Earlier | None = None  # the last question, if nothing else was said since; kept here only, never saved
+    asked_at: datetime | None = None
     language: str = ENGLISH  # the device's
     say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
     # reply file for it)
@@ -109,6 +113,12 @@ class Session:
         if not self.questions:
             self.asks_next = False
         return Reply(said, card, asks=bool(self.questions))
+
+    def lately(self, now: datetime) -> Earlier | None:
+        """The question asked just before, while the next one may still lean on it."""
+        if self.asked_at is None or not timedelta() <= now - self.asked_at <= FOLLOW_UP:
+            return None
+        return self.asked
 
     def go(self, card: str) -> None:
         self.focus = card

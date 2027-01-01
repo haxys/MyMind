@@ -335,7 +335,11 @@ With a client paired, say each and check the spoken reply and the note in the we
    Annabel?": both answered as "I". "What do I think about Mia?": "My notes don't say." (the notes only give facts).
 9. Save "I watched Arrival.", "I watched a show about bees." and "I watched Dune.", then ask "What movies and shows
    have I watched?" and "List every movie and show I've watched.": both answers name all three.
-10. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+10. "Remember I climbed at the quarry with Zanele yesterday.", then "When did I last climb at the quarry?" and, within a
+    minute, "And who was with me?": "Zanele", with the day. Then, still within a minute, "Who made paella?": answered
+    about the paella, not the climb. Wait more than a minute after a question, then "And who was with me?": it
+    doesn't know what you mean.
+11. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 

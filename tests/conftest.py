@@ -153,10 +153,11 @@ class FakeLlm:
     name = "fake"
     context_tokens = 4096
 
-    def __init__(self, answer=None, error=False, reply=None, answers=True):
+    def __init__(self, answer=None, error=False, reply=None, answers=True, follow=None):
         self.answer = answer or {}  # to parsing
         self.reply = reply  # to answering a question from notes; None: an unusable reply
         self.answers = answers  # whether what was said answers the interview's question
+        self.follow = follow  # to whether a question follows on from the one before, and what it asks in full
         self.error = error
         self.asked: list[str] = []
         self.told: list[str] = []  # its instructions, call by call
@@ -172,6 +173,8 @@ class FakeLlm:
             raise LlmError("model not running")
         if "found" in schema.get("properties", {}):
             return _within(schema, self.reply) if self.reply else {}
+        if "follows" in schema.get("properties", {}):
+            return self.follow or {"follows": False, "question": ""}
         if "answers" in schema.get("properties", {}):
             return {**self.answer, "answers": self.answers}
         return self.answer
@@ -380,3 +383,19 @@ def push_to_talk(tray=None, launcher=None):
 
     tray = tray if tray is not None else Tray()
     return PushToTalk(tray, launcher or Shortcut(), tray, start_s=0)
+
+
+class Placed:
+    """An embedding model that puts each card, by its title, at a set similarity to every question."""
+
+    name = "placed"
+
+    def __init__(self, **similarity):
+        self.similarity = similarity
+
+    def embed(self, texts, *, query=False):
+        def vector(text):
+            sim = 1.0 if query else next((s for t, s in self.similarity.items() if text.startswith(t)), 0.0)
+            return [sim, (1 - sim**2) ** 0.5]
+
+        return [vector(t) for t in texts]

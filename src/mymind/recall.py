@@ -237,6 +237,11 @@ class Searcher:
         return [n for n in notes if similarity[n.id] >= best - self.margin]
 
 
+def asks_opinion(index: Index, question: str) -> bool:
+    """Whether it may ask what you think or feel, going by its words."""
+    return not OPINION_WORDS.isdisjoint(index.terms(question))
+
+
 def _cards_first(notes: list[NoteRow]) -> list[NoteRow]:
     return sorted(notes, key=_is_bio)  # stable: each keeps its order
 

@@ -1,11 +1,12 @@
 """Remembering and recalling, end to end: what you say, what it answers, and what ends up in the vault."""
 
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import FakeEmbedder, FakeLlm
+from conftest import FakeLlm, Placed
 from mymind.assistant import Assistant
 from mymind.core.card import CardDraft, EntityKind, strip_wikilink
 from mymind.core.markdown import parse_card
@@ -255,9 +256,14 @@ def ask_with(memory, question, reply=None, error=False):
     return Assistant(memory, Parser(llm)).handle(question, device="air", spoken_at=SPOKEN), llm
 
 
+def without_day(reply):
+    """An answer without the day it comes from, which is added to it."""
+    return re.sub(r" That's from [^.]+\.", "", reply.text, count=1)
+
+
 def test_the_model_answers_the_question_from_the_notes_found(memory):
     reply, llm = ask_with(memory, "Who made paella?", {"found": True, "answer": "Rafael made it.", "sources": [1]})
-    assert reply.text == "Rafael made it."
+    assert without_day(reply) == "Rafael made it."
     assert reply.card == reply.matches[0].path
     sent = llm.asked[-1]
     assert "Who made paella?" in sent
@@ -337,21 +343,100 @@ def test_the_model_citing_a_note_number_is_not_read_out(memory, said, spoken):
     reply, _ = ask_with(
         memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": said, "sources": [1]}
     )
-    assert reply.text == spoken  # the numbers are the prompt's, not the list you see
+    assert without_day(reply) == spoken  # the numbers are the prompt's, not the list you see
 
 
-def test_when_the_model_refuses_but_both_searches_agree_it_reads_the_closest_note(vault, tmp_path):
-    m = MemoryService(vault, tmp_path / "e", history=False, embedder=FakeEmbedder())
-    try:
-        m.scan()
-        m.embed_missing()
-        llm = FakeLlm(reply={"found": False, "answer": "", "sources": []})
-        reply = Assistant(m, Parser(llm), min_similarity=0.2).answer("Who made paella?", SPOKEN)
-        assert reply.text.startswith("I'm not sure that answers it, but the closest note says:")
-        assert "paella" in reply.text.lower()
-        assert reply.card == reply.matches[0].path
-    finally:
+NO_ANSWER = {"found": False, "answer": "", "sources": []}
+
+
+@pytest.fixture
+def placed(tmp_path):
+    """Notes at a set similarity to every question, by title."""
+    opened = []
+
+    def make(**similarity):
+        m = MemoryService(tmp_path / "pv", tmp_path / "ps", history=False, embedder=Placed(**similarity))
+        opened.append(m)
+        for title in similarity:
+            text = f"{title} was in the attic."
+            m.remember(CardDraft(title=title, summary=text, raw=text, type="fact", occurred="2026-12-01"))
+        return Assistant(m, Parser(FakeLlm(reply=NO_ANSWER)), min_similarity=0.6)
+
+    yield make
+    for m in opened:
         m.close()
+
+
+def test_when_the_model_finds_no_answer_the_closest_note_is_read_flagged_as_unsure(placed):
+    reply = placed(Ladder=0.75, Lamp=0.7).answer("Where could the lamp be?", SPOKEN)  # the searches disagree
+    assert reply.text.startswith("I'm not sure that answers it, but the closest note says: ")
+    assert reply.card in {m.path for m in reply.matches}
+
+
+def test_a_note_that_only_shares_words_is_not_offered_as_the_closest(placed):
+    reply = placed(Ladder=0.3, Lamp=0.2).answer("Where is the attic lamp?", SPOKEN)
+    assert reply.matches
+    assert reply.text == "My notes don't say."
+
+
+@pytest.mark.parametrize("question", ["What do I think about the ladder?", "How do I feel about the ladder?"])
+def test_a_note_is_never_offered_as_your_opinion(placed, question):
+    reply = placed(Ladder=0.9).answer(question, SPOKEN)
+    assert reply.matches
+    assert reply.text == "My notes don't say."
+
+
+def dated(memory, answer, *days, sources=None, question="Where is the ladder?", **draft):
+    """The reply to `question` when the model says `answer` from notes of these `days`."""
+    for n, day in enumerate(days):
+        text = f"Put the ladder by wall {n}."
+        kw = {"type": "event", "occurred": day, **draft}
+        memory.remember(CardDraft(title=f"Ladder {n}", summary=text, raw=text, **kw), created=SPOKEN)
+    found = {"found": True, "answer": answer, "sources": sources or [*range(1, len(days) + 1)]}
+    return ask_with(memory, question, found)[0].text
+
+
+@pytest.mark.parametrize(
+    ("day", "said"),
+    [
+        ("2026-12-18", "By the wall. That's from yesterday."),
+        ("2026-12-17", "By the wall. That's from Thursday the 17th."),
+        ("2026-03-03", "By the wall. That's from March 3rd."),
+        ("2025-03-03", "By the wall. That's from March 3rd, 2025."),
+    ],
+)
+def test_an_answer_says_which_day_it_comes_from(empty_memory, day, said):
+    assert dated(empty_memory, "By the wall.", day) == said
+
+
+@pytest.mark.parametrize("answer", ["On March 3rd, by the wall.", "By the wall, in March.", "By the wall, 2026-03-03."])
+def test_a_day_the_answer_already_gives_is_not_said_again(empty_memory, answer):
+    assert dated(empty_memory, answer, "2026-03-03") == answer
+
+
+def test_a_word_that_only_looks_like_the_month_doesnt_count_as_the_day(empty_memory):
+    assert dated(empty_memory, "It may be by the wall.", "2026-05-09").endswith("That's from May 9th.")
+
+
+def test_an_answer_from_notes_of_several_days_names_none(empty_memory):
+    assert dated(empty_memory, "By two walls.", "2026-03-03", "2026-05-09") == "By two walls."
+
+
+def test_the_day_is_the_one_of_the_note_used_not_of_others_read(empty_memory):
+    said = dated(empty_memory, "By the wall.", "2026-03-03", "2026-05-09", sources=[2])
+    assert said == "By the wall. That's from May 9th."
+
+
+def test_a_plan_is_from_the_day_you_noted_it_not_the_day_it_is_for(empty_memory):
+    said = dated(empty_memory, "Moving the ladder.", "2026-12-28", type="task")
+    assert said == "Moving the ladder. That's from today."
+
+
+def test_an_answer_from_a_page_names_no_day(empty_memory):
+    rel = empty_memory.set_me("Alice")
+    empty_memory.edit_card(rel, lambda c: replace(c, summary="A nurse who paints."), "about me")
+    found = {"found": True, "answer": "I'm a nurse.", "sources": [1]}
+    assert ask_with(empty_memory, "What's my job?", found)[0].text == "I'm a nurse."
 
 
 def test_the_model_is_told_whether_a_date_is_when_it_happened_or_when_it_was_written(memory):
@@ -366,7 +451,7 @@ def test_a_one_word_answer_is_an_answer(memory, word):
     reply, _ = ask_with(
         memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": word, "sources": [1]}
     )
-    assert reply.text == f"{word}."
+    assert without_day(reply) == f"{word}."
 
 
 @pytest.mark.parametrize(
@@ -457,7 +542,7 @@ def test_a_dozen_notes_that_match_are_all_read_and_listed(memory):
     reply, llm = ask_with(memory, SWAM, FOUND)
     assert {m.title for m in reply.matches} == {f"Swim {i}" for i in range(12)}
     assert all(f"title: Swim {i}\n" in llm.asked[-1] for i in range(12))
-    assert reply.text == "Many."
+    assert without_day(reply) == "Many."
 
 
 @pytest.mark.parametrize(
@@ -469,7 +554,7 @@ def test_when_not_every_match_fits_the_model_the_answer_says_so(memory, answer, 
     read = llm.asked[-1].count("title: ")
     assert 1 < read < 40
     assert len(reply.matches) == read
-    assert reply.text == f"{said} I could only read {read} of the 40 notes that match."
+    assert without_day(reply) == f"{said} I could only read {read} of the 40 notes that match."
     assert len(llm.told[-1]) + len(llm.asked[-1]) < 3.5 * llm.context_tokens  # about 4 characters a token in English
 
 
@@ -479,7 +564,7 @@ def test_a_model_that_can_read_more_is_given_more(memory):
     llm.context_tokens = 32_000
     reply = Assistant(memory, Parser(llm)).handle(SWAM, device="air", spoken_at=SPOKEN)
     assert llm.asked[-1].count("title: ") == 40
-    assert reply.text == "Many."
+    assert without_day(reply) == "Many."
 
 
 def test_your_page_is_read_even_when_not_every_match_fits(memory):
@@ -496,7 +581,7 @@ def test_an_answer_that_lists_several_things_is_said_in_full(memory):
     reply, _ = ask_with(
         memory, f"What movie did I see with {NEIGHBOR}?", {"found": True, "answer": listed, "sources": [1]}
     )
-    assert reply.text == listed
+    assert without_day(reply) == listed
 
 
 def test_the_model_reads_different_notes_not_copies_of_one(memory):
@@ -619,7 +704,7 @@ def test_the_models_answer_is_spoken_without_wikilink_brackets(memory):
         f"What movie did I see with {NEIGHBOR}?",
         {"found": True, "answer": f"I saw Dune with [[{NEIGHBOR}]].", "sources": [1]},
     )
-    assert reply.text == f"I saw Dune with {NEIGHBOR}."
+    assert without_day(reply) == f"I saw Dune with {NEIGHBOR}."
 
 
 def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memory):
@@ -628,7 +713,7 @@ def test_answers_are_worded_freely_but_what_you_said_is_understood_strictly(memo
     assert set(understanding.temperatures) == {0.0}  # understanding what was said: the same every time
     llm = FakeLlm(reply={"found": True, "answer": "I bought a kite.", "sources": [1]})
     reply = Assistant(memory, Parser(llm), answer_temperature=0.5).answer("What about the kite?", SPOKEN)
-    assert reply.text == "I bought a kite."
+    assert without_day(reply) == "I bought a kite."
     assert llm.temperatures == [0.5]  # the answer itself: worded with some freedom
 
 

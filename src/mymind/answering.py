@@ -11,10 +11,11 @@ from rapidfuzz import fuzz
 from .core.index import Index, NoteRow, SearchFilters
 from .core.naming import norm_key
 from .nlu.answer import Answer, Answerer, Silent, Unusable
+from .nlu.followup import in_full
 from .nlu.llm import LlmClient
 from .nlu.when import find_when
-from .phrasing import as_note, sentence_end, spoken_answer
-from .recall import Hit, Searcher
+from .phrasing import as_note, mid_sentence, sentence_end, spoken_answer
+from .recall import Hit, Searcher, asks_opinion
 from .saying import ENGLISH, Replies, replies_for
 
 LATEST = 5  # cards about you that are read when the search finds nothing
@@ -23,7 +24,7 @@ COPY_SCORE = 90  # out of 100: summaries this alike, under the same title, are t
 HOW_NOTHING = "no card matched"
 HOW_MODEL = "the model, from the cards found"
 HOW_REFUSED = "the model: the cards found don't answer it"
-HOW_UNSURE = "the closest card, flagged as unsure (the model found no answer, but both searches agree)"
+HOW_UNSURE = "the closest card, flagged as unsure (the model found no answer)"
 HOW_NO_MODEL = "your own words: no model"
 HOW_SILENT = "your own words: the model didn't reply"
 HOW_UNUSABLE = "your own words: the model's answer wasn't an answer"
@@ -54,6 +55,17 @@ class Reply:
     how: str = ""  # for a question: how the answer was made (shown by `mymind ask` and the answer eval)
     asks: bool = False  # it ends with a question (yes-or-no, or an interview's): the next thing said answers it
     waits_s: float | None = None  # how long the question stays open (an interview's); None: until you next speak
+    asked: str = ""  # for a question: what it was taken to ask, written out in full if it followed on from another
+    used: tuple[str, ...] = ()  # and the vault paths of the cards its answer comes from
+
+
+@dataclass(frozen=True)
+class Earlier:
+    """The question asked just before, which the next one may lean on ("And who was with me?")."""
+
+    question: str  # in full
+    answer: str
+    cards: tuple[str, ...]  # the vault paths of those it came from
 
 
 def your_name(index: Index) -> str | None:
@@ -69,24 +81,41 @@ class Answers:
         """`temperature`: how freely the model words an answer."""
         self.searcher = searcher
         self.temperature = temperature
-        self.answerer = Answerer(llm, temperature)
+        self.use_llm(llm)
 
     def use_llm(self, llm: LlmClient | None) -> None:
+        self.llm = llm
         self.answerer = Answerer(llm, self.temperature)
 
-    def answer(
+    def answer(  # noqa: PLR0913, PLR0917 - what is asked, and how to say the answer
         self,
         question: str,
         spoken_at: datetime,
         when: str | None = None,
         say: Replies | None = None,
         language: str = ENGLISH,
+        earlier: Earlier | None = None,
     ) -> Reply:
         """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise).
-        `say`: the replies to answer with; `language`: the question's."""
-        say = say or replies_for(ENGLISH)
+        `say`: the replies to answer with; `language`: the question's. `earlier`: the one it may follow on from."""
+        before: tuple[str, ...] = ()
+        if earlier and self.llm and (full := in_full(self.llm, question, earlier.question, earlier.answer)):
+            question, when, before = full, None, earlier.cards
+        reply = self._answer(question, spoken_at, when, say or replies_for(ENGLISH), language, before)
+        return replace(reply, asked=question)
+
+    def _answer(  # noqa: PLR0913, PLR0917 - what is asked, and how to say the answer
+        self,
+        question: str,
+        spoken_at: datetime,
+        when: str | None,
+        say: Replies,
+        language: str,
+        before: tuple[str, ...],
+    ) -> Reply:
+        """`before`: cards to read whatever the search finds."""
         phrase = when or find_when(question, language)
-        hits = self.searcher.ask(question, phrase, spoken_at, language=language)
+        hits = self._with(before, self.searcher.ask(question, phrase, spoken_at, language=language))
         chosen = _different(h.note for h in hits)
         me = next(iter(self.searcher.memory.index.me()), None)
         # only you can ask, so the model always has your page, whatever the search found
@@ -102,14 +131,29 @@ class Answers:
         # read oldest first, so that the newest of two that disagree can be told from the other
         order = sorted(range(fit), key=lambda i: max(n.day or "" for n in (chosen[i][0], *chosen[i][1])))
         read = [*(chosen[i][0] for i in order), *yours]
+        repeated = {note.id for note, again in chosen if again}
         answer = self.answerer.answer(question, [notes[i] for i in order] + about_you, me.title if me else None, name)
         reply = self._reply(answer, hits, read, today, say, question)
-        if len(hits) < total and reply.how in (HOW_MODEL, HOW_REFUSED):  # it answers for the notes it read, not all
+        if isinstance(answer, Answer) and answer.found:
+            cited = [read[i] for i in answer.sources]
+            reply = replace(reply, used=tuple(n.path for n in cited) or ((reply.card,) if reply.card else ()))
+            day = None if any(n.id in repeated for n in cited) else _day_of(cited, today)
+            if day and not say.names_day(reply.text, day, today):
+                spoken = mid_sentence(say.date(day, today), day, today)
+                reply = replace(reply, text=say("from_day", said=reply.text, date=spoken))
+        # it answers for the notes it read, not all
+        if len(hits) < total and reply.how in (HOW_MODEL, HOW_REFUSED, HOW_UNSURE):
             return replace(reply, text=say("not_all_read", said=reply.text, read=len(hits), found=total))
         return reply
 
-    @staticmethod
+    def _with(self, before: tuple[str, ...], hits: list[Hit]) -> list[Hit]:
+        """What the search found, and before it any cards in `before` that it missed."""
+        index, found = self.searcher.memory.index, {h.note.path for h in hits}
+        missed = (index.at(path) for path in before if path not in found)
+        return [*(Hit(n, 0.0, None, None, None) for n in missed if n is not None), *hits]
+
     def _reply(  # noqa: PLR0913, PLR0917 - what was found, what was made of it, and how to say it
+        self,
         answer: Answer | Unusable | Silent | None,
         hits: list[Hit],
         read: list[NoteRow],
@@ -126,8 +170,22 @@ class Answers:
             return Reply(sentence_end(answer.text), note.path, found, HOW_MODEL)
         if not hits:
             return Reply(say("nothing_found"), how=HOW_NOTHING)
+        if isinstance(answer, Answer):
+            close = self._closest(hits, question)
+            if close is None:
+                return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
+            own_words = spoken_answer(close, today, say, question)
+            return Reply(say("unsure", said=own_words), close.path, found, HOW_UNSURE)
         own_words = spoken_answer(hits[0].note, today, say, question)
-        return _without_an_answer(answer, hits[0], own_words, say, found)
+        return _in_your_words(answer, hits[0].note.path, own_words, say, found)
+
+    def _closest(self, hits: list[Hit], question: str) -> NoteRow | None:
+        """The card to offer, flagged as unsure, when the model found no answer: the best that is close in meaning.
+        Sharing words isn't enough. None for what you think or feel: a card that doesn't say must not seem to."""
+        if asks_opinion(self.searcher.memory.index, question):
+            return None
+        enough = self.searcher.min_similarity
+        return next((h.note for h in hits if h.similarity is not None and h.similarity >= enough), None)
 
     def _about(self, me: NoteRow, have: set[str]) -> list[NoteRow]:
         """Your own page; when the search found nothing, the latest cards about you too, up to LATEST in all."""
@@ -138,20 +196,28 @@ class Answers:
         return [n for n in notes if n.id not in have]
 
 
-def _without_an_answer(
-    answer: Answer | Unusable | Silent | None, top: Hit, own_words: str, say: Replies, found: tuple[Found, ...]
+def _in_your_words(
+    answer: Unusable | Silent | None, path: str, own_words: str, say: Replies, found: tuple[Found, ...]
 ) -> Reply:
-    """What to say when the model gave no answer. `own_words`: the best card's, as you said it."""
-    path = top.note.path
+    """What to say when the model couldn't be asked, or said nothing usable: `own_words`, the best card's as you said
+    it."""
     if answer is None:
         return Reply(own_words, path, found, HOW_NO_MODEL)
     if isinstance(answer, Unusable):
         return Reply(own_words, path, found, f"{HOW_UNUSABLE} ({answer.said})")
-    if isinstance(answer, Silent):  # not passed off as the answer: other notes may say more
-        return Reply(say("model_silent", said=own_words), path, found, f"{HOW_SILENT} ({answer.why})")
-    if top.keyword_rank == 1 and top.meaning_rank == 1:  # both searches agree: offer it, flagged as unsure
-        return Reply(say("unsure", said=own_words), path, found, HOW_UNSURE)
-    return Reply(say("not_in_notes"), None, found, HOW_REFUSED)
+    # not passed off as the answer: other notes may say more
+    return Reply(say("model_silent", said=own_words), path, found, f"{HOW_SILENT} ({answer.why})")
+
+
+def _day_of(notes: list[NoteRow], today: date) -> date | None:
+    """The one day that `notes` are all from: when it happened, or for what was still to come, when it was written
+    down. None if they are from several, or any is a page (written over time)."""
+    days = set()
+    for note in notes:
+        ahead = note.type == "task" or (note.day or "") > today.isoformat()
+        days.add(None if note.is_page else (note.created or "")[:10] if ahead else note.day)
+    day = days.pop() if len(days) == 1 else None
+    return date.fromisoformat(day) if day else None
 
 
 def _different(notes: Iterable[NoteRow]) -> list[tuple[NoteRow, list[NoteRow]]]:
