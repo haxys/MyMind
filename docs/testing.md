@@ -202,7 +202,7 @@ On each OS, after `mymind service install` (server machine) and `mymind-client s
 
 ## Choosing a language model
 
-`mymind bench-parser` runs 91 realistic utterances through the same parser the server uses, and scores intent,
+`mymind bench-parser` runs 97 realistic utterances through the same parser the server uses, and scores intent,
 card type, date and names, plus time per utterance (median and 95th percentile). Intent includes yes or no for the
 11 said while a question waits ("fo sho", "I'd rather not"), and whether a memory is about you. 18 are said right
 after an interview question, and `answers` scores whether each was rightly taken for the answer or handled as usual
@@ -345,7 +345,11 @@ With a client paired, say each and check the spoken reply and the note in the we
     minute, "And who was with me?": "Zanele", with the day. Then, still within a minute, "Who made paella?": answered
     about the paella, not the climb. Wait more than a minute after a question, then "And who was with me?": it
     doesn't know what you mean.
-11. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+11. "Take me back to Lisbon.": how many notes, the first as you said it, with its day, then "Next?". "Next" reads another.
+    "Don't bring this up.": it names that note and offers the next; "stop" ends it. "Take me back to Lisbon." again: that
+    note is skipped. Ask about it: it's still found. Its page in the web UI has **Bring up again**.
+12. "When did I go to Lisbon?", then "What did I think of it at the time?": notes from then, oldest first, in your words.
+13. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 
@@ -370,7 +374,7 @@ vault works), say each and check the spoken reply and the notes in the web UI:
    know each other?"; the tray icon is blue with a "?". (Without a model: "How did you meet Theo?")
 2. Answer it in a sentence. "Saved as your answer about Theo.", then a follow-up that builds on what you said. Theo's
    page now has an `## Interview` section with the question, the date and your words, and no new card was made.
-   Check that no question assumes a detail your notes don't have, and that each is about its own subject rather than
+   Check that no question assumes or suggests a detail your notes don't have, that yes or no answers none, and that each is about its own subject rather than
    someone or something linked to it (the server log says "sent back" for each one that was written again).
 3. Answer with a new name in it ("Zanele introduced us"). The page offer for Zanele comes before the next question.
 4. Ask something instead ("What movie did I watch with Annabel?"). It's answered from your notes, the icon stays
@@ -381,8 +385,10 @@ vault works), say each and check the spoken reply and the notes in the web UI:
 6. "Skip." A question on another subject. Start a new interview later: the skipped subject isn't asked about.
 7. "Undo" right after an answer removes it from the card, and asks its question again.
    Then ask "How did I meet Theo?" about an answer you kept: the reply comes from his page.
-8. "That's enough." "OK.", and the icon goes back to idle.
-9. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
+8. "Don't bring this up.": it names who or what it was asking about, and asks about something else. A later interview
+   never asks about it.
+9. "That's enough." "OK.", and the icon goes back to idle.
+10. Start again and say nothing: after two minutes (`[interview] wait_s`) the icon goes back to idle by itself, and
    what you say next is handled as usual.
 
 Before the spoken run, `uv run mymind bench-questions -n 10` prints the questions the model would open with for the

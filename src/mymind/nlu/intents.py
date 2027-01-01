@@ -75,10 +75,26 @@ class Delete:
 
 
 @dataclass(frozen=True)
+class KeepQuiet:
+    """ "Don't bring this up": replays and interviews leave a note alone. `target`: the one named; None: the one just
+    talked about."""
+
+    target: str | None
+
+
+@dataclass(frozen=True)
+class Replay:
+    """ "Take me back to Lisbon": notes read out in the words they were said in, oldest first."""
+
+    subject: str | None  # who, where, when or what; None: what was just asked about
+    thought: str | None = None  # "think of": what you thought of it then is wanted, rather than all there is
+
+
+@dataclass(frozen=True)
 class Guessed:
     """The model read a change into words no phrase knows: it is made only after a yes (design §8.1)."""
 
-    intent: Undo | Wrong
+    intent: Undo | Wrong | KeepQuiet
 
 
 @dataclass(frozen=True)
@@ -97,6 +113,8 @@ Intent = (
     | StopInterview
     | InterviewAnswer
     | Delete
+    | KeepQuiet
+    | Replay
     | Guessed
     | Unknown
 )

@@ -360,6 +360,7 @@ def placed(tmp_path):
         for title in similarity:
             text = f"{title} was in the attic."
             m.remember(CardDraft(title=title, summary=text, raw=text, type="fact", occurred="2026-12-01"))
+        m.embed_missing()  # now, not when the background gets to it
         return Assistant(m, Parser(FakeLlm(reply=NO_ANSWER)), min_similarity=0.6)
 
     yield make

@@ -42,6 +42,14 @@
 - intent: delete
   patterns: ['^(?:please\s+)?(?:delete|remove|erase)\s+(?!.*\bfrom\b)(?P<target>\S.*?)(?:,?\s+please)?[.!]*$']
 
+- intent: keep_quiet
+  patterns: ['^(?:please\s+)?(?:don''t|do not|never|stop)\s+(?:ever\s+)?bring(?:ing)?\s+(?P<target>(?:this|that|it)(?: one| note| card)?)\s+up\b',
+             '^(?:please\s+)?(?:don''t|do not|never|stop)\s+(?:ever\s+)?bring(?:ing)?\s+up\s+(?P<target>\S.*?)(?:\s+(?:again|any\s?more))?(?:,?\s+please)?[.!]*$']
+# (before the questions: "What did I think of Lisbon at the time?" asks for the notes themselves, not for an answer)
+- intent: replay
+  patterns: ['^(?:please\s+)?take me back to\s+(?P<subject>\S.*?)(?:,?\s+please)?[.!]*$',
+             '^(?:what|how) did i (?P<thought>think (?:of|about)|feel about)\s+(?P<subject>\S.*?)\s+(?:at the time|back then)[.?!]*$']
+
 # While a yes or no waits, a reply that starts with one answers it ("Yes, please." "No, not now.")
 - intent: agree
   patterns: ['^(?:yes|yeah|yep|yup|sure)\b(?!'')']

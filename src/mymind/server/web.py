@@ -61,6 +61,12 @@ class Resummarize(BaseModel):
     version: str  # the version you're looking at: a summary you edited since isn't replaced unseen
 
 
+class BringUp(BaseModel):
+    path: str
+    version: str
+    wanted: bool
+
+
 class RestoreRequest(BaseModel):
     path: str
     sha: str
@@ -239,6 +245,16 @@ def resummarize(req: Resummarize, device: DeviceDep, s: ServicesDep) -> dict[str
     with s.memory.alone():
         _check_version(s.memory, rel, req.version)
         s.memory.resummarize(rel, signed(f"resummarize: {rel}", device))
+    return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
+
+
+@router.post("/api/bring-up")
+def bring_up(req: BringUp, device: DeviceDep, s: ServicesDep) -> dict[str, str]:
+    """Let replays and interviews bring this note up, or not."""
+    rel = note_path(s.memory, req.path)
+    with s.memory.alone():
+        _check_version(s.memory, rel, req.version)
+        s.memory.bring_up(rel, req.wanted, device)
     return {"path": rel, "version": version_of(s.memory.vault.read(rel))}
 
 

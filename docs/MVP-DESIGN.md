@@ -201,6 +201,7 @@ created: 2026-12-19T14:30:00-05:00
 occurred: 2026-12-17 # when it happened (may differ from created)
 people: ["[[Annabel]]"]
 places: []
+bring_up: false # only on a note you don't want brought up: replays and interviews skip it
 tags: [movie]
 source: voice # voice | text | import
 device: laptop # which client captured it
@@ -499,6 +500,13 @@ question, with no phrase file or model needed. Each description carries a short 
   answers about you land there the same way.
 - *"Delete this"*: delete needs a name ("delete the note about the dentist"), and is always asked first. "Delete
   that", just after saving it, is undo.
+
+**Added since: hearing notes again, and keeping some quiet.** *Replay* ("take me back to…") reads notes one at a time, in
+your own words; "next" and "stop" are the interview's. *Keep quiet* ("don't bring this up") sets `bring_up: false` on a
+note. It needs no memory of what MyMind has in mind: "this" counts only during a replay or an interview, or within five
+minutes of the last thing said, and the reply names the note. It's done at once if the note is plain, as undo takes it
+back, and asked first if the model guessed or the note was only searched for. Replays and interviews must both respect
+it, and so must anything later that speaks up by itself (`Index.kept_quiet`).
 
 **Undo names what it takes back, unless it's fresh.** Undo still takes back your device's latest change, but if that
 change is more than five minutes old, MyMind first says what it would undo and waits for a yes. A model's guess at

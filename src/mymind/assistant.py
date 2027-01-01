@@ -22,7 +22,7 @@ from .config import EmbedConfig
 from .core.card import Link as CardLink
 from .core.service import MemoryService
 from .core.undo import UndoError, signed
-from .dialogue import AddLink, DeleteNote, DoChange, GuessName, NewName, Session, Turn
+from .dialogue import AddLink, DeleteNote, DoChange, GuessName, KeepNoteQuiet, NewName, Session, Turn
 from .interview import QuestionSource
 from .interviewing import INTERVIEW_WAIT, Interviewer
 from .navigate import Navigator
@@ -32,8 +32,10 @@ from .nlu.intents import (
     Guessed,
     Intent,
     InterviewAnswer,
+    KeepQuiet,
     Recall,
     Remember,
+    Replay,
     Skip,
     StartInterview,
     StopInterview,
@@ -45,7 +47,9 @@ from .nlu.llm import KnowsYou, LlmClient
 from .nlu.parser import Parser
 from .noting import NoteTaker
 from .phrasing import change_said, sentence_end
+from .quieting import Quieter
 from .recall import Searcher
+from .replaying import Replayer
 from .saying import Replies, replies_for
 
 log = logging.getLogger(__name__)
@@ -76,6 +80,10 @@ class Assistant:
         self.navigator = Navigator(memory, self.searcher)
         self.notes = NoteTaker(memory, has_model=lambda: self.parser.llm is not None)
         self.interviewer = Interviewer(memory, self.notes, questions, interview_wait)
+        self.replayer = Replayer(
+            memory, self.searcher, interview_wait, lambda said, language: parser.phrasebook(language).summary_of(said)
+        )
+        self.quieter = Quieter(memory, self.navigator, self.interviewer, FRESH)
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
 
@@ -106,8 +114,10 @@ class Assistant:
     def handle(self, text: str, device: str, spoken_at: datetime | None = None, *, language: str = "en") -> Reply:
         """What `device` said, in `language`, and the reply."""
         when = spoken_at or datetime.now().astimezone()
-        answering, confirming = self._waiting_for_answer(device, when)
-        intent = self.parser.parse(text, answering=answering, confirming=confirming, language=language)
+        answering, confirming, replaying = self._waiting_for_answer(device, when)
+        intent = self.parser.parse(
+            text, answering=answering, confirming=confirming, replaying=replaying, language=language
+        )
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             session.language, session.say = language, self.replies(language)
@@ -116,25 +126,43 @@ class Assistant:
             if not isinstance(intent, Confirm | Unknown) and session.questions:
                 log.info("dropping %d open question(s) on %s", len(session.questions), device)
                 session.questions.clear()
+            turn = Turn(text, device, when, session, session.heard_at, session.lately(when))
+            session.heard_at = when
             if not isinstance(intent, Recall | Unknown):  # something misheard doesn't end the follow-ups
                 session.asked = None
-            turn = Turn(text, device, when, session)
-            return self.interviewer.keep_open(self._act(intent, turn), turn)
+            return self._keep_open(self._act(intent, turn), turn)
 
-    def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool]:
-        """The interview question this device's next words may answer (none while a yes or no is waiting), and
-        whether a yes or no is waiting."""
+    def _keep_open(self, reply: Reply, turn: Turn) -> Reply:
+        """What goes on, goes on waiting: a replay for its next note, an interview for its answer."""
+        session = turn.session
+        if session.questions:
+            session.replay = None  # a yes or no is now about something else
+        if session.replay:
+            session.replay.heard_at = turn.when
+            return replace(reply, asks=True, waits_s=self.replayer.wait.total_seconds())
+        return self.interviewer.keep_open(reply, turn)
+
+    def _waiting_for_answer(self, device: str, when: datetime) -> tuple[str | None, bool, bool]:
+        """The interview question this device's next words may answer (none while a yes or no is waiting), whether a
+        yes or no is waiting, and whether the next note of a replay is."""
         with self._lock:
             session = self._sessions.setdefault(device, Session())
             self.interviewer.end_if_quiet(session, when)
+            self.replayer.end_if_quiet(session, when)
             if session.questions:
-                return None, True
-            return (session.interview.question.said(session.say) if session.interview else None), False
+                return None, True, False
+            asked = session.interview.question.said(session.say) if session.interview else None
+            return asked, False, session.replay is not None
 
     def _act(self, intent: Intent, turn: Turn) -> Reply:  # noqa: PLR0911, PLR0912 - one branch per intent
         session, added = turn.session, turn.session.added
         if not isinstance(intent, Confirm | Skip | StopInterview | Unknown):  # a yes or no says for itself
             session.added = isinstance(intent, Remember | InterviewAnswer)
+        if session.replay:
+            if isinstance(intent, Confirm | Skip | StopInterview):
+                return self._steer_replay(intent, turn)
+            if not isinstance(intent, KeepQuiet | Guessed | Unknown):
+                session.replay = None
         match intent:
             case Remember():
                 return self._remember(intent, turn)
@@ -156,7 +184,14 @@ class Assistant:
                 return self.interviewer.take_answer(memory, session.interview, turn)
             case Delete(target=target):
                 return self._delete(target, turn)
+            case KeepQuiet(target=target):
+                return self._keep_quiet(target, turn, sure=True)
+            case Guessed(intent=KeepQuiet(target=target)):
+                return self._keep_quiet(target, turn, sure=False)
+            case Replay():
+                return self.replayer.start(intent, turn)
             case Guessed():
+                session.replay = None
                 return self._guessed(turn)
             case Unknown():
                 return self._not_understood(turn)
@@ -186,12 +221,23 @@ class Assistant:
 
     # ------------------------------------------------------------ recall
     def _recall(self, intent: Recall, turn: Turn) -> Reply:
-        session, earlier = turn.session, turn.session.lately(turn.when)
+        session, earlier = turn.session, turn.earlier
         reply = self.answers.answer(intent.question, turn.when, intent.when, turn.say, turn.language, earlier)
         session.asked, session.asked_at = Earlier(reply.asked, reply.text, reply.used), turn.when
         if reply.card:
             session.go(reply.card)
         return reply
+
+    # ------------------------------------------------------------ hearing notes again, or not
+    def _steer_replay(self, intent: Confirm | Skip | StopInterview, turn: Turn) -> Reply:
+        if isinstance(intent, Skip) or (isinstance(intent, Confirm) and intent.yes):
+            return self.replayer.go_on(turn)
+        turn.session.replay = None
+        return Reply(turn.say("skipped"))
+
+    def _keep_quiet(self, target: str | None, turn: Turn, *, sure: bool) -> Reply:
+        reply = self.quieter.keep(target, turn, sure=sure)
+        return reply if reply.asks else replace(reply, text=self.replayer.then_next(reply.text, turn.session))
 
     # ------------------------------------------------------------ undo
     def _undo(self, turn: Turn, *, confirmed: bool = False) -> Reply:
@@ -237,12 +283,12 @@ class Assistant:
         return Reply(question, note.path, asks=True)
 
     # ------------------------------------------------------------ answers
-    def _answer(self, yes: bool, turn: Turn) -> Reply:
+    def _answer(self, yes: bool, turn: Turn) -> Reply:  # noqa: PLR0912 - one branch per question
         session, device = turn.session, turn.device
         if not session.questions:
             return Reply(session.say("nothing_to_confirm"))
         q = session.questions.popleft()
-        if yes or isinstance(q, DoChange | DeleteNote):  # a no to a name or link leaves the card just added
+        if yes or not isinstance(q, GuessName | NewName | AddLink):  # a no to these leaves the card just added
             session.added = yes and not isinstance(q, DoChange)
         match q:
             case GuessName() if yes:
@@ -270,6 +316,10 @@ class Assistant:
             case DoChange() if yes:
                 return self._undo(turn, confirmed=True)
             case DoChange():
+                said = session.say("left_it")
+            case KeepNoteQuiet() if yes:
+                said = self.quieter.quieten(q.card, session, device)
+            case KeepNoteQuiet():
                 said = session.say("left_it")
             case DeleteNote() if yes:
                 self.memory.delete(q.card, signed(f"delete: {q.title}", device))

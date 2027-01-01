@@ -77,7 +77,18 @@ class DeleteNote:
         return self.question
 
 
-Question = NewName | GuessName | AddLink | DoChange | DeleteNote
+@dataclass(frozen=True)
+class KeepNoteQuiet:
+    """ "Don't bring this up", where which note was meant isn't certain."""
+
+    card: str
+    title: str
+
+    def ask(self, say: Replies) -> str:
+        return say("ask_quiet", title=self.title)
+
+
+Question = NewName | GuessName | AddLink | DoChange | DeleteNote | KeepNoteQuiet
 
 
 @dataclass(frozen=True)
@@ -90,15 +101,26 @@ class FiledAnswer:
 
 
 @dataclass
+class Replay:
+    """Notes being read out one at a time; the next waits until you say so."""
+
+    left: list[str]  # the vault paths of those still to come
+    subject: str
+    heard_at: datetime
+
+
+@dataclass
 class Session:
     questions: deque[Question] = field(default_factory=deque)
     focus: str | None = None  # the card most recently talked about, for "that reminds me…"
     interview: Interview | None = None  # "ask me something": the interview going on, if any
+    replay: Replay | None = None  # "take me back to…": what is still to be read, if anything
     asks_next: bool = False  # its next question waits for the yes-or-no questions to be answered
     last_answer: FiledAnswer | None = None
     added: bool = False  # the last thing that happened added or changed something: what "that's not right" takes back
     asked: Earlier | None = None  # the last question, if nothing else was said since; kept here only, never saved
     asked_at: datetime | None = None
+    heard_at: datetime | None = None  # when anything was last said
     language: str = ENGLISH  # the device's
     say: Replies = field(default_factory=lambda: replies_for(ENGLISH))  # in its language (or English, until there's a
     # reply file for it)
@@ -136,6 +158,9 @@ class Turn:
     device: str
     when: datetime
     session: Session
+    before: datetime | None = None  # when something was last said on this device, before this
+
+    earlier: Earlier | None = None  # the question asked just before, while this may still lean on it
 
     @property
     def say(self) -> Replies:

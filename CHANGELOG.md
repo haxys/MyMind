@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **"Take me back to Lisbon":** hear up to five notes about a place, a person, a time or anything else, one at a time, in
+  the words you said them in. "Next" goes on and "stop" ends it. "What did I think of it at the time?" reads the notes
+  from then instead of giving an answer.
+- **"Don't bring this up":** replays and interviews leave a note alone, and a question still finds it. For a person or a
+  place, the notes about them are left alone too. The web page has a button for it on every note.
 - A harder test of answers: a simulated year of 455 notes and 91 questions about it, on how many times, when last, what
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
@@ -29,6 +34,11 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
+- **Interview questions don't suggest things:** one that mentions something you never said, or that yes or no would
+  answer, is written again.
+- A reply file for another language also needs the new entries under "don't bring this up" and "taking you back" in
+  `replies/en.yaml`, and `change_quiet` and `change_bring_up`, or replies are in English.
+- After updating, every note is indexed again once, which can take a few minutes.
 - A reply file for another language needs three new entries, `not_all_read`, `from_day` and `nothing_removed`, or
   replies are in English; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
   edit `not_in_notes`. Its `second_person` list is no longer used.

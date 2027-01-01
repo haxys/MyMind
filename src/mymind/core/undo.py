@@ -58,6 +58,8 @@ _KINDS = {
     "correct": r"correct name: (?P<of>.+) -> (?P<to>.+)",
     "link": r"link: (?P<of>.+) -> (?P<to>.+)",
     "me": r"me: (?P<of>.+)",
+    "quiet": r"keep quiet: (?P<of>.+)",
+    "bring_up": r"bring up again: (?P<of>.+)",
     "merge": r"merge \d+ interview answer.*",
 }
 OTHER = "other"

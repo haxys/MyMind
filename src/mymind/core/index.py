@@ -26,7 +26,7 @@ from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS notes(
     id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
     created TEXT, occurred TEXT, summary TEXT, raw TEXT, sections TEXT, mtime REAL, hash TEXT,
     dated INTEGER NOT NULL,  -- the note says when it happened (else `occurred` is when it was written)
-    me INTEGER NOT NULL DEFAULT 0  -- a person page marked `me: true`: the person using MyMind
+    me INTEGER NOT NULL DEFAULT 0,  -- a person page marked `me: true`: the person using MyMind
+    quiet INTEGER NOT NULL DEFAULT 0  -- marked `bring_up: false`: replays and interviews leave it alone
 );
 CREATE INDEX IF NOT EXISTS notes_occurred ON notes(occurred);
 CREATE TABLE IF NOT EXISTS note_keys(note_id TEXT NOT NULL, key TEXT NOT NULL);
@@ -308,7 +309,7 @@ class Index:
             occurred = said or _iso_date(created)
             self.db.execute(
                 "INSERT INTO notes(id, path, title, type, created, occurred, summary, raw, sections,"
-                " mtime, hash, dated, me) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " mtime, hash, dated, me, quiet) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     note_id,
                     relpath,
@@ -323,6 +324,7 @@ class Index:
                     hash_,
                     bool(said),
                     card.meta.get("me") is True and note_type == EntityKind.PERSON.value,
+                    card.quiet,
                 ),
             )
             keys = _Keys()
@@ -423,6 +425,20 @@ class Index:
         with self._lock:
             rows = self.db.execute("SELECT * FROM notes WHERE me ORDER BY mtime DESC").fetchall()
         return [self._row(r) for r in rows]
+
+    def kept_quiet(self) -> set[str]:
+        """Ids of the notes not to bring up unasked: those marked so, and every note that lists or links to a page
+        marked so. Your own page speaks for itself only, or nearly everything would go quiet with it."""
+        with self._lock:
+            marked = self.db.execute("SELECT id FROM notes WHERE quiet").fetchall()
+            about = self.db.execute(
+                "WITH named AS (SELECT k.key FROM note_keys k JOIN notes n ON n.id = k.note_id"
+                "               WHERE n.quiet AND NOT n.me AND n.type IN (SELECT value FROM json_each(?)))"
+                " SELECT note_id FROM note_entities WHERE key IN named"
+                " UNION SELECT src_id FROM links WHERE target_key IN named",
+                (json.dumps(ENTITY_TYPES),),
+            ).fetchall()
+        return {r[0] for r in (*marked, *about)}
 
     def resolve(self, name: str) -> list[NoteRow]:
         """Notes whose title, filename, alias or id matches `name` (case-insensitive)."""
