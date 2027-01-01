@@ -356,10 +356,10 @@ you meant. Which intents exist, and how the model chooses between them, is set o
   ("the other day" for a timeless fact). A plan's bare weekday ("call the dentist on Monday") means the coming one.
 - **Undo is never triggered by the model alone**, only by a rule or a confirmation: in the benchmark a 7B model read
   "Hmm, hang on a second" as undo.
-- Default model: `llama3.2:3b` (revised again in milestone 9). The 7–8B candidates parsed as accurately but
-  took 2–3 s instead of ~1.3 s. Milestone 6 chose `llama3.1:8b` because the 3B model answered questions by
-  repeating the note; in daily use the 8B model's delay mattered more, so 3B is back, and 8B stays an option for a
-  faster server.
+- Default model: `gemma4:e4b` on a computer with 24 GB of memory or more, else `bonsai-2:9b`, chosen when the config is
+  first written (measured in `docs/testing.md`). Before that, `llama3.2:3b` (since milestone 9).
+  The 7–8B candidates then parsed as accurately but took 2–3 s instead of ~1.3 s. Milestone 6 chose `llama3.1:8b` because the 3B model answered questions by
+  repeating the note; in daily use the 8B model's delay mattered more, so 3B came back.
 
 ### 8.1 Understanding and answering in any language (milestone 10)
 
@@ -619,7 +619,7 @@ listen = "0.0.0.0:8443"        # or a specific LAN interface
 
 [llm]
 base_url = "http://localhost:11434/v1"
-model    = "llama3.2:3b"
+model    = "gemma4:e4b"           # with 24 GB of memory; bonsai-2:9b with less
 context_tokens = 4096             # what the model server lets it read and write at once; more reads more notes
 answer_temperature = 0.5          # how freely answers are worded; understanding speech is always at 0
 
@@ -634,7 +634,7 @@ voice   = ""                  # say: a system voice name; piper: path to a .onnx
 [embedding]                    # pinned; changing it triggers a full re-embed
 base_url = "http://localhost:11434/v1"
 model    = "nomic-embed-text"
-min_similarity = 0.6           # a card found only by meaning must be at least this close (per model)
+min_similarity = 0.55          # a card found only by meaning must be at least this close (per model)
 ```
 
 ```toml

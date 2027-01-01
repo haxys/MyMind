@@ -11,7 +11,7 @@ from conftest import Console, Remembers, Shortcut, Tray, push_to_talk
 from mymind.autostart import AutostartError
 from mymind.cli import cmd_setup
 from mymind.client.pairing import Paired
-from mymind.config import Config
+from mymind.config import Config, LlmConfig, memory_gb, suggested_llm
 from mymind.local import THIS_COMPUTER_ONLY, server_answers
 from mymind.net import ALL_INTERFACES, network_name
 from mymind.ollama import BootStart
@@ -19,7 +19,7 @@ from mymind.setup import Parts, Setup
 from mymind.speech.extras import install_command, suggested_stt
 
 BACKENDS = {"pywhispercpp": "whispercpp", "mlx_whisper": "mlx", "faster_whisper": "faster-whisper"}
-LLM, EMBED = "llama3.2:3b", "nomic-embed-text"
+LLM, EMBED = LlmConfig().model, "nomic-embed-text"
 
 
 class Ollama:
@@ -370,6 +370,32 @@ def test_running_it_again_keeps_your_settings(state, vault, tmp_path):
     assert settings(state)["vault"] == vault.as_posix()  # not asked again
     assert not (tmp_path / "elsewhere").exists()
     assert str(state / "config.toml") in console.text
+
+
+def test_running_it_again_keeps_the_model_and_cutoff_an_older_version_set(state, vault):
+    run(state, Console("", str(vault)))
+    config = state / "config.toml"
+    older = (
+        config.read_text().replace(f'"{LLM}"', '"llama3.2:3b"').replace("min_similarity = 0.55", "min_similarity = 0.6")
+    )
+    config.write_text(older)
+    run(state, Console("", str(vault)))
+    assert settings(state)["llm"]["model"] == "llama3.2:3b"
+    assert settings(state)["embedding"]["min_similarity"] == 0.6
+
+
+@pytest.mark.parametrize(
+    ("memory_gb", "model"),
+    [(8, "bonsai-2:9b"), (16, "bonsai-2:9b"), (23.4, "gemma4:e4b"), (64, "gemma4:e4b"), (None, "bonsai-2:9b")],
+)
+def test_the_model_suggested_suits_the_computers_memory(memory_gb, model):
+    assert suggested_llm(memory_gb) == model  # a 24 GB computer may report a little less; None: it doesn't say
+
+
+def test_a_new_install_gets_the_model_suggested_for_this_computer(state, vault):
+    run(state, Console("", str(vault)))
+    assert settings(state)["llm"]["model"] == suggested_llm(memory_gb())
+    assert settings(state)["embedding"]["min_similarity"] == 0.55
 
 
 def test_running_it_again_doesnt_start_a_second_tray_or_pair_again(state, vault):

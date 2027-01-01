@@ -328,7 +328,7 @@ class Setup:
                 self.say(f"\nModels ready: {', '.join(names)}")
             elif not server.can_pull():
                 self.say(f"\nThe model server at {url} doesn't have {', '.join(missing)}: add them there.")
-            elif yes(self.ask(f"\nDownload {', '.join(missing)}? A few GB, once. (y/n)", "y")):
+            elif yes(self.ask(f"\nDownload {', '.join(missing)}? 4 to 10 GB, once. (y/n)", "y")):
                 for name in missing:
                     self.say(f"Downloading {name}…")
                     if not server.pull(name):

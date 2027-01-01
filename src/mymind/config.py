@@ -6,6 +6,7 @@ import importlib.util
 import logging
 import os
 import platform
+import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
@@ -72,11 +73,40 @@ class TtsConfig(_Section):
     voices: dict[str, str] = field(default_factory=dict)  # a voice per language ("de" = "Anna"); else `voice`
 
 
+GEMMA, BONSAI = "gemma4:e4b", "bonsai-2:9b"
+# Loaded, Gemma takes about 12 GB on Apple Silicon. A 16 GB computer that does little else can run it, but speech,
+# search and other programs need room too. Bonsai's download is about 3 GB. See docs/testing.md, "Choosing a language
+# model".
+GEMMA_NEEDS_GB = 24
+
+
+def memory_gb() -> float | None:
+    """This computer's memory; None if it doesn't say."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            kb = ctypes.c_ulonglong()
+            known = ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb))
+            gb = kb.value / 2**20 if known else None
+        else:
+            gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (OSError, ValueError):
+        return None
+    return gb
+
+
+def suggested_llm(memory: float | None) -> str:
+    """The language model that suits a computer with this much memory (GB). Some is often kept back by the hardware, so
+    a little less than is needed will do."""
+    return GEMMA if memory is not None and memory >= GEMMA_NEEDS_GB - 1 else BONSAI
+
+
 @dataclass
 class LlmConfig(_Section):
     backend: str = "openai"  # openai (any OpenAI-compatible server: Ollama, LM Studio, llama.cpp) | none
     base_url: str = "http://localhost:11434/v1"  # Ollama's default
-    model: str = "llama3.2:3b"  # ~1.3 s to parse, where 8B took ~2 s (see docs/testing.md)
+    model: str = field(default_factory=lambda: suggested_llm(memory_gb()))
     timeout_s: float = 30.0  # a model that has to load first can take well over 10 s
     # how much the model can read and write at once, as set on the model server (Ollama's default on a computer with
     # under 24 GB of video memory): the more, the more notes are read for a question
@@ -95,7 +125,7 @@ class EmbedConfig(_Section):
     query_prefix: str = "search_query: "
     document_prefix: str = "search_document: "
     # a card found only by meaning must be at least this close; model-specific: `mymind eval --sweep` (docs/testing.md)
-    min_similarity: float = 0.6
+    min_similarity: float = 0.55
     timeout_s: float = 10.0
 
 
@@ -156,14 +186,14 @@ voice   = ""            # say: e.g. "Samantha"; piper: path to a .onnx voice
 [llm]
 backend  = "openai"     # any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | none (rules only)
 base_url = "http://localhost:11434/v1"
-model    = "llama3.2:3b"   # compare candidates with `mymind bench-parser` and `mymind eval --answers`
+model    = "{llm}"   # chosen for this computer's memory; compare: `mymind bench-parser`, `mymind eval --answers`
 context_tokens = 4096   # what the model server allows (Ollama: OLLAMA_CONTEXT_LENGTH); more reads more notes at once
 
 [embedding]                # finds cards by meaning, not just by their words
 backend  = "openai"     # any OpenAI-compatible server (Ollama) | none (keyword search only)
 base_url = "http://localhost:11434/v1"
 model    = "nomic-embed-text"   # changing it re-embeds every card
-min_similarity = 0.6    # set per model with `mymind eval --sweep`
+min_similarity = {min_similarity}   # set per model with `mymind eval --sweep`
 
 [history]
 enabled = true
@@ -262,6 +292,8 @@ class Config:
                 host=self.host,
                 stt=self.stt.backend,
                 tts=self.tts.backend,
+                llm=self.llm.model,
+                min_similarity=self.embedding.min_similarity,
             )
             self.config_path.write_text(text, encoding="utf-8")
         return self.config_path

@@ -43,7 +43,7 @@ def test_the_settings_and_their_current_values_are_listed(cfg, client):
     shown = {s["key"]: s for s in body["settings"]}
     assert shown["llm.backend"]["value"] == "none"
     assert shown["llm.backend"]["choices"] == ["openai", "none"]
-    assert shown["embedding.min_similarity"]["value"] == 0.6
+    assert shown["embedding.min_similarity"]["value"] == 0.55
     assert "say" in shown["tts.backend"]["choices"]
     assert body["needs_restart"]["vault"] == cfg.vault.as_posix()
 

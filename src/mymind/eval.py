@@ -22,6 +22,7 @@ import yaml
 
 from .answering import HOW_MODEL, HOW_NOTHING, HOW_REFUSED, HOW_SILENT, HOW_UNSURE, HOW_UNUSABLE, Reply
 from .assistant import Assistant
+from .config import EmbedConfig
 from .core.embedding import Embedder
 from .core.service import MemoryService
 from .nlu.llm import LlmClient
@@ -63,7 +64,7 @@ class QueryResult:
 class EvalReport:
     results: list[QueryResult] = field(default_factory=list)
     search: str = "keywords only"
-    min_similarity: float = 0.6
+    min_similarity: float = EmbedConfig.min_similarity
     margin: float = MARGIN
 
     def found_of_wanted(self) -> float:
@@ -122,7 +123,7 @@ def run_eval(
     state_dir: Path | None = None,
     *,
     embedder: Embedder | None = None,
-    min_similarity: float = 0.6,
+    min_similarity: float = EmbedConfig.min_similarity,
 ) -> EvalReport:
     return run_sweep(vault, queries, [min_similarity], state_dir, embedder=embedder)[0]
 
@@ -273,7 +274,7 @@ class AnswerResult:
 class AnswerReport:
     results: list[AnswerResult] = field(default_factory=list)
     model: str = ""
-    min_similarity: float = 0.6
+    min_similarity: float = EmbedConfig.min_similarity
 
     def of(self, kind: str) -> list[AnswerResult]:
         return [r for r in self.results if r.kind == kind]
@@ -433,7 +434,7 @@ def run_answers(
     llm: LlmClient,
     *,
     embedder: Embedder | None = None,
-    min_similarity: float = 0.6,
+    min_similarity: float = EmbedConfig.min_similarity,
 ) -> AnswerReport:
     """One run of `answer_runs`."""
     with answer_runs(vault, queries, embedder=embedder) as run:

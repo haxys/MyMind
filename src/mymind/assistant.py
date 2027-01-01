@@ -18,6 +18,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from .answering import Answers, Reply, your_name
+from .config import EmbedConfig
 from .core.card import Link as CardLink
 from .core.service import MemoryService
 from .core.undo import UndoError, signed
@@ -57,7 +58,7 @@ class Assistant:
         self,
         memory: MemoryService,
         parser: Parser,
-        min_similarity: float = 0.6,
+        min_similarity: float = EmbedConfig.min_similarity,
         *,
         questions: QuestionSource | None = None,
         interview_wait: timedelta = INTERVIEW_WAIT,

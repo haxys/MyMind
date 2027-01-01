@@ -23,6 +23,7 @@ from datetime import datetime
 
 import numpy as np
 
+from .config import EmbedConfig
 from .core.card import EntityKind
 from .core.embedding import EmbedError
 from .core.index import Index, KnownEntity, NoteRow, SearchFilters
@@ -107,7 +108,9 @@ class Hit:
 
 
 class Searcher:
-    def __init__(self, memory: MemoryService, min_similarity: float = 0.6, margin: float = MARGIN):
+    def __init__(
+        self, memory: MemoryService, min_similarity: float = EmbedConfig.min_similarity, margin: float = MARGIN
+    ):
         """`min_similarity`: how close in meaning the closest card must be; `margin`: how far behind others may be."""
         self.memory = memory
         self.min_similarity = min_similarity

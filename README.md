@@ -20,7 +20,8 @@ See the [changelog](CHANGELOG.md) and the [design](docs/MVP-DESIGN.md).
 
 - [uv](https://docs.astral.sh/uv/) on every machine, which brings its own Python (the install script below installs
   it if need be).
-- **Server:** a computer that stays on, with about 8 GB of memory free for the models (16 GB total is enough).
+- **Server:** a computer that stays on, with 16 GB of memory. With 24 GB or more, MyMind suggests a larger
+  language model (`gemma4:e4b`), which answers better and faster; otherwise a small one (`bonsai-2:9b`).
   - [Ollama](https://ollama.com) (or any OpenAI-compatible model server), installed separately. Without it, MyMind
     still runs, but only understands set phrases such as "remember…" and searches by keyword only.
   - Speech output is made on the server, so it depends on the server's system, not the clients': on a macOS
@@ -85,15 +86,15 @@ uv run mymind setup
 `setup` asks how you'll use MyMind (just this computer, shared with other devices at home, or as a server only)
 and where to keep your notes (`~/MyMindVault` by default). It creates the config (`~/.mymind/config.toml`), the
 notes folder and the server's certificate; uses the speech package you installed; offers to download the language
-and embedding models if Ollama is there (a few GB, once); and starts the server, and push-to-talk on this computer,
+and embedding models if Ollama is there (4 to 10 GB, once); and starts the server, and push-to-talk on this computer,
 now and at every login. A server only, or one set up over SSH, starts when the computer starts instead, with no
 one logged in; that asks for an administrator's password once (on macOS it's a LaunchDaemon that runs as you; on
 Linux, your systemd user service with lingering on). Run it again at any time: it keeps your settings and changes
 only what you choose differently. `--yes` takes every default.
 
-By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull llama3.2:3b` and
-`ollama pull nomic-embed-text`, then `uv run mymind serve` (or `uv run mymind service install` to start it at login, `--at-boot` to start it with
-the computer).
+By hand instead: `uv run mymind init` (config, notes folder and certificate), `ollama pull` for the
+`[llm]` and `[embedding]` models named in the config, then `uv run mymind serve` (or `uv run mymind service install` to
+start it at login, `--at-boot` to start it with the computer).
 
 - The first transcription downloads the Whisper speech model (`small.en`, about 500 MB). On Apple Silicon,
   whisper.cpp (`--extra stt-whispercpp`) works too; set `[stt] backend` in the config to switch.
