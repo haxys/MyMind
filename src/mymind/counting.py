@@ -17,7 +17,7 @@ from .core.markdown import parse_card
 from .nlu.asked import Asked, Asks
 from .nlu.llm import LlmClient
 from .nlu.tally import happened
-from .nlu.when import find_when, when_window
+from .nlu.when import ENGLISH, find_when, when_window
 from .phrasing import as_note
 from .recall import Hit, Searcher, is_copy
 
@@ -52,7 +52,8 @@ class Counter:
         is called if it will take a while. Raises LlmError if the model stops answering: part of a count is no count."""
         event = asked.event or question
         phrase = find_when(question, language) or asked.when
-        window = when_window(phrase, spoken_at, language)
+        # In other languages code only knows days, and would take "im Mai" for one: the model minds the time then
+        window = when_window(phrase, spoken_at) if language == ENGLISH else None
         today = spoken_at.date()
         likely = [h for h in self.searcher.gather(question, event, window) if _past(h.note, today)]
         if len(likely) > SOON:

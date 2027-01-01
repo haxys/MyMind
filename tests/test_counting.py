@@ -127,10 +127,17 @@ def test_in_a_language_with_no_phrases_the_model_tells_what_is_asked(climbs):
     assert ask(climbs, "Wie oft war ich klettern?", llm, language="de").text.startswith("I count 3,")
 
 
-def test_a_time_that_code_cant_work_out_is_left_to_the_model(climbs):
-    llm = model(when="im Sommer", event="Went climbing")
-    ask(climbs, "Wie oft war ich im Sommer klettern?", llm, language="de")
-    assert any("Went climbing." in asked and "im Sommer" in asked for asked in llm.asked)
+@pytest.mark.parametrize("when", ["im Sommer", "im Mai"])
+def test_a_time_that_code_cant_work_out_is_left_to_the_model(climbs, when):
+    llm = model(when=when, event="Went climbing")
+    assert ask(climbs, f"Wie oft war ich {when} klettern?", llm, language="de").text.startswith("I count 3,")
+    assert any("Went climbing." in asked and when in asked for asked in llm.asked)
+
+
+def test_a_year_by_itself_is_all_of_that_year(climbs):
+    note(climbs, "2025-07-20")
+    reply = ask(climbs, "How many times have I been climbing in 2025?", model(when="in 2025"))
+    assert reply.text == "I count one, from July 20th, 2025."
 
 
 @pytest.mark.parametrize("last_words", [LlmError("gone"), None])
