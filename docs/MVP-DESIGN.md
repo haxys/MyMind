@@ -143,7 +143,8 @@ Asked for new links, new people/place pages, and unclear references (*"The 2023 
 │  API (FastAPI): /capture  /query  /session  /cards  /events (WS)│
 │        │                                                         │
 │        ▼                                                         │
-│  STT backend (whisper.cpp | mlx-whisper | faster-whisper)        │
+│  STT backend (whisper.cpp | mlx-whisper | faster-whisper |       │
+│               parakeet)                                          │
 │        ▼                                                         │
 │  Intent parser (rules first, then LLM with JSON schema)          │
 │        ▼                                                         │
@@ -603,7 +604,7 @@ leave voice; (6) delete by name only; (7) docs and benchmark.
 | Push-to-talk | client | OS hotkey registration (consumes the shortcut); release detection only needed for hold mode | macOS: Accessibility / Input Monitoring + Microphone permissions |
 | Capture | client | `sounddevice`, 16 kHz mono → Opus | The mic stream is opened only while push-to-talk is active, and closed otherwise. Not just ignored: closed, so the OS mic indicator is accurate |
 | Upload | client → server | streamed while you speak | The server can start work before the closing tap |
-| Speech-to-text | server | `whisper.cpp` (Metal) or `mlx-whisper` | Vault names passed as hints via initial prompt |
+| Speech-to-text | server | `whisper.cpp` (Metal) or `mlx-whisper`; Parakeet v3 optional | Vault names passed as hints, those used most and most recently first |
 | Text-to-speech | server → client | macOS `say` (default on a macOS server: built in, no download), Piper (option), Kokoro (later) | Streamed back per sentence, so playback starts at the first one |
 | Chirps | client | Two short WAVs | Open and close; also an error tone. Played locally, so they're instant |
 
@@ -645,7 +646,7 @@ context_tokens = 4096             # what the model server lets it read and write
 answer_temperature = 0.5          # how freely answers are worded; understanding speech is always at 0
 
 [stt]
-backend = "whispercpp"         # whispercpp | mlx | faster-whisper
+backend = "whispercpp"         # whispercpp | mlx | faster-whisper | parakeet
 model   = "small.en"
 
 [tts]

@@ -13,7 +13,7 @@ on each client OS after changes to the client:
 2. The shortcut is caught **and not typed into the app in front** (try it in a text editor).
 3. Press it: open chirp, the icon turns red (macOS shows its orange mic dot). Press again: close chirp, amber while
    it thinks, blue while it speaks.
-4. The transcript is right, including names already in the notes (they're given to Whisper as hints).
+4. The transcript is right, including names already in the notes (the ones used most and most recently are given to speech recognition as hints).
 5. Speed: the client log's `client_stop_to_first_audio_ms`. Target: under 2500 ms.
 6. Press once and wait: a warning chirp at 55 s, and the mic closes at 60 s.
 7. Stop the server, then talk: a "queued" chirp, a grey icon, and a `.wav` in the client's `queue/` folder.
@@ -244,6 +244,40 @@ Measured on an Apple Silicon server in January 2027; answers are on the simulate
 Loaded, Gemma took 12 GB there (`ollama ps`), so on a 16 GB computer it leaves little room for other programs.
 
 The Bonsai answers were measured before the last changes to search, so the two aren't strictly comparable.
+
+## Comparing speech engines
+
+`mymind bench-hearing` scores speech engines on sentences read aloud: words wrong, names right, and time per
+sentence, for each microphone, with the engine told your names and without. Recording takes about five minutes a
+microphone.
+
+1. On the server, make the sentences. There are about 30, with names from your notes, used often and rarely. Change
+   any that are awkward to say, but don't add or remove lines once you've recorded.
+
+   ```bash
+   mymind bench-hearing ~/mymind-hearing
+   ```
+
+2. Record them with each microphone you use, in the room where you use it, speaking as you would to MyMind. On another
+   computer, copy `sentences.txt` there first. Choose a microphone with `--device` (`mymind-client devices` lists them).
+   Enter starts and stops each one. Stop whenever you like: run it again and it goes on with those left. To redo one
+   later, delete its `.wav`.
+
+   ```bash
+   mymind-client record-sentences ~/mymind-hearing/sentences.txt --microphone desk
+   ```
+
+3. Put every `.wav` into the server's `~/mymind-hearing`. Keep the folder out of the source folder and out of your
+   notes: it's your voice and real names. Delete it when you've finished.
+4. Compare. `-v` lists each mistake. To try Parakeet without changing the installed copy, run this from the source
+   folder; it downloads 2.5 GB the first time.
+
+   ```bash
+   uv run --extra server --extra stt-mlx --extra stt-parakeet mymind bench-hearing ~/mymind-hearing --engine mlx:small.en --engine mlx:medium.en --engine parakeet -v
+   ```
+
+After switching from Whisper to Parakeet in the web page's settings, restart the server: MLX keeps the Whisper model
+in memory until then.
 
 ## Search evaluation
 

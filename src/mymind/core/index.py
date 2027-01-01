@@ -26,7 +26,7 @@ from .stopwords import STOPWORDS
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 ENTITY_TYPES = tuple(k.value for k in EntityKind)
 
 SCHEMA = """
@@ -88,6 +88,7 @@ _VECTOR_SQL = (
 _UNEMBEDDED_SQL = (
     "SELECT id, title, summary, raw, sections FROM notes WHERE id NOT IN (SELECT note_id FROM note_vec) LIMIT ?"
 )
+RECENT_DAYS = 30  # a mention this old counts half as much as one from today
 EMBED_CHARS = 2000  # of a card's text in one vector: enough for a passage's gist
 _FILTER_ONLY_SQL = "SELECT n.* FROM notes n WHERE" + _FILTERS + " ORDER BY n.occurred DESC LIMIT ?"  # noqa: S608
 _RECENT_SQL = (
@@ -454,17 +455,21 @@ class Index:
             rows = self.db.execute("SELECT type, COUNT(*) AS c FROM notes GROUP BY type").fetchall()
         return {r["type"]: r["c"] for r in rows}
 
-    def entity_names(self) -> list[str]:
-        """Names of people, places and projects (pages and names used on cards): speech-recognition hints."""
+    def names_by_use(self, today: date) -> list[str]:
+        """People, places and projects (pages, and names used on cards), the likeliest to come up first: each note
+        mentioning one counts, a recent note for more than an old one. A page nothing mentions comes last."""
+        uses = {name: notes for kind in ENTITY_TYPES for name, notes in self.mentions(kind).items()}
         with self._lock:
-            pages = self.db.execute(
-                "SELECT title FROM notes WHERE type IN (SELECT value FROM json_each(?))", (json.dumps(ENTITY_TYPES),)
-            ).fetchall()
-            used = self.db.execute("SELECT DISTINCT name FROM note_entities").fetchall()
-        seen: dict[str, str] = {}
-        for (name,) in [*pages, *used]:
-            seen.setdefault(name.lower(), name)
-        return list(seen.values())
+            written = dict(self.db.execute("SELECT id, substr(created, 1, 10) FROM notes").fetchall())
+
+        def weight(note_id: str) -> float:
+            try:
+                age = max((today - date.fromisoformat(written.get(note_id) or "")).days, 0)
+            except ValueError:  # undated: as good as never
+                return 0.0
+            return 1 / (1 + age / RECENT_DAYS)
+
+        return sorted(uses, key=lambda name: -sum(map(weight, uses[name])))
 
     def entities(self) -> list[KnownEntity]:
         with self._lock:

@@ -299,7 +299,7 @@ def set_language(
     name: str, req: LanguageRequest, _device: DeviceDep, devices: DevicesDep, s: ServicesDep
 ) -> dict[str, Any]:
     model = s.cfg.stt.model
-    if req.language and req.language != "en" and english_only(model):
+    if req.language and req.language != "en" and english_only(s.cfg.stt):
         raise HTTPException(409, f"The Whisper model {model} only hears English. Choose one without .en, like small.")
     if not devices.set_language(name, req.language or None):
         raise HTTPException(404, "no such device")

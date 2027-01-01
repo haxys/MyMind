@@ -57,9 +57,13 @@ MODEL_HELP = (
 EMBEDDING_HELP = (
     "From Ollama or Hugging Face, like the model above. Changing it embeds every note again. Not English? Try bge-m3."
 )
+WHISPER_HELP = (
+    "A Whisper size (small.en, medium.en) or a path. Parakeet uses its own, whatever the size. A new one may download "
+    "first."
+)
 SETTINGS = (
     Setting("stt", "backend", "Speech recognition", choices=_backends(stt_backends.BACKENDS)),
-    Setting("stt", "model", "Whisper model", "A size (small.en, medium.en) or a path. A new one may download first."),
+    Setting("stt", "model", "Speech model", WHISPER_HELP),
     Setting("stt", "language", "Language", "en, de, fr…: what MyMind hears. A paired device can have its own."),
     Setting("tts", "backend", "Voice engine", "say is built into macOS.", choices=_backends(tts_backends.BACKENDS)),
     Setting("tts", "voice", "Voice", "say: a voice name such as Samantha (blank: system voice). piper: a .onnx path."),
@@ -174,7 +178,7 @@ class LiveSettings:
     def _apply(self, by_section: Changes) -> None:
         new = {section: replace(getattr(self.cfg, section), **values) for section, values in by_section.items()}
         stt = new.get("stt", self.cfg.stt)
-        if stt.language not in ("", "en") and stt_backends.english_only(stt.model):
+        if stt.language not in ("", "en") and stt_backends.english_only(stt):
             raise SettingsError(f"The Whisper model {stt.model} only hears English. Choose one without .en.")
         switches = [self._tried(section, new[section], set(values)) for section, values in by_section.items()]
         for switch in switches:  # everything loaded; nothing can fail from here

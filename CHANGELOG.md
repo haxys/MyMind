@@ -23,7 +23,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with progress and a Cancel button. MyMind switches once it has answered a test, and says how much memory it takes.
   `mymind setup` takes the same paths from the config.
 
+- **Compare speech engines on your own voice:** `mymind bench-hearing` makes sentences from the names in your notes,
+  `mymind-client record-sentences` records you reading them, and the first then shows how many words and names each
+  engine got right. The recordings are yours to keep or delete; nothing you say to MyMind is saved this way.
+- **Parakeet v3** as another speech engine on Apple Silicon (`stt-parakeet`). It isn't the default.
+
 ### Changed
+- Speech recognition is told the names you use most and most recently, not the first 60 it finds in your notes.
 - When the language model finds no answer, the closest note is read out, flagged as unsure, whenever it's close enough in
   meaning. Before, that took both searches ranking the same note first. It's never done for what you think or feel.
 - A new language model must answer in the form MyMind asks for, not just answer, before it's used. If a model can't be

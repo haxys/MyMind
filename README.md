@@ -99,6 +99,11 @@ start it at login, `--at-boot` to start it with the computer).
 
 - The first transcription downloads the Whisper speech model (`small.en`, about 500 MB). On Apple Silicon,
   whisper.cpp (`--extra stt-whispercpp`) works too; set `[stt] backend` in the config to switch.
+- **Parakeet** is another speech engine to try on Apple Silicon (`--extra stt-parakeet`, or
+  `MYMIND_EXTRAS=stt-parakeet sh setup.sh` for the installed copy; then `[stt] backend = "parakeet"`). It downloads
+  2.5 GB, takes about 1.3 GB of memory where `small.en` takes about 0.5 GB, and works out which European language it
+  hears by itself. `mymind bench-hearing` compares engines on your own voice
+  (see [Testing](docs/testing.md#comparing-speech-engines)).
 - **Voice on a macOS server:** `[tts] backend = "say"` uses the system voices. To pick one, set `[tts] voice` to its name, such
   as `"Samantha"`; `say -v '?'` lists those installed, and more (including higher-quality "Premium" ones) are in
   System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.

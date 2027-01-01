@@ -340,6 +340,22 @@ def cmd_mic_test(args: argparse.Namespace) -> int:
     return 1 if problem else 0
 
 
+def cmd_record_sentences(args: argparse.Namespace) -> int:
+    from .audio_io import Recorder
+    from .reading import record_sentences
+
+    source = Path(args.sentences).expanduser()
+    try:
+        sentences = source.read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        print(f"can't read {source}: {e.strerror}", file=sys.stderr)
+        return 1
+    mic = Recorder(lambda _pcm, _level: None, args.device or ClientConfig.load().input_device)
+    made = record_sentences(sentences, source.parent, args.microphone, mic)
+    print(f"\n{made} recorded, in {source.parent}")
+    return 0
+
+
 def cmd_toggle(args: argparse.Namespace) -> int:
     from .control import send_control
 
@@ -349,6 +365,24 @@ def cmd_toggle(args: argparse.Namespace) -> int:
         print("the MyMind client isn't running", file=sys.stderr)
         return 1
     return 0
+
+
+def _microphone_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("devices", help="list microphones")
+    p.set_defaults(fn=cmd_devices)
+
+    p = sub.add_parser("mic-test", help="record a few seconds and say whether MyMind can hear you")
+    p.add_argument("--seconds", type=float, default=3.0)
+    p.add_argument("--device", help="number or part of the name (default: input_device setting, else system default)")
+    p.set_defaults(fn=cmd_mic_test)
+
+    p = sub.add_parser(
+        "record-sentences", help="read sentences aloud, to compare speech engines (mymind bench-hearing)"
+    )
+    p.add_argument("sentences", help="the sentences.txt that bench-hearing wrote; recordings go beside it")
+    p.add_argument("--microphone", required=True, help="what to call this microphone in the results, such as desk")
+    p.add_argument("--device", help="number or part of the name (default: input_device setting, else system default)")
+    p.set_defaults(fn=cmd_record_sentences)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -392,13 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--save-reply", metavar="WAV")
     p.set_defaults(fn=cmd_send)
 
-    p = sub.add_parser("devices", help="list microphones")
-    p.set_defaults(fn=cmd_devices)
-
-    p = sub.add_parser("mic-test", help="record a few seconds and say whether MyMind can hear you")
-    p.add_argument("--seconds", type=float, default=3.0)
-    p.add_argument("--device", help="number or part of the name (default: input_device setting, else system default)")
-    p.set_defaults(fn=cmd_mic_test)
+    _microphone_commands(sub)
 
     p = sub.add_parser("discover", help="list the MyMind servers on this network")
     p.add_argument("--seconds", type=float, default=3.0)

@@ -11,10 +11,12 @@ STT_PACKAGES = {
     "mlx": ("mlx_whisper", "stt-mlx"),
     "whispercpp": ("pywhispercpp", "stt-whispercpp"),
     "faster-whisper": ("faster_whisper", "stt-faster"),
+    "parakeet": ("parakeet_mlx", "stt-parakeet"),
 }
 
 
 RUN_SETUP_AGAIN = "the setup script again (sh setup.sh, or setup.bat), which installs the one for this computer"
+SETUP_WITH = "MYMIND_EXTRAS={extra} sh setup.sh, in MyMind's source folder"  # one the setup script wouldn't choose
 
 
 def install_command(extra: str) -> str:
@@ -22,7 +24,7 @@ def install_command(extra: str) -> str:
     from ..update import installed_by_uv
 
     if installed_by_uv():
-        return RUN_SETUP_AGAIN
+        return SETUP_WITH.format(extra=extra) if extra == STT_PACKAGES["parakeet"][1] else RUN_SETUP_AGAIN
     return f"uv sync --inexact --extra server --extra {extra}"  # in the source folder
 
 
