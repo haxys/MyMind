@@ -14,10 +14,16 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   then "And who was with me?". What you asked is kept in memory only, never saved. A question asked within that minute
   takes a little longer.
 - An answer from one day's notes says which day: "That's from March 3rd."
+- **Use a model from Hugging Face** by typing its path, such as `unsloth/gemma-4-E4B-it-GGUF`, as the model in the web
+  page's settings. Any model Ollama doesn't have yet, from there or its own library, is now downloaded when you save,
+  with progress and a Cancel button. MyMind switches once it has answered a test, and says how much memory it takes.
+  `mymind setup` takes the same paths from the config.
 
 ### Changed
 - When the language model finds no answer, the closest note is read out, flagged as unsure, whenever it's close enough in
   meaning. Before, that took both searches ranking the same note first. It's never done for what you think or feel.
+- A new language model must answer in the form MyMind asks for, not just answer, before it's used. If a model can't be
+  used, the model server's own reason is shown.
 - **New default models:** a new install uses `gemma4:e4b` on a computer with 16 GB of memory or more, and `bonsai-2:9b`
   with less, instead of `llama3.2:3b`. The default `[embedding] min_similarity` is 0.55, not 0.6. An install you already
   have keeps what its config says.

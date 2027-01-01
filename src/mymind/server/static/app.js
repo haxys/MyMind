@@ -42,15 +42,19 @@ function link(text, onClick) { const a = el("a", text); a.href = "#"; a.addEvent
 function when(n) { return (n.occurred || n.created || "").slice(0, 10); }
 
 // ------------------------------------------------------------ status and login
+async function showStatus() {
+  const s = await api("GET", "/api/status");
+  const total = Object.values(s.notes).reduce((a, b) => a + b, 0);
+  $("who").textContent = `${s.device} · ${total} notes`;
+  $("status").textContent = `Speech ${s.stt} / ${s.tts} · model ${s.llm} · search ${s.embedding}`
+    + (s.degraded.length ? ` · ⚠ ${s.degraded.join("; ")}` : "");
+  $("backup-warning").textContent = s.backup.due ? `⚠ ${s.backup.advice}` : "";
+  $("backup-warning").hidden = !s.backup.due;
+}
+
 async function start() {
   try {
-    const s = await api("GET", "/api/status");
-    const total = Object.values(s.notes).reduce((a, b) => a + b, 0);
-    $("who").textContent = `${s.device} · ${total} notes`;
-    $("status").textContent = `Speech ${s.stt} / ${s.tts} · model ${s.llm} · search ${s.embedding}`
-      + (s.degraded.length ? ` · ⚠ ${s.degraded.join("; ")}` : "");
-    $("backup-warning").textContent = s.backup.due ? `⚠ ${s.backup.advice}` : "";
-    $("backup-warning").hidden = !s.backup.due;
+    await showStatus();
     show("ask");
   } catch (e) { if (!$("login").hidden) ok(); else fail(e); }
 }
@@ -350,9 +354,48 @@ function fillSettings(r) {
   for (const [k, v] of Object.entries(r.needs_restart)) dl.append(el("dt", k), el("dd", String(v)));
 }
 
+const gb = (bytes) => (bytes / 1e9).toFixed(1);
+let watching = null; // the timer that follows a model's download
+
+function showDownload(d) {
+  const going = d !== null && ["downloading", "trying"].includes(d.state);
+  let text = d ? d.message : "";
+  if (going && d.state === "trying") text = `${d.model} is downloaded. Trying it…`;
+  else if (going) {
+    const progress = d.total ? ` ${Math.floor((100 * d.done) / d.total)}% (${gb(d.done)} of ${gb(d.total)} GB)` : "";
+    text = `Downloading ${d.model}…${progress} You can leave this page; the model in use stays until it's ready.`;
+  }
+  $("download").hidden = !text;
+  $("download-text").textContent = text;
+  $("cancel-download").hidden = !d || d.state !== "downloading";
+  clearTimeout(watching);
+  if (going) watching = setTimeout(run(followDownload), 1000);
+}
+
+async function followDownload() {
+  const r = await api("GET", "/api/settings");
+  if (r.download && r.download.state === "done") await showStatus();
+  // the boxes aren't filled again, as you may be typing in one: only a model that has just been switched to
+  for (const s of r.settings) {
+    const input = $(`set-${s.key}`);
+    if (s.value !== shownSettings[s.key] && input.value === String(shownSettings[s.key])) {
+      input.value = s.value;
+      shownSettings[s.key] = s.value;
+    }
+  }
+  showDownload(r.download);
+}
+
+$("cancel-download").addEventListener("click", run(async () => {
+  await api("DELETE", "/api/settings/download");
+  await followDownload();
+}));
+
 async function showSettings() {
   $("settings-saved").textContent = "";
-  fillSettings(await api("GET", "/api/settings"));
+  const r = await api("GET", "/api/settings");
+  fillSettings(r);
+  showDownload(r.download);
 }
 
 $("settings-form").addEventListener("submit", (e) => e.preventDefault());
@@ -366,10 +409,11 @@ $("save-settings").addEventListener("click", run(async () => {
   if (!Object.keys(changes).length) { $("settings-saved").textContent = "Nothing changed."; return; }
   $("settings-saved").textContent = "Applying… (a new speech model can take a minute to load)";
   try {
-    fillSettings(await api("PUT", "/api/settings", { changes }));
-    $("settings-saved").textContent = "Saved and applied.";
-    await start();
-    show("settings");
+    const r = await api("PUT", "/api/settings", { changes });
+    fillSettings(r);
+    showDownload(r.download);
+    $("settings-saved").textContent = r.download ? "" : "Saved and applied.";
+    await showStatus();
   } catch (e) { $("settings-saved").textContent = ""; throw e; }
 }));
 

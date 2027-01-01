@@ -6,15 +6,67 @@ server answers by rules alone after a restart. Each system's tools are injected 
 from __future__ import annotations
 
 import getpass
+import json
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
+from collections.abc import Callable, Generator
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from .autostart import AutostartError, Job, LaunchDaemon, Run
+
+HUGGING_FACE = "hf.co"  # where Ollama also downloads from: hf.co/<owner>/<repository>[:<version>]
+_HF_ADDRESS = re.compile(r"(?:https?://)?(?:www\.)?(?:huggingface\.co|hf\.co)/", re.IGNORECASE)
+_HF_PATH = re.compile(r"\w[\w.-]*/\w[\w.-]*(:[\w.-]+)?")
+_HF_FILE = re.compile(r"([^/]+/[^/]+)/(?:blob|resolve)/[^/]+/(?:.+/)?([^/]+\.gguf)", re.IGNORECASE)
+
+
+def hugging_face_name(typed: str) -> str | None:
+    """Ollama's name for a Hugging Face model given as its path ("owner/model-GGUF", with ":Q8_0" for one version),
+    its web address, or the "ollama run …" line its page shows. None if it isn't one."""
+    text = re.sub(r"^ollama\s+(run|pull)\s+", "", typed.strip())
+    path = re.split(r"[?#]", _HF_ADDRESS.sub("", text, count=1))[0].rstrip("/")
+    if path != text:  # an address, which can be of a page within the repository
+        path = re.sub(r"/tree/.*", "", _HF_FILE.sub(r"\1:\2", path))
+    return f"{HUGGING_FACE}/{path}" if _HF_PATH.fullmatch(path) else None
+
+
+def has_model(models: set[str], name: str) -> bool:
+    return name in models or (":" not in name and f"{name}:latest" in models)
+
+
+def name_to_use(typed: str, have: set[str]) -> str:
+    """The name to ask Ollama for. One it has already comes first: its own library has "owner/model" names too."""
+    return typed if has_model(have, typed) else hugging_face_name(typed) or typed
+
+
+class DownloadError(Exception):
+    """Ollama couldn't download a model; says why."""
+
+
+def _why_not(name: str, error: str) -> str:
+    """Ollama's reason for not downloading a model, in words that say what to do about it."""
+    if "sharded" in error:
+        return f"{name} is split over several files, which Ollama can't download. Choose a smaller version or model."
+    if "not GGUF" in error:
+        return f"{name} isn't in the GGUF format Ollama needs. Look on Hugging Face for a copy with GGUF in its name."
+    if "valid quantization" in error:
+        return f"{name}: there's no such version. Leave out the part after the colon for the usual one."
+    if name.startswith(f"{HUGGING_FACE}/") and re.search(
+        r"\b401\b|unauthorized|realm host|restricted|does not exist", error, re.IGNORECASE
+    ):
+        return (
+            f"{name} isn't on Hugging Face, or is private or needs its terms accepted. Check the spelling, or look "
+            "for a copy with GGUF in its name."
+        )
+    if "does not exist" in error:
+        return f"Ollama has no model called {name}. For one on Hugging Face, give its owner too: owner/model."
+    return f"Ollama couldn't download {name}: {error}"
 
 
 class ModelServer(Protocol):
@@ -33,6 +85,7 @@ class OpenAICompatModels:
 
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
+        self.ollama_url = self.base_url.removesuffix("/v1")  # Ollama's own API, beside the OpenAI-compatible one
 
     def models(self) -> set[str] | None:
         import httpx
@@ -50,6 +103,63 @@ class OpenAICompatModels:
     def pull(self, name: str) -> bool:
         ollama = shutil.which("ollama")  # it shows its own progress
         return ollama is not None and subprocess.run([ollama, "pull", name], check=False).returncode == 0  # noqa: S603 - a fixed program and a model name, no shell
+
+    def is_ollama(self) -> bool:
+        """Whether it has Ollama's own API, on this computer or another: then `download` works."""
+        return self._ollama("version") is not None
+
+    def download(self, name: str, progress: Callable[[int, int], None], cancelled: Callable[[], bool]) -> bool:
+        """Have Ollama download a model, telling `progress` the bytes done and in all. False if `cancelled`; what's
+        done by then is kept, and the next try goes on from there. Raises DownloadError."""
+        import httpx
+
+        layers: dict[str, tuple[int, int]] = {}
+        try:
+            with closing(self._pulling(name)) as updates:
+                for update in updates:
+                    if cancelled():
+                        return False
+                    if error := update.get("error"):
+                        raise DownloadError(_why_not(name, str(error)))
+                    if update.get("status") == "success":
+                        return True
+                    if total := update.get("total"):
+                        layers[update["digest"]] = (update.get("completed", 0), total)
+                        progress(sum(done for done, _ in layers.values()), sum(size for _, size in layers.values()))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+            raise DownloadError(f"The download of {name} broke off ({e}). Try again: it goes on from there.") from e
+        raise DownloadError(f"The download of {name} broke off. Try again: it goes on from there.")
+
+    def _pulling(self, name: str) -> Generator[dict[str, Any]]:
+        import httpx
+
+        quiet_s = 600  # checking a large file, Ollama says nothing until it's done
+        timeout = httpx.Timeout(10, read=quiet_s)
+        with httpx.stream("POST", f"{self.ollama_url}/api/pull", json={"model": name}, timeout=timeout) as r:
+            for line in r.iter_lines():
+                if line:
+                    yield json.loads(line)
+
+    def memory_used(self, name: str) -> int | None:
+        """The bytes a model takes in memory now; None if it isn't loaded, or that can't be told."""
+        try:
+            for m in (self._ollama("ps") or {}).get("models", []):
+                if has_model({m["name"]}, name):
+                    return int(m["size"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return None
+
+    def _ollama(self, what: str) -> dict[str, Any] | None:
+        import httpx
+
+        try:
+            r = httpx.get(f"{self.ollama_url}/api/{what}", timeout=5)
+            r.raise_for_status()
+            data = r.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
 
 
 OLLAMA_PORT = 11434  # Ollama's own default

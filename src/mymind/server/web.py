@@ -304,3 +304,10 @@ def change_settings(req: SettingsChange, _device: DeviceDep, live: SettingsDep) 
     except SettingsError as e:
         raise HTTPException(400, str(e)) from e
     return live.listed()
+
+
+@router.delete("/api/settings/download")
+def cancel_download(_device: DeviceDep, live: SettingsDep) -> dict[str, Any]:
+    """Stop downloading a model; the one in use stays."""
+    live.cancel_download()
+    return live.listed()

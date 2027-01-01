@@ -310,9 +310,14 @@ The API is covered by the automated tests; this checks the page itself in a real
 dummy speech and model backends, Playwright (Chromium) drives: pairing with a code, remembering and asking in the
 say box, searching notes, reading a note, following its person link and coming back through the backlinks,
 editing and saving a note (with a link to a note that doesn't exist yet, shown greyed out), restoring the previous version, showing a pairing code,
-changing the similarity cutoff, trying a language model that isn't running (refused, with the reason shown), and
+changing the similarity cutoff, downloading a model by its Hugging Face path (progress, cancelling, one that isn't GGUF,
+one that works), trying a language model that isn't running (refused, with the reason shown), and
 signing out. Expected: every step works, and the only console errors are the 401 from the status check before signing in and
 the 400 from the refused model.
+
+With a real Ollama, a small model shows the whole download in a minute: set the model to
+`bartowski/SmolLM2-135M-Instruct-GGUF`. Expected: progress, then "Now using hf.co/…" with the memory it takes. Then set
+the old model again, and remove this one with `ollama rm hf.co/bartowski/SmolLM2-135M-Instruct-GGUF`.
 
 ## Voice commands check
 

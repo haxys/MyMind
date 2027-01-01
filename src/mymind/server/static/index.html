@@ -85,7 +85,8 @@
     <h2>Settings</h2>
     <p class="quiet">Changes apply at once. A new model is tried first: if it doesn't load or answer, nothing changes.</p>
     <form id="settings-form" class="settings"></form>
-    <p><button id="save-settings">Save</button> <span id="settings-saved" class="quiet"></span></p>
+    <p><button id="save-settings">Save</button> <span id="settings-saved" class="quiet" role="status"></span></p>
+    <p id="download" hidden><span id="download-text"></span> <button id="cancel-download" type="button">Cancel</button></p>
     <h3>Needs a restart</h3>
     <p class="quiet">Change these in config.toml on the server, then restart it.</p>
     <dl id="restart-only"></dl>

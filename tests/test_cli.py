@@ -105,7 +105,8 @@ def model_server():
         def do_POST(self):
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             known = asked["model"] in ("sure", "shy")
-            reply = json.dumps({"found": asked["model"] == "sure", "answer": "It was Arrival.", "sources": [1]})
+            sure = asked["model"] == "sure"
+            reply = json.dumps({"ready": True, "found": sure, "answer": "It was Arrival.", "sources": [1]})
             body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
             self.send_response(200 if known else 404)
             self.send_header("Content-Length", str(len(body)))

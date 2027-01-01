@@ -483,6 +483,15 @@ def test_missing_models_are_downloaded(state, vault):
     assert models.models() >= {LLM, f"{EMBED}:latest"}
 
 
+def test_a_hugging_face_model_in_the_config_is_downloaded_by_the_name_ollama_knows(state, vault):
+    run(state, Console("", str(vault)))
+    Config.load(state).save({"llm": {"model": "someone/model-GGUF:Q8_0"}})
+    models = ModelServer({EMBED})
+    run(state, Console(), models=models)
+    assert "hf.co/someone/model-GGUF:Q8_0" in models.models()
+    assert settings(state)["llm"]["model"] == "hf.co/someone/model-GGUF:Q8_0"
+
+
 def test_missing_models_are_left_alone_if_you_say_no(state, vault):
     models = ModelServer()
     run(state, Console("", str(vault), "n"), models=models)

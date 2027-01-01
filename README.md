@@ -107,7 +107,12 @@ start it at login, `--at-boot` to start it with the computer).
   both its `.onnx` file and the `.onnx.json` beside it, into the same folder. Then set `[tts] voice` to the full path
   of the `.onnx` file (a path, not a name). Piper also works on macOS if you prefer its voices:
   `--extra tts-piper` and `[tts] backend = "piper"`.
-- To use a different language model, set `[llm] model`. `mymind bench-parser` compares models on your machine
+- To use a different language model, type its name in the web UI's **Settings** and press Save: one from
+  [Ollama's library](https://ollama.com/library), such as `gemma4:e4b`, or a Hugging Face path, such as
+  `unsloth/gemma-4-E4B-it-GGUF` (add `:Q8_0` or the like for one version; the page's address works too). Ollama downloads
+  it if it isn't there, and MyMind switches once it has answered a test. From Hugging Face, only models in GGUF format
+  work, in a single file. An embedding model works the same way. Or set `[llm] model` in the config and run
+  `mymind setup`. `mymind bench-parser` compares models on your machine
   (see [Testing](docs/testing.md#choosing-a-language-model)).
 - `[llm] answer_temperature` (default 0.5) sets how freely answers to your questions are worded; 0 gives the same
   words every time. Understanding what you say always uses 0.
