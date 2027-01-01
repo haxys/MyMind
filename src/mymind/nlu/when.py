@@ -85,6 +85,24 @@ def _weekday(phrase: str, today: date, future: bool) -> date | None:
     return today - timedelta(days=back)  # "on Wednesday" in a memory: the most recent one, today included
 
 
+def _day_of_month(phrase: str, today: date, future: bool) -> date | None:
+    """ "The 4th": the last one, today included, or for a plan the coming one. In a month without it, its last day."""
+    m = re.fullmatch(r"(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)", phrase)
+    if not m or not 1 <= int(m.group(1)) <= 31:
+        return None
+
+    def in_month(first: date) -> date:
+        return min(first + timedelta(days=int(m.group(1)) - 1), _month(first)[1])
+
+    first, last = _month(today)
+    day = in_month(first)
+    if future and day < today:
+        return in_month(last + timedelta(days=1))
+    if not future and day > today:
+        return in_month(_month(first - timedelta(days=1))[0])
+    return day
+
+
 def resolve_when(
     phrase: str | None, spoken_at: datetime, *, future: bool = False, language: str = ENGLISH
 ) -> date | None:
@@ -95,12 +113,14 @@ def resolve_when(
     if language != ENGLISH:
         return _parsed(phrase, spoken_at, language, future=future)
     p = re.sub(r"\s+", " ", phrase.strip().lower())
+    if future:
+        p = re.sub(r"^(?:by|before|until) ", "", p)
     today = spoken_at.date()
     if p in _OFFSETS:
         return today + timedelta(days=_OFFSETS[p])
     if ago := _ago(p):
         return _back(today, *ago)
-    return _weekday(p, today, future) or _absolute(p, spoken_at)
+    return _weekday(p, today, future) or _day_of_month(p, today, future) or _absolute(p, spoken_at, future=future)
 
 
 def _ago(phrase: str) -> tuple[int, str] | None:
@@ -123,11 +143,11 @@ def exact_day(phrase: str, spoken_at: datetime, *, future: bool = False) -> date
     return resolve_when(phrase, spoken_at, future=future) if last - first <= timedelta(days=2) else None
 
 
-def _absolute(phrase: str, spoken_at: datetime) -> date | None:
+def _absolute(phrase: str, spoken_at: datetime, *, future: bool = False) -> date | None:
     # dateparser reads too much into words alone ("recently", "banana"), and a day into a stretch of time
     if not re.search(r"\d", phrase) or phrase.startswith(_STRETCHES) or re.fullmatch(_IN_MONTH, phrase):
         return None
-    return _parsed(phrase, spoken_at, ENGLISH)
+    return _parsed(phrase, spoken_at, ENGLISH, future=future)
 
 
 def _parsed(phrase: str, spoken_at: datetime, language: str, *, future: bool = False) -> date | None:

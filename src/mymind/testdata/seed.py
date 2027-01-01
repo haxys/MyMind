@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from ..core.card import Card, Link
+from ..core.card import DONE, DUE, TASK, Card, Link
 from ..core.markdown import render_card
 from ..core.naming import safe_filename, slugify
 
@@ -859,9 +859,11 @@ class VaultWriter:
         places: Sequence[str] = (),
         tags: Sequence[str] = (),
         links: Sequence[Link] = (),
+        done: date | None = None,
     ) -> None:
-        """`said`: the day it was said, if not the day it's about."""
-        meta = {
+        """`said`: the day it was said, if not the day it's about (for a task, the day it's due). `done`: the day a
+        task was done, if it was."""
+        meta: dict[str, Any] = {
             "id": f"test-{key}",
             "type": type,
             "created": _created(said or occurred, self.rng),
@@ -871,6 +873,8 @@ class VaultWriter:
             "tags": list(tags),
             "source": "voice",
         }
+        if type == TASK:
+            meta |= {DUE: occurred.isoformat() if said and occurred > said else None, DONE: done and done.isoformat()}
         stem = f"cards/{said or occurred:%Y-%m-%d}-{slugify(title)}"
         rel = f"{stem}.md"
         n = 2

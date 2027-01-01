@@ -13,6 +13,9 @@
 # as true and false otherwise.
 
 - intent: remember
+  patterns: ['^(?:please\s+)?remember\s+to\s+(?P<text>\S.*)$']
+  set: {type: task}
+- intent: remember
   patterns: ['^(?:please\s+)?(?:remember|make a note|note|jot down|write down)(?:\s+(?:that|this|to))?\s*[:,]?\s+(?P<text>\S.*)$']
 - intent: remember
   patterns: ['^idea\s*[:,]\s*(?P<text>\S.*)$']
@@ -53,6 +56,9 @@
 # Questions that may need more than reading the notes found, such as counting them: the model then says which (asked.py)
 - intent: recall
   patterns: ['\bhow (?:many|often)\b', '\bnumber of times\b', '\bwhen\b.*\blast\b', '\blast time\b.*\?$']
+  set: {asks: "true"}
+- intent: recall
+  patterns: ['^(?:what|which|do i|did i|have i|is there|list|tell me|read me)\b.*(?:\bsaid I(?:''d| would)\b|\bpromis|\bowe\b|\bto[ -]do(?:s|ne)?\b|\btasks?\b)']
   set: {asks: "true"}
 - intent: recall
   patterns: ['^(?:what|who|when|where|which|why|how|did i|do i|have i|was i|find|search|tell me)\b', '\?$']

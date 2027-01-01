@@ -12,10 +12,12 @@ from .nlu.answer import Answer, Answerer, Silent, Unusable
 from .nlu.asked import Asked, Asks, asked_for
 from .nlu.followup import in_full
 from .nlu.llm import LlmClient, LlmError
+from .nlu.names import names_in
 from .nlu.when import find_when
 from .phrasing import as_note, mid_sentence, sentence_end, spoken_answer
 from .recall import Hit, Searcher, asks_opinion, is_copy
 from .saying import ENGLISH, Replies, replies_for
+from .tasks import Tasks, tasks_said
 
 LATEST = 5  # cards about you that are read when the search finds nothing
 # how an answer was made
@@ -25,6 +27,7 @@ HOW_COUNTED = "counted: the notes that the model, asked about one at a time, sai
 HOW_UNCOUNTED = "not counted: the model stopped answering"
 HOW_REFUSED = "the model: the cards found don't answer it"
 HOW_UNSURE = "the closest card, flagged as unsure (the model found no answer)"
+HOW_TASKS = "what your notes say is still to do"
 HOW_NO_MODEL = "your own words: no model"
 HOW_SILENT = "your own words: the model didn't reply"
 HOW_UNUSABLE = "your own words: the model's answer wasn't an answer"
@@ -56,6 +59,8 @@ class Reply:
     asks: bool = False  # it ends with a question (yes-or-no, or an interview's): the next thing said answers it
     waits_s: float | None = None  # how long the question stays open (an interview's); None: until you next speak
     asked: str = ""  # for a question: what it was taken to ask, written out in full if it followed on from another
+    more: tuple[str, ...] = ()  # the vault paths of things still to do that weren't read out yet
+    unknown: int = 0  # how many things to do don't say whether they were done
     used: tuple[str, ...] = ()  # and the vault paths of the cards its answer comes from
 
 
@@ -87,6 +92,7 @@ class Answers:
     def __init__(self, searcher: Searcher, llm: LlmClient | None, temperature: float = 0.0):
         """`temperature`: how freely the model words an answer."""
         self.searcher = searcher
+        self.tasks = Tasks(searcher.memory.index)
         self.temperature = temperature
         self.counter = Counter(searcher)
         self.use_llm(llm)
@@ -104,19 +110,49 @@ class Answers:
         language: str = ENGLISH,
         earlier: Earlier | None = None,
         meanwhile: Meanwhile = quietly,
+        tasks_at_once: int | None = None,
     ) -> Reply:
         """Answer a question from the vault. `when`: its time phrase, if known (found in the question otherwise).
         `say`: the replies to answer with; `language`: the question's. `earlier`: the one it may follow on from.
-        `meanwhile`: says something at once, when the answer will take a while."""
+        `meanwhile`: says something at once, when the answer will take a while. `tasks_at_once`: how many things to
+        do are read out, if that's what it asks for (None: all)."""
         before: tuple[str, ...] = ()
         if earlier and self.llm and (full := in_full(self.llm, question, earlier.question, earlier.answer)):
             question, when, before = full, None, earlier.cards
         say = say or replies_for(ENGLISH)
         reply = None
         if self.llm and (asked := asked_for(self.llm, question, language)):  # each kind has its own way of answering
-            reply = self._counted(self.llm, question, asked, spoken_at, say, language, meanwhile)
+            if asked.asks is Asks.OPEN_TASKS:
+                reply = self._still_to_do(question, spoken_at.date(), say, tasks_at_once)
+            else:
+                reply = self._counted(self.llm, question, asked, spoken_at, say, language, meanwhile)
         reply = reply or self._answer(question, spoken_at, when, say, language, before)
         return replace(reply, asked=question)
+
+    def _still_to_do(self, question: str, today: date, say: Replies, at_once: int | None) -> Reply | None:
+        """What is still to do, the soonest due first. None if nothing is for someone the question names: a note may
+        still say what became of it."""
+        people, _ = names_in(question, self.searcher.memory.index.entities())
+        found = self.tasks.still_open(people)
+        if not found and people:
+            return None
+        if not found:
+            said, read = say("no_open_tasks"), found
+        else:
+            read = found[:at_once]
+            said = f"{say.count('open_tasks', len(found))} {tasks_said(read, today, say)}"
+        unknown = 0 if people else len(self.tasks.unknown())
+        if unknown and at_once is None:  # nobody to offer to go through them with
+            said = f"{said} {say.count('tasks_unknown', unknown)}"
+        return Reply(
+            said,
+            read[0].path if read else None,
+            tuple(Found(n.title, n.path, n.day, None, ()) for n in found),
+            HOW_TASKS,
+            more=tuple(n.path for n in found[len(read) :]),
+            unknown=unknown,
+            used=tuple(n.path for n in read),
+        )
 
     def _counted(  # noqa: PLR0913, PLR0917 - what is asked, and how to say the answer
         self,

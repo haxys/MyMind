@@ -54,6 +54,8 @@ _KINDS = {
     "rename": r"rename: (?P<of>.+?\.md) to (?P<to>.+)",
     "restore": r"restore: (?P<of>.+) to [0-9a-f]+",
     "delete": r"delete: (?P<of>.+)",
+    "done": r"done: (?P<of>.+)",
+    "to_do": r"to do: (?P<of>.+)",
     "answer": r"answer about (?P<of>.+)",
     "correct": r"correct name: (?P<of>.+) -> (?P<to>.+)",
     "link": r"link: (?P<of>.+) -> (?P<to>.+)",

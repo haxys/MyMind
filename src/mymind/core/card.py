@@ -27,8 +27,18 @@ class EntityKind(StrEnum):
     TOPIC = "topic"  # a page for anything else ("a page for sourdough")
 
 
-# What a card can be. "task" covers "remember to…"
-CARD_TYPES = ("event", "thought", "fact", "quote", "recommendation", "idea", "task")
+TASK = "task"  # something to do: "remember to…", or something you said you'd do
+CARD_TYPES = ("event", "thought", "fact", "quote", "recommendation", "idea", TASK)  # what a card can be
+
+DUE = "due"  # frontmatter of a task: the day it's to be done by, if it has one
+DONE = "done"  # and the day it was done; there but empty while it's still to do
+
+
+class TaskState(StrEnum):
+    OPEN = "open"
+    DONE = "done"
+    UNKNOWN = "unknown"  # its note doesn't say, so it's never read out as something still to do
+
 
 # Frontmatter field and vault folder for each entity kind
 ENTITY_FIELDS: dict[str, EntityKind] = {
@@ -109,6 +119,23 @@ class Card:
         return str(self.meta.get("type") or "note")
 
     @property
+    def task(self) -> TaskState | None:
+        """Whether a task is done; None if this isn't a task."""
+        if self.type != TASK:
+            return None
+        if DONE not in self.meta:
+            return TaskState.UNKNOWN
+        return TaskState.OPEN if self.meta[DONE] in (None, "", False) else TaskState.DONE
+
+    def finished(self, day: str | None) -> Card:
+        """This task, done on `day` (None: nobody knows which)."""
+        return replace(self, meta={**self.meta, DONE: day or True})
+
+    def still_to_do(self) -> Card:
+        """This task, not done yet."""
+        return replace(self, meta={**self.meta, DONE: None})
+
+    @property
     def aliases(self) -> list[str]:
         return _as_list(self.meta.get("aliases"))
 
@@ -185,6 +212,7 @@ class CardDraft:
     raw: str = ""
     type: str = "thought"
     occurred: str | None = None
+    due: str | None = None  # for a task
     people: list[str] = field(default_factory=list)
     places: list[str] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)  # named events included
@@ -200,6 +228,7 @@ class CardDraft:
             "type": self.type,
             "created": created,
             "occurred": self.occurred,
+            **({DUE: self.due, DONE: None} if self.type == TASK else {}),
             "people": [f"[[{p}]]" for p in self.people] or None,
             "places": [f"[[{p}]]" for p in self.places] or None,
             "topics": [f"[[{t}]]" for t in self.topics] or None,

@@ -39,9 +39,12 @@ TITLE_WORDS = 8
 
 _DETAILS = f"""For a memory, also give:
 - title: a short name for it, not the whole sentence: at most {TITLE_WORDS} words, in the speaker's terms, no final
-  full stop.
-- type: one of event, thought, fact, quote, recommendation, idea, task.
-- when: the time phrase exactly as said ("the other day", "last Tuesday"), or null. Do not compute dates.
+  full stop. A task's names what is to be done ("Call my sister").
+- type: one of event, thought, fact, quote, recommendation, idea, task. A task is something they still have to do, or
+  said or promised they would do, for themselves or for someone else ("I told my sister I'd call her"). Something
+  they have done is an event.
+- when: the time phrase exactly as said ("the other day", "last Tuesday"), or null; for a task, when it is due. Do not
+  compute dates.
 - people, places, events: every proper noun they said that names a person, a place or an event, exactly as said
   ("Annabel", "Grandma Rose", "Mom"; "Lake Tahoe"; "Burning Man"). A pronoun ("I", "me", "she"), a thing ("the TV",
   "my phone") or a general word ("my sister", "the store", "home", "dinner") is not a name: leave it out. Titles of

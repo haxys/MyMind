@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from .card import Card, Link, LinkKind
+from .card import DONE, Card, Link, LinkKind
 
 WIKILINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]")
 # "- [[Target]]: reason", "- [[Target]] — reason", "* [[Target]]"
@@ -128,9 +128,30 @@ def _yaml_value(value: Any) -> Any:
     return value.isoformat() if isinstance(value, (datetime, date)) else value
 
 
+class _Header(dict[str, Any]):
+    """A frontmatter mapping: one field a line, however short."""
+
+
+class _HeaderDumper(yaml.SafeDumper):
+    """Writes an empty field as Obsidian does, with nothing after the colon."""
+
+
+def _represent_header(dumper: yaml.SafeDumper, header: _Header) -> yaml.Node:
+    node = dumper.represent_dict(header.items())
+    node.flow_style = False
+    return node
+
+
+_HeaderDumper.add_representer(_Header, _represent_header)
+_HeaderDumper.add_representer(type(None), lambda d, _: d.represent_scalar("tag:yaml.org,2002:null", ""))
+
+
 def render_frontmatter(meta: dict[str, Any]) -> str:
-    clean = {k: _yaml_value(v) for k, v in meta.items() if v is not None}
-    dumped = yaml.safe_dump(clean, sort_keys=False, allow_unicode=True, default_flow_style=None, width=1000)
+    """Fields with no value are left out, except `done`: empty, it says that a task is still to do."""
+    clean = _Header({k: _yaml_value(v) for k, v in meta.items() if v is not None or k == DONE})
+    dumped = yaml.dump(
+        clean, Dumper=_HeaderDumper, sort_keys=False, allow_unicode=True, default_flow_style=None, width=1000
+    )
     return f"---\n{dumped}---\n"
 
 

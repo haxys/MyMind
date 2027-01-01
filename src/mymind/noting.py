@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
-from .core.card import CardDraft, EntityKind
+from .core.card import TASK, CardDraft, EntityKind
 from .core.service import MemoryService
 from .dialogue import GuessName, NewName, Question, Turn
 from .nlu.intents import Remember
@@ -34,13 +34,16 @@ class NoteTaker:
         named: dict[EntityKind, list[str]] = {EntityKind.PERSON: [], EntityKind.PLACE: [], EntityKind.TOPIC: []}
         for m in matches:
             named.setdefault(m.kind, []).append(m.name if m.status == Match.KNOWN else m.heard)
-        occurred = resolve_when(intent.when, turn.when, future=intent.type == "task", language=turn.language)
+        today, to_do = turn.when.date(), intent.type == TASK
+        day = resolve_when(intent.when, turn.when, future=to_do, language=turn.language)
+        due = day.isoformat() if to_do and day and day >= today else None  # (a day gone by is when you promised it)
         draft = CardDraft(
             title=intent.title or placeholder_title(intent.text),
             summary=as_sentence(intent.text),
             raw=turn.said.strip(),
             type=intent.type or "thought",
-            occurred=(occurred or turn.when.date()).isoformat(),
+            occurred=None if to_do else (day or today).isoformat(),
+            due=due,
             people=list(dict.fromkeys(named[EntityKind.PERSON])),
             places=list(dict.fromkeys(named[EntityKind.PLACE])),
             topics=list(dict.fromkeys(named[EntityKind.TOPIC])),

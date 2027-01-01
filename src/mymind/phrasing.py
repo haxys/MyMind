@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, time
 
+from .core.card import TaskState
 from .core.index import NoteRow
 from .core.markdown import unlink
 from .core.passages import excerpt, passages, terms
@@ -57,7 +58,11 @@ def spoken_answer(note: NoteRow, today: date, say: Replies, question: str = "") 
     if written:
         text, lead = _dates_said(text, date.fromisoformat(written), lead, today, say, plan=note.type == "task")
     text = sentence_end(as_sentence(text))
-    return say("dated", date=say.date(lead, today), said=text) if lead else text
+    text = say("dated", date=say.date(lead, today), said=text) if lead else text
+    if not note.done:
+        return text
+    done = date.fromisoformat(note.done)
+    return say("done_on", said=text, date=mid_sentence(say.date(done, today), done, today))
 
 
 def _dates_said(  # noqa: PLR0913 - one job, all of it needed
@@ -103,10 +108,25 @@ def as_note(note: NoteRow, today: date, again: Sequence[NoteRow] = (), question:
     label = "happened" if note.type in DATED_TYPES else "written down"
     spoken = replies_for(ENGLISH).date  # the model's instructions, and so what it reads, are in English
     when = f"{label}: {spoken(date.fromisoformat(day), today)}" if day else f"{label}: unknown"
+    if note.task:
+        when = _task_when(note, today, spoken)
     if days := [spoken(date.fromisoformat(n.day), today) for n in again if n.day]:
         when += f"; the same again: {', '.join(days)}"
     text = excerpt(unlink(note.text), question, NOTE_CHARS)
     return Note(when, unlink(note.title), text)  # with no [[brackets]] to copy into an answer that is spoken
+
+
+def _task_when(note: NoteRow, today: date, spoken: Callable[[date, date], str]) -> str:
+    """Whether a thing to do was done, when it's due and when it was written down."""
+    state = {
+        TaskState.OPEN: "something to do, not done yet",
+        TaskState.DONE: "something to do, done",
+        TaskState.UNKNOWN: "something to do, not known whether it was done",
+    }[note.task or TaskState.UNKNOWN]
+    written = (note.created or "")[:10] or None
+    due = note.due or (note.occurred if written and (note.occurred or "") > written else None)
+    days = (("on", note.done), ("due", due), ("written down", written))
+    return "; ".join([state, *(f"{label}: {spoken(date.fromisoformat(d), today)}" for label, d in days if d)])
 
 
 SECTION_CHARS = 1000

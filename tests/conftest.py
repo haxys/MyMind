@@ -153,20 +153,23 @@ class FakeLlm:
     name = "fake"
     context_tokens = 4096
 
-    def __init__(self, answer=None, error=False, reply=None, answers=True, follow=None, *, asked=None, tells=None):
+    def __init__(
+        self, answer=None, error=False, reply=None, answers=True, follow=None, *, asked=None, tells=None, done=0
+    ):
         self.answer = answer or {}  # to parsing
         self.reply = reply  # to answering a question from notes; None: an unusable reply
         self.answers = answers  # whether what was said answers the interview's question
         self.follow = follow  # to whether a question follows on from the one before, and what it asks in full
         self.kind = asked  # to what kind of answer a question wants
         self.tells = tells or (lambda _note: False)  # to whether a note tells of what is counted
+        self.done = done  # to which open task (by number) something said was the doing of
         self.error = error
         self.asked: list[str] = []
         self.told: list[str] = []  # its instructions, call by call
         self.offered: list[str] = []  # the intents the model was last offered to choose from
         self.temperatures: list[float] = []  # how freely it was asked to answer, call by call
 
-    def complete_json(self, system, user, schema, temperature=0.0):
+    def complete_json(self, system, user, schema, temperature=0.0):  # noqa: PLR0911 - one reply per schema
         self.asked.append(user)
         self.told.append(system)
         self.temperatures.append(temperature)
@@ -181,6 +184,8 @@ class FakeLlm:
             return self.kind or {"asks": "other", "event": "", "when": None}
         if "happened" in schema.get("properties", {}):
             return {"happened": self.tells(user)}
+        if "done" in schema.get("properties", {}):
+            return {"done": self.done}
         if "answers" in schema.get("properties", {}):
             return {**self.answer, "answers": self.answers}
         return self.answer

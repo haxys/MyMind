@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Promises and things to do:** "I told Theo I'd lend him the tent on Friday" is saved as a task, open until it's done.
+  "What have I said I'd do?" reads out the open ones, soonest first. Saying you did one offers to mark it done, and an
+  answer about someone may end with the first thing you still have to do for them. A task's note has two new fields,
+  `due` and `done`; an empty `done:` means it's still to do. Tasks you already have don't say whether they were done, so
+  they're never read out as open; after your open ones, MyMind offers to go through them with you, and marks each only
+  as you answer.
 - A harder test of answers: a simulated year of 455 notes and 91 questions about it, on how many times, when last, what
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
@@ -34,8 +40,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
 - A reply file for another language needs new entries, or replies are in English: `not_all_read`, `from_day`,
-  `nothing_removed`, `counted`, `counted_at_least`, `last_time`, `let_me_count` and `couldnt_count`; see
-  `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
+  `nothing_removed`, `counted`, `counted_at_least`, `last_time`, `let_me_count`, `couldnt_count`, `change_done`,
+  `change_to_do` and those under "things to do"; see `replies/en.yaml`. Its answers are in the old voice ("Your notes
+  don't say.") until you
   edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.

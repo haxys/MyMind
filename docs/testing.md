@@ -347,7 +347,13 @@ With a client paired, say each and check the spoken reply and the note in the we
     doesn't know what you mean.
 11. With the simulated year as the vault (see "Search evaluation"), "How many times have I been climbing in 2026?": "Let
     me count." is heard soon, the icon goes on thinking, and then the number, with the day of the latest.
-12. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
+12. "I told Theo I'd lend him the tent on Friday.": the note has `type: task`, a `due` date and an empty `done:`. Then
+    "What have I said I'd do?": it's read out with its date. "I lent Theo the tent.": it asks whether that's done; "yes",
+    and the question no longer lists it. "Undo": it's listed again. Then ask something about Theo that your notes
+    answer: the answer ends with the tent, and the same question again doesn't.
+13. With a few tasks whose notes have no `done:` line, "What have I said I'd do?" ends by offering to go through them.
+    "Yes", then answer yes, no, "skip" and "stop": only those answered yes or no changed, and "undo" takes back the last.
+14. "Open Annabel", "back" and "call it …" are not commands: nothing changes in the vault.
 
 ## Language check
 
