@@ -9,7 +9,6 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A harder test of answers: a simulated year of 455 notes and 91 questions about it, on how many times, when last, what
   was promised and what has changed since. `mymind seed-test-vault <folder> --year` writes it, and
   `mymind eval --vault <folder> --year --answers` asks it.
-
 - **Follow-up questions:** for a minute after a question, the next one can lean on it: "When did I climb at the quarry?",
   then "And who was with me?". What you asked is kept in memory only, never saved. A question asked within that minute
   takes a little longer.
@@ -30,10 +29,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MyMind answers as you:** it's your memory, so "What do I think about Annabel?" (or "What do you think…?") is
   answered "I think she's wonderful.", not "You think…", and only if your notes say so. Without the language model,
   your note is read as you wrote it ("My wife is Ana."). Interviews and yes-or-no questions still say "you".
-- A reply file for another language needs three new entries, `not_all_read`, `from_day` and
-  `nothing_removed`, or replies are in English; see
-  `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.")
-  until you edit `not_in_notes`. Its `second_person` list is no longer used.
+- A reply file for another language needs three new entries, `not_all_read`, `from_day` and `nothing_removed`, or
+  replies are in English; see `replies/en.yaml`. Its answers are in the old voice ("Your notes don't say.") until you
+  edit `not_in_notes`. Its `second_person` list is no longer used.
 - `mymind eval --answers` also checks for opinions your notes don't give, and lists answers that say "you". Questions
   that several notes answer are scored too, as `several`: right only if nothing is left out, or listed that doesn't belong.
 - `mymind eval --answers` scores each kind of question by itself, counts included, and counts guesses, misses and made-up
