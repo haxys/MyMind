@@ -55,9 +55,10 @@ PROMPT = f"""You read a question someone asks about their own notes, each writte
 {chr(10).join(f"  - {kind}: {means}." for kind, means in KINDS.items())}
   - {OTHER}: anything else, such as a number that one note would state: a dose, a price, an age, a size, how many people
     came, or when something is due or begins.
-- event: one of the things asked about, as the person would say it happened to them: "How many times did I play
-  tennis with Uma this spring?" becomes "I played tennis with Uma". Keep the names, places and kind of
-  thing, and leave out the time.
+- event: one of the things asked about, as a whole sentence in the past, the way the person would say that it happened:
+  "How many times did I play tennis with Uma this spring?" becomes "I played tennis with Uma", and "How many concerts
+  have I been to?" becomes "I went to a concert". Never only the topic ("concerts"). Keep the names, places and kind
+  of thing, and leave out the time.
   "" for {Asks.OPEN_TASKS} and {OTHER}.
 - when: the time phrase exactly as said ("this year", "since ..."), or null. "Last" on its own isn't one.
 Write event in the language of the question.
